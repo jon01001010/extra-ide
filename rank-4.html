@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RANK — interpreter · twists I–VII</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,300;0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#EEF1F3; --paper-2:#E4E9ED; --ink:#171D24; --ink-2:#3D4A57;
+  --ink-3:#78889A; --rule:#CBD3DA;
+  --dark:#141A21; --dark-2:#1D262F; --dark-3:#28323D; --dark-ink:#C2CDD8;
+  --max:#C77F1A; --max-glow:#E9A83C; --floor:#8A99A8;
+  --bad:#B3443A; --ok:#4C7A5B;
+  --serif:"Spectral",Georgia,serif;
+  --sans:"IBM Plex Sans Condensed","Helvetica Neue",Arial,sans-serif;
+  --mono:"IBM Plex Mono","SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--serif);font-size:16px;line-height:1.55;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+button{font:inherit;cursor:pointer}
+
+/* ── masthead ── */
+.mast{
+  display:flex;align-items:center;gap:1rem;flex-wrap:wrap;
+  padding:.6rem 1.2rem;border-bottom:1px solid var(--rule);
+  background:var(--paper);flex:0 0 auto;
+}
+.mast h1{
+  font-family:var(--sans);font-weight:600;font-size:.9rem;
+  letter-spacing:.24em;text-transform:uppercase;margin:0;
+}
+.mast .tag{
+  font-family:var(--sans);font-size:.72rem;letter-spacing:.05em;
+  color:var(--ink-3);margin-right:auto;
+}
+.ex{display:flex;gap:.35rem;flex-wrap:wrap}
+.ex button{
+  font-family:var(--sans);font-size:.7rem;letter-spacing:.06em;
+  text-transform:uppercase;padding:.3rem .6rem;
+  background:transparent;border:1px solid var(--rule);
+  border-radius:2px;color:var(--ink-2);transition:.15s;
+}
+.ex button:hover{border-color:var(--ink-3);color:var(--ink)}
+.ex button:focus-visible{outline:2px solid var(--max);outline-offset:2px}
+
+/* ── grid ── */
+.grid{
+  flex:1 1 auto;min-height:0;display:grid;
+  grid-template-columns:minmax(280px,26rem) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) minmax(9rem,15rem);
+}
+.pane{display:flex;flex-direction:column;min-height:0;min-width:0}
+#editorPane{grid-row:1/3;border-right:1px solid var(--rule)}
+#statePane{border-bottom:1px solid var(--rule)}
+
+.phead{
+  display:flex;align-items:center;gap:.7rem;flex:0 0 auto;
+  padding:.45rem 1rem;border-bottom:1px solid var(--rule);
+  font-family:var(--sans);font-size:.68rem;font-weight:600;
+  letter-spacing:.15em;text-transform:uppercase;color:var(--ink-3);
+}
+.phead .spacer{margin-left:auto}
+
+/* ── editor ── */
+.edwrap{flex:1 1 auto;min-height:0;position:relative;display:flex;background:var(--dark)}
+.gutter{
+  flex:0 0 auto;padding:1rem .55rem 1rem .85rem;
+  font-family:var(--mono);font-size:.78rem;line-height:1.75;
+  color:#3E4C5A;text-align:right;user-select:none;
+  background:var(--dark);border-right:1px solid var(--dark-3);
+  overflow:hidden;white-space:pre;
+}
+.gutter b{display:block;font-weight:400;transition:color .12s}
+.gutter b.on{color:var(--max-glow);font-weight:600}
+#src{
+  flex:1 1 auto;min-width:0;
+  padding:1rem 1rem 1rem .8rem;border:none;resize:none;
+  background:var(--dark);color:var(--dark-ink);
+  font-family:var(--mono);font-size:.78rem;line-height:1.75;
+  outline:none;tab-size:2;white-space:pre;overflow:auto;
+}
+#src::selection{background:#33414F}
+
+.controls{
+  flex:0 0 auto;display:flex;gap:.4rem;align-items:center;
+  padding:.55rem 1rem;border-top:1px solid var(--rule);background:var(--paper);
+}
+.controls button{
+  font-family:var(--sans);font-size:.72rem;font-weight:600;
+  letter-spacing:.09em;text-transform:uppercase;
+  padding:.4rem .85rem;border-radius:2px;border:1px solid var(--ink);
+  background:var(--ink);color:var(--paper);transition:.15s;
+}
+.controls button.ghost{background:transparent;color:var(--ink-2);border-color:var(--rule)}
+.controls button.ghost:hover{border-color:var(--ink-3);color:var(--ink)}
+.controls button:hover{background:var(--ink-2);border-color:var(--ink-2)}
+.controls button:disabled{opacity:.35;cursor:default}
+.controls button:focus-visible{outline:2px solid var(--max);outline-offset:2px}
+.controls .step{
+  margin-left:auto;font-family:var(--mono);font-size:.72rem;color:var(--ink-3);
+  font-variant-numeric:tabular-nums;
+}
+
+/* ── state pane ── */
+.xbar{
+  flex:0 0 auto;display:flex;align-items:baseline;gap:.6rem;flex-wrap:wrap;
+  padding:.6rem 1.1rem;background:var(--dark);color:var(--dark-ink);
+  font-family:var(--mono);font-size:.82rem;
+}
+.xbar .lbl{color:#63788C;font-size:.72rem;letter-spacing:.1em}
+.xbar .val{color:var(--max-glow);font-weight:600;font-size:.95rem}
+.xbar .mag{color:#7E93A6;font-size:.74rem}
+.xbar .warn{
+  color:var(--max-glow);font-family:var(--sans);font-size:.7rem;
+  letter-spacing:.06em;text-transform:uppercase;
+  border:1px solid var(--max);border-radius:2px;padding:.05rem .4rem;
+}
+.forest{flex:1 1 auto;min-height:0;overflow:auto;padding:1rem 1.1rem 2rem}
+.tree{list-style:none;margin:0;padding:0}
+.tree ul{
+  list-style:none;margin:.1rem 0 .1rem 0;padding-left:1.15rem;
+  border-left:1px solid var(--rule);
+}
+.tree li{padding:.06rem 0}
+.nd{
+  display:inline-flex;align-items:baseline;gap:.5rem;
+  padding:.1rem .45rem;border-radius:2px;
+}
+.nd .nm{font-family:var(--mono);font-size:.82rem;font-weight:500}
+.nd .mg{font-family:var(--mono);font-size:.7rem;color:var(--ink-3)}
+.nd .ht{
+  font-family:var(--sans);font-size:.62rem;letter-spacing:.08em;
+  color:var(--ink-3);text-transform:uppercase;
+}
+.nd.empty .nm{color:var(--floor)}
+.nd.max{background:var(--max);color:#fff}
+.nd.max .nm{font-weight:600}
+.nd.max .mg,.nd.max .ht{color:rgba(255,255,255,.78)}
+.nd.tied{box-shadow:inset 0 0 0 1px var(--max)}
+.nd.touched{animation:lift .5s ease}
+@keyframes lift{from{background:var(--paper-2)}to{background:transparent}}
+.nd.max.touched{animation:none}
+.blank{color:var(--ink-3);font-style:italic;font-size:.9rem}
+
+/* ── output ── */
+#outPane{min-height:0}
+.out{
+  flex:1 1 auto;min-height:0;overflow:auto;
+  padding:.7rem 1.1rem 1.2rem;
+  font-family:var(--mono);font-size:.76rem;line-height:1.65;
+}
+.ln{display:flex;gap:.7rem;padding:.04rem 0}
+.ln .i{color:var(--ink-3);min-width:1.6rem;text-align:right;font-variant-numeric:tabular-nums}
+.ln .t{min-width:0;word-break:break-word}
+.ln.q .t{color:var(--ink)}
+.ln.ev .t{color:var(--ink-3)}
+.ln.warn .t{color:var(--max)}
+.ln.err .t{color:var(--bad)}
+.ln.pass .t{color:var(--ink-3);font-family:var(--sans);font-size:.62rem;letter-spacing:.14em;text-transform:uppercase;padding-top:.3rem}
+.ln .k{color:var(--ink);font-weight:600}
+.ln .why{color:var(--ink-3)}
+.ln.say .t{color:var(--ink-2);padding-left:.9rem}
+.ln.say.row .cell{display:inline-block;min-width:8.5rem}
+.ln.say.row .op{display:inline-block;width:1.6rem;text-align:center;color:var(--ink-3)}
+.ln.say.same{color:var(--ink-3)}
+.ln.say.decides{color:var(--ink);font-weight:600}
+.ln.say .dec{color:var(--max);font-weight:600;font-family:var(--sans);font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;margin-left:.7rem}
+.ln.say.moot{color:var(--ink-3)}
+.ln.say .moot{font-family:var(--sans);font-size:.64rem;letter-spacing:.12em;text-transform:uppercase;margin-left:.7rem;opacity:.75}
+.ln.say.hd{color:var(--ink);padding-top:.25rem}
+.ln.say.sum{color:var(--ink-2)}
+.ln.say .fld{
+  display:inline-block;min-width:5.6rem;
+  font-family:var(--sans);font-size:.68rem;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--ink-3);
+}
+
+@media (max-width:860px){
+  body{overflow:auto;height:auto}
+  .grid{grid-template-columns:1fr;grid-template-rows:auto auto auto}
+  #editorPane{grid-row:auto;border-right:none;border-bottom:1px solid var(--rule)}
+  .edwrap{height:15rem}
+  .forest{max-height:20rem}
+  .out{max-height:14rem}
+  .mast .tag{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="mast">
+  <h1>Rank</h1>
+  <span class="tag">one relation, signed · one indexical · one clock · one memory · one question · one cut</span>
+  <div class="ex">
+    <button data-ex="flip">The flip</button>
+    <button data-ex="ord">Ordinals</button>
+    <button data-ex="arch">Non-Archimedean</button>
+    <button data-ex="fall">X falls</button>
+    <button data-ex="say">Report (~~)</button>
+    <button data-ex="tie">Tie at the top</button>
+    <button data-ex="sign">Signs &#177;</button>
+    <button data-ex="res">Residue %</button>
+    <button data-ex="twist">Twist @</button>
+    <button data-ex="sat">Clock ∗ (SAT)</button>
+    <button data-ex="lesson">The least !!</button>
+  </div>
+</header>
+
+<div class="grid">
+
+  <div class="pane" id="editorPane">
+    <div class="phead">Log <span class="spacer"></span><span id="parseNote"></span></div>
+    <div class="edwrap">
+      <div class="gutter" id="gutter"></div>
+      <textarea id="src" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+    </div>
+    <div class="controls">
+      <button id="runBtn">Run all</button>
+      <button id="stepBtn" class="ghost">Step</button>
+      <button id="backBtn" class="ghost">Back</button>
+      <button id="resetBtn" class="ghost">Reset</button>
+      <span class="step" id="stepCount">0 / 0</span>
+    </div>
+  </div>
+
+  <div class="pane" id="statePane">
+    <div class="phead">State — the forest</div>
+    <div class="xbar">
+      <span class="lbl">X =</span>
+      <span class="val" id="xName">—</span>
+      <span class="mag" id="xMag"></span>
+      <span id="xWarn"></span>
+    </div>
+    <div class="forest" id="forest"></div>
+  </div>
+
+  <div class="pane" id="outPane">
+    <div class="phead">Output</div>
+    <div class="out" id="out"></div>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+
+/* ══════════════════════════════════════════════════════
+   RANK — reference interpreter
+   §1 nodes · §2 grammar · §5 magnitude · §10 compare/hold
+   ══════════════════════════════════════════════════════ */
+
+/* ── state ────────────────────────────────────────── */
+let nodes, order, version, autoDeclared, lessonN, currentGate;
+
+function reset(){
+  nodes = new Map();   // name -> node
+  order = 0;           // declaration counter; also the X tie-break (see §6.3)
+  version = 0;         // bumped on every mutation, invalidates sort cache
+  autoDeclared = [];
+  lessonN = 0;         // twist V — photographs taken so far
+  currentGate = null;  // twist VI — the gate now open, if any
+}
+
+function mk(name){
+  const n = { name, parent:null, sgn:1, children:[], born:order++, _vk:-1, _sorted:null, _vs:-1, _sig:null, via:null, hist:[], dirty:false };
+  nodes.set(name, n);
+  return n;
+}
+
+/* ── §5.1 magnitude ───────────────────────────────────
+   mag(a) = sort_desc [ mag(m) | a > m ];  [] when empty
+   Compared lexicographically. Children are sorted on
+   demand rather than cached as height (§10.1 caches an
+   int, which does not order magnitudes — see review).   */
+
+/* twist I — edges compare by charge first; against-weights reverse */
+function ecmp(c,d){
+  if (c.sgn !== d.sgn) return c.sgn > d.sgn ? 1 : -1;   // + beats −
+  const m = cmp(c,d);
+  return c.sgn > 0 ? m : -m;
+}
+
+function kids(a){
+  if (a._vk === version) return a._sorted;
+  const s = a.children.slice().sort((p,q) => ecmp(q,p));  // descending, signed
+  a._vk = version; a._sorted = s;
+  return s;
+}
+
+function cmp(a,b){
+  if (a === b) return 0;
+  const ac = kids(a), bc = kids(b);
+  const n = Math.min(ac.length, bc.length);
+  for (let i=0;i<n;i++){
+    const c = ecmp(ac[i], bc[i]);
+    if (c !== 0) return c;
+  }
+  if (ac.length === bc.length) return 0;
+  const extra = ac.length > bc.length ? ac[bc.length] : bc[ac.length];
+  const d = extra.sgn > 0 ? 1 : -1;      // an unmatched + lifts; a − sinks
+  return ac.length > bc.length ? d : -d;
+}
+
+/* traced compare — reports where the decision was made,
+   which is the whole content of §5.2 */
+function cmpWhy(a,b){
+  const ac = kids(a), bc = kids(b);
+  const n = Math.min(ac.length, bc.length);
+  for (let i=0;i<n;i++){
+    const x = ac[i], y = bc[i];
+    if (x.sgn !== y.sgn)
+      return { r: x.sgn > y.sgn ? 1 : -1,
+               why: "on sign " + (i===0 ? "at the top" : "at position "+i) };
+    const c = cmp(x,y);
+    if (c !== 0) return { r: x.sgn > 0 ? c : -c,
+      why: (i===0 ? "at the top" : "at position "+i) + (x.sgn < 0 ? ", reversed by the −" : "") };
+  }
+  if (ac.length === bc.length) return { r:0, why:"equimagnitudinal" };
+  const longA = ac.length > bc.length;
+  const extra = longA ? ac[bc.length] : bc[ac.length];
+  const d = (extra.sgn > 0 ? 1 : -1) * (longA ? 1 : -1);
+  if (!ac.length || !bc.length)
+    return { r:d, why:(ac.length ? b.name : a.name) + " is at the floor — the unmatched edge is " + (extra.sgn>0?"+":"−") };
+  return { r:d, why:"on the unmatched " + (extra.sgn>0?"+":"−") + " at position " + Math.min(ac.length,bc.length) + ", tops tied" };
+}
+
+function sig(a){
+  if (a._vs === version) return a._sig;          // own stamp: kids() must not
+  const s = "[" + kids(a).map(c => (c.sgn<0?"-":"")+sig(c)).join(",") + "]";  // silently validate this
+  a._vs = version; a._sig = s;
+  return s;
+}
+
+function height(a){
+  const k = kids(a);
+  return k.length ? 1 + height(k[0]) : 0;
+}
+
+/* ── §1.4 / §8  the indexical ─────────────────────────
+   X is the greatest root of the current forest. §6.3
+   asserts uniqueness but does not establish it; ties are
+   constructible. Tie-break here is log recency (§4 gives
+   a total order on time), and every tie is reported.     */
+
+function roots(){
+  const r = [];
+  for (const n of nodes.values()) if (!n.parent) r.push(n);
+  return r.sort((p,q) => cmp(q,p) || (q.born - p.born));
+}
+
+function findX(){
+  const r = roots();
+  if (!r.length) return { node:null, tied:[] };
+  const tied = r.filter(n => cmp(n, r[0]) === 0);
+  return { node:r[0], tied: tied.length > 1 ? tied : [] };
+}
+
+/* ── §2.2 legality ────────────────────────────────── */
+function isAncestor(anc, of){
+  for (let p = of.parent; p; p = p.parent) if (p === anc) return true;
+  return false;
+}
+
+/* ── §2.1 assertion is movement ───────────────────── */
+function hold(a, b, sgn){
+  sgn = sgn || 1;
+  if (a === b) throw new Error("a node cannot hold itself");
+  if (isAncestor(b, a)) throw new Error(b.name + " is an ancestor of " + a.name + " — would cycle");
+  let moved = null;
+  if (b.parent){
+    if (b.parent === a){
+      if (b.sgn === sgn) return { moved:null, already:true, resigned:false };
+      b.sgn = sgn; version++;               // twist I: the edge flips in place
+      a.hist.push({ kind:"re", name:b.name, gate:currentGate, t:version });
+      b.via = { gate: currentGate, t: version }; if (currentGate) a.dirty = true;
+      return { moved:null, already:false, resigned:true };
+    }
+    moved = b.parent;
+    const i = moved.children.indexOf(b);
+    moved.children.splice(i,1);
+    moved.hist.push({ kind:"out", name:b.name, gate:currentGate, t:version + 1 });
+    if (currentGate) moved.dirty = true;
+  }
+  a.children.push(b);
+  b.parent = a; b.sgn = sgn;
+  version++;
+  a.hist.push({ kind:"in", name:b.name, gate:currentGate, t:version });
+  b.via = { gate: currentGate, t: version }; if (currentGate) a.dirty = true;
+  return { moved, already:false, resigned:false };
+}
+
+function reach(a, acc){
+  acc = acc || [];
+  for (const c of kids(a)){ acc.push(c); reach(c, acc); }
+  return acc;
+}
+
+/* twist II — r % a b : r takes every child of a that deciding
+   a-vs-b never read. Sound only because §5.2 reads once:
+   removing the unread cannot change any verdict. */
+function unreadOf(a, b){
+  const ac = kids(a), bc = kids(b);
+  const n = Math.min(ac.length, bc.length);
+  for (let i=0;i<n;i++){
+    if (ac[i].sgn !== bc[i].sgn || cmp(ac[i], bc[i]) !== 0) return ac.slice(i+1);
+  }
+  if (ac.length > bc.length) return ac.slice(bc.length + 1);  // first extra was read
+  return [];                                                  // a was consumed entirely
+}
+
+function take(r, a, b){
+  if (r === a) throw new Error(r.name + " cannot extract from itself");
+  const res = unreadOf(a, b);
+  for (const c of res)
+    if (c === r || isAncestor(c, r))
+      throw new Error(c.name + " reaches " + r.name + " — extraction would cycle");
+  for (const c of res){
+    const i = a.children.indexOf(c);
+    a.children.splice(i,1);
+    r.children.push(c);
+    c.parent = r;                 // the charge rides along: c.sgn preserved
+    a.hist.push({ kind:"out", name:c.name, gate:currentGate, t:version + 1 });
+    r.hist.push({ kind:"in", name:c.name, gate:currentGate, t:version + 1 });
+    c.via = { gate: currentGate, t: version + 1 };
+  }
+  if (res.length){ version++; if (currentGate){ a.dirty = true; r.dirty = true; } }
+  return res;
+}
+
+/* twist III — @ a : the sort erases history; @ measures the erasure.
+   a.children is acquisition order (never sorted in place); kids(a) is
+   the law. The gap between them is a permutation; its inversion count
+   is the node's twist, its parity the earned sign. The order itself is
+   untouched: the well-order survives, the erased becomes readable.
+   Stable sort keeps equimagnitudinal ties in history order — the
+   fiber of lawful ambiguity is twist-free by construction. */
+function twistData(a){
+  const arrival = a.children.slice();
+  const lawful  = kids(a);
+  const pos = new Map(); lawful.forEach((c,i) => pos.set(c,i));
+  let inv = 0;
+  for (let i=0;i<arrival.length;i++)
+    for (let j=i+1;j<arrival.length;j++)
+      if (pos.get(arrival[i]) > pos.get(arrival[j])) inv++;
+  return { arrival, lawful, inv };
+}
+function twistTotal(a){
+  let t = twistData(a).inv;
+  for (const c of a.children) t += twistTotal(c);
+  return t;
+}
+
+/* ── ~~  the full report ──────────────────────────────
+   Nodes have no contents (§1.1), so every fact about a
+   pair is a fact about position. This is the whole list;
+   there is nothing else to ask.                          */
+
+function ancestry(n){ const p=[]; for(let q=n.parent;q;q=q.parent) p.push(q); return p; }
+
+function kinship(a,b){
+  if (b.parent === a) return a.name + " holds " + b.name + " directly" + (b.sgn<0 ? " — against" : "");
+  if (a.parent === b) return b.name + " holds " + a.name + " directly" + (a.sgn<0 ? " — against" : "");
+  if (isAncestor(a,b)) return a.name + " reaches " + b.name;
+  if (isAncestor(b,a)) return b.name + " reaches " + a.name;
+  if (a.parent && a.parent === b.parent) return "siblings under " + a.parent.name;
+  const aa = ancestry(a), ab = new Set(ancestry(b));
+  for (const p of aa) if (ab.has(p)) return "share " + p.name;
+  return "strangers — different trees";
+}
+
+function agreement(a,b){
+  const ac = kids(a), bc = kids(b), n = Math.min(ac.length,bc.length);
+  let i = 0;
+  while (i < n && cmp(ac[i],bc[i]) === 0) i++;
+  return i;
+}
+
+function standing(n){
+  const bits = [];
+  const x = findX();
+  if (n === x.node) bits.push("is X");
+  else if (!n.parent) bits.push("is a root");
+  else bits.push("held by " + n.parent.name);
+  if (!n.children.length) bits.push("at the floor");
+  return bits.join(", ");
+}
+
+function legality(a,b){
+  if (a === b) return "same node";
+  if (b.parent === a) return a.name + " &gt; " + b.name + " already holds";
+  if (isAncestor(b,a)) return a.name + " &gt; " + b.name + " illegal — would cycle";
+  return a.name + " &gt; " + b.name + " legal" + (b.parent ? " (takes it from " + b.parent.name + ")" : "");
+}
+
+function pathTo(a,b){
+  const ac=kids(a), bc=kids(b), n=Math.min(ac.length,bc.length);
+  for(let i=0;i<n;i++){
+    const x=ac[i], y=bc[i];
+    if(x.sgn!==y.sgn) return "."+i+" (sign)";
+    if(cmp(x,y)!==0) return "."+i+(x.sgn<0?"(−)":"")+pathTo(x,y);
+  }
+  if(ac.length!==bc.length){
+    const e = ac.length>bc.length ? ac[bc.length] : bc[ac.length];
+    return " → unmatched "+(e.sgn>0?"+":"−")+" at "+Math.min(ac.length,bc.length);
+  }
+  return " → identical";
+}
+
+/* the alignment. `~` reads only the leftmost difference;
+   everything to its right is real and structurally unread. */
+function ssig(c){ return (c.sgn<0?"-":"")+sig(c); }
+
+function align(a,b){
+  const ac=kids(a), bc=kids(b), n=Math.max(ac.length,bc.length);
+  const rows=[]; let done=false;
+  for(let i=0;i<n;i++){
+    const x=ac[i], y=bc[i];
+    if(x&&y){
+      const c = x.sgn!==y.sgn ? (x.sgn>y.sgn?1:-1)
+                              : (x.sgn>0 ? cmp(x,y) : -cmp(x,y));
+      if(c===0){ rows.push({i,k:"same",c:0,a:ssig(x),b:ssig(y)}); continue; }
+      rows.push({i,k:done?"moot":"decides",c,a:ssig(x),b:ssig(y)}); done=true;
+    } else {
+      rows.push({i,k:done?"moot":"decides",
+                 c: x ? (x.sgn>0?1:-1) : (y.sgn>0?-1:1),
+                 a:x?ssig(x):null, b:y?ssig(y):null});
+      done=true;
+    }
+  }
+  return rows;
+}
+
+function report(a,b){
+  const rows=align(a,b);
+  const shared=rows.filter(r=>r.k==="same").length;
+  const diffs =rows.length-shared;
+  const read  =rows.filter(r=>r.k==="decides").length;
+  const t=cmpWhy(a,b);
+  const rel=t.r>0?"&gt;":t.r<0?"&lt;":"≡";
+  const out=[];
+
+  out.push({fld:"", cls:"say hd", html:
+    a.name+" "+sig(a)+" <span class='why'>h"+height(a)+" a"+kids(a).length+"</span>"+
+    "  ·  "+b.name+" "+sig(b)+" <span class='why'>h"+height(b)+" a"+kids(b).length+"</span>"});
+
+  if(!rows.length) out.push({fld:"", cls:"say", html:"<span class='why'>both at the floor — nothing to align</span>"});
+
+  rows.forEach(r=>{
+    const g = r.c===0 ? "=" : r.c>0 ? "&gt;" : "&lt;";
+    const L = r.a===null ? "<span class='why'>—</span>" : r.a;
+    const R = r.b===null ? "<span class='why'>—</span>" : r.b;
+    const tail = r.k==="decides" ? "<span class='dec'>decides</span>"
+               : r.k==="moot"    ? "<span class='moot'>never read</span>" : "";
+    out.push({fld:String(r.i), cls:"say row "+r.k,
+      html:"<span class='cell'>"+L+"</span><span class='op'>"+g+"</span><span class='cell'>"+R+"</span>"+tail});
+  });
+
+  const pth = t.r===0 ? "nothing" : pathTo(a,b).replace(/^ → /,"");
+  out.push({fld:"", cls:"say sum", html:
+    "<span class='k'>"+a.name+" "+rel+" "+b.name+"</span> decided at <span class='k'>"+pth+"</span>"});
+  out.push({fld:"", cls:"say sum", html:
+    shared+" shared · "+diffs+" difference"+(diffs===1?"":"s")+", "+read+" read"+
+    (diffs>read ? " <span class='moot'>— "+(diffs-read)+" overruled</span>" : "")});
+  out.push({fld:"", cls:"say sum", html:
+    kids(a).length===kids(b).length
+      ? "equinumerous — both hold "+kids(a).length
+      : "not equinumerous — "+kids(a).length+" vs "+kids(b).length});
+  out.push({fld:"", cls:"say sum", html: kinship(a,b)+" · "+a.name+" "+standing(a)+" · "+b.name+" "+standing(b)});
+  out.push({fld:"", cls:"say sum", html: legality(a,b)+" | "+legality(b,a)});
+  return out;
+}
+
+/* twist V — the lesson. `l ! a` : l gains a photograph of a —
+   a fresh subtree, same shape, same charges, same arrival order,
+   the original untouched. the first operator that reads without
+   moving. what a comparison decides is log; what a lesson keeps
+   is world: the reason, reified, gate-readable. learning is
+   movement (the ledger grows), so a pass that learns is not
+   still. the copy keeps history as well as law — the photograph
+   inherits the twist. */
+function snap(a, tag){
+  const t = tag || ++lessonN;
+  function clone(n){
+    let nm = n.name + "_" + t;
+    while (nodes.has(nm)) nm += "_";
+    const c = mk(nm);
+    c.sgn = n.sgn;
+    for (const ch of n.children){
+      const cc = clone(ch);
+      cc.parent = c; c.children.push(cc);
+    }
+    return c;
+  }
+  return clone(a);
+}
+
+/* twist VI — the inquest. every move now files its gate: the
+   ledger knows why each token sits where it sits. `l !! a`
+   walks that ledger back from a's present shape, gate by gate,
+   both sides of every verdict; whatever it meets that has moved
+   this run is photographed into l — the movers; what has not
+   moved is only named — the ground. `!! a` asks without
+   keeping. the machine derives the reason; naming it is no
+   longer the programmer's act. */
+function gatedEvents(n){
+  const ts = [];
+  for (const ev of n.hist) if (ev.gate) ts.push(ev.t);
+  return ts;
+}
+
+function walkFrom(a, bound){
+  const bmap = new Map();                  // node -> largest bound scanned
+  const movers = new Set(), hopped = new Set();
+  let traced = 0;
+  const hops = [];
+  function scan(n, b){
+    const prev = bmap.get(n);
+    if (prev !== undefined && prev >= b) return;
+    bmap.set(n, b);
+    for (const ev of n.hist) if (ev.t < b){
+      traced++; if (ev.gate) hops.push({ g: ev.gate, t: ev.t });
+    }
+    for (const c of n.children){
+      if (c.via && c.via.t >= b) continue;   // arrived after the event under explanation
+      scan(c, b);
+    }
+  }
+  scan(a, bound);
+  while (hops.length){
+    const h = hops.shift();
+    for (const nm of [h.g.L, h.g.R]){
+      const gn = nodes.get(nm);
+      if (!gn) continue;
+      if (gn !== a && !bmap.has(gn)){
+        hopped.add(gn);
+        if (gatedEvents(gn).some(t => t < h.t)) movers.add(gn);
+      }
+      scan(gn, h.t);                        // never look later than the event explained
+    }
+  }
+  const ground = [...hopped].filter(n => !movers.has(n));
+  return { movers: [...movers], ground, traced };
+}
+
+/* twist VII — the least. the ledger is time as well as cause: no
+   event may explain another that precedes it. among the movers,
+   some were moved by nothing gated — the first movers; every
+   other mover re-derives from them through the gates. `l !! a`
+   keeps only these — the neck of the cone — while the log still
+   names the whole of it. the eyes see everything; the hand keeps
+   the least. when no first mover exists, the cone is kept whole:
+   a cut is owed, minimal or not. */
+function walkWhy(a){
+  const w = walkFrom(a, Infinity);
+  const least = [];
+  for (const m of w.movers){
+    const ts = gatedEvents(m);
+    const t0 = Math.min.apply(null, ts);
+    const sub = walkFrom(m, t0 + 1);       // include the defining event itself
+    if (!sub.movers.some(n => n !== m)) least.push(m);
+  }
+  w.least = least.length ? least : w.movers.slice();
+  return w;
+}
+
+/* ── §2 parser ────────────────────────────────────── */
+const RE_HOLD  = /^([A-Za-z_]\w*)\s*>\s*([+-])?\s*([A-Za-z_]\w*)$/;
+const RE_TAKE  = /^([A-Za-z_]\w*)\s*%\s*([A-Za-z_]\w*)\s+([A-Za-z_]\w*)$/;
+const RE_TWIST = /^@\s*([A-Za-z_]\w*)$/;
+const RE_SAY   = /^([A-Za-z_]\w*)\s*~~\s*([A-Za-z_]\w*)$/;
+const RE_CMP   = /^([A-Za-z_]\w*)\s*~\s*([A-Za-z_]\w*)$/;
+const RE_REACH = /^\^\s*([A-Za-z_]\w*)$/;
+const RE_NAME  = /^([A-Za-z_]\w*)$/;
+/* twist IV — `a ~ b ? m` gates movement m on a > b */
+const RE_LEARN = /^([A-Za-z_]\w*)\s*!\s*([A-Za-z_]\w*)$/;
+const RE_INQ   = /^([A-Za-z_]\w*)\s*!!\s*([A-Za-z_]\w*)$/;
+const RE_TRACE = /^!!\s*([A-Za-z_]\w*)$/;
+const RE_GUARD = /^([A-Za-z_]\w*)\s*~\s*([A-Za-z_]\w*)\s*\?\s*(.+)$/;
+
+function stmtOf(line, i){
+  let m;
+  if (line === "X")                   return { i, kind:"maxq",  src:line };
+  if (line === "*")                   return { i, kind:"open",  src:line };
+  if (line === ".")                   return { i, kind:"close", src:line };
+  if ((m = RE_GUARD.exec(line))){
+    const inner = stmtOf(m[3].trim(), i);
+    if (inner.kind !== "hold" && inner.kind !== "take" && inner.kind !== "learn" && inner.kind !== "inquest")
+      return { i, kind:"bad", src:line };   // movement and memory gate; questions do not
+    return { i, kind:"guard", a:m[1], b:m[2], inner, src:line };
+  }
+  if ((m = RE_SAY.exec(line)))  return { i, kind:"say",   a:m[1], b:m[2], src:line };
+  if ((m = RE_TAKE.exec(line))) return { i, kind:"take",  r:m[1], a:m[2], b:m[3], src:line };
+  if ((m = RE_HOLD.exec(line))) return { i, kind:"hold",  a:m[1], sgn:(m[2]==="-"?-1:1), b:m[3], src:line };
+  if ((m = RE_CMP.exec(line)))  return { i, kind:"cmp",   a:m[1], b:m[2], src:line };
+  if ((m = RE_INQ.exec(line)))  return { i, kind:"inquest", a:m[1], b:m[2], src:line };
+  if ((m = RE_TRACE.exec(line))) return { i, kind:"traceq", a:m[1], src:line };
+  if ((m = RE_LEARN.exec(line))) return { i, kind:"learn", a:m[1], b:m[2], src:line };
+  if ((m = RE_TWIST.exec(line))) return { i, kind:"twist", a:m[1], src:line };
+  if ((m = RE_REACH.exec(line)))return { i, kind:"reach", a:m[1], src:line };
+  if ((m = RE_NAME.exec(line))) return { i, kind:"decl",  a:m[1], src:line };
+  return { i, kind:"bad", src:line };
+}
+
+function parse(text){
+  const flat = [];
+  text.split("\n").forEach((raw, i) => {
+    const line = raw.replace(/--.*$/, "").trim();
+    if (!line) return;
+    flat.push(stmtOf(line, i));
+  });
+  /* twist IV — nest * … . into a single clock statement */
+  const out = [];
+  let body = null, openAt = null;
+  for (const s of flat){
+    if (s.kind === "open"){
+      if (body){ out.push({ i:s.i, kind:"bad", src:"* — the clock does not nest" }); continue; }
+      body = []; openAt = s;
+    }
+    else if (s.kind === "close"){
+      if (!body){ out.push({ i:s.i, kind:"bad", src:". — no clock to close" }); continue; }
+      out.push({ i:openAt.i, kind:"loop", body, src:"*" });
+      body = null;
+    }
+    else (body || out).push(s);
+  }
+  if (body) out.push({ i:openAt.i, kind:"bad", src:"* — the clock never closes" });
+  return out;
+}
+
+/* names resolve; unknown names are introduced empty.
+   §11.2 requires this on both sides (g2, g3, a, b, l are
+   never declared) but §2's grammar does not say so. */
+function resolve(name, log, idx){
+  if (name === "X"){
+    const x = findX();
+    if (!x.node) throw new Error("X is undefined — the state is empty");
+    if (x.tied.length) log.push({ idx, cls:"warn",
+      html:"X ambiguous — " + x.tied.map(n=>n.name).join(", ") +
+           " are equimagnitudinal " + sig(x.tied[0]) + "; took most recent" });
+    return x.node;
+  }
+  let n = nodes.get(name);
+  if (!n){
+    n = mk(name);
+    autoDeclared.push(name);
+    log.push({ idx, cls:"ev", html:"introduced <span class='k'>"+name+"</span> (empty) — never declared" });
+  }
+  return n;
+}
+
+/* twist IV — the clock. `*` … `.` repeats its block until a
+   pass moves nothing; stillness is the only exit (a cap of 4096
+   cuts runaways). `a ~ b ? m` gates the movement m on a > b,
+   read fresh each pass. repetition turns the forest into a
+   machine: what it could only verify, it can now search for.
+   the price is the old guarantee — every program was a walk
+   that ended; a clocked one may spin. guards gate movement
+   only: a question refused is still a reading. */
+
+/* ── execute ──────────────────────────────────────── */
+function run(prog, upto){
+  reset();
+  const log = [];
+  const touched = new Set();
+  for (let k=0; k<upto; k++){
+    exec(prog[k], log, touched, k === upto-1);
+  }
+  return { log, touched };
+}
+
+function exec(s, log, touched, mark){
+  const idx = s.i + 1;
+  {
+    try{
+      if (s.kind === "bad"){
+        log.push({ idx, cls:"err", html:"parse error: <span class='k'>"+esc(s.src)+"</span>" });
+        return;
+      }
+      if (s.kind === "decl"){
+        if (s.a === "X") throw new Error("X is reserved");
+        if (nodes.has(s.a)) throw new Error(s.a + " is already declared — nothing is named twice");
+        mk(s.a);
+        if (mark) touched.add(s.a);
+        log.push({ idx, cls:"ev", html:"<span class='k'>"+s.a+"</span> declared, empty" });
+      }
+      else if (s.kind === "hold"){
+        const a = resolve(s.a, log, idx);
+        const b = resolve(s.b, log, idx);
+        const bName = s.b === "X" ? b.name : s.b;
+        const res = hold(a, b, s.sgn);
+        if (mark){ touched.add(a.name); touched.add(b.name); }
+        let msg = "<span class='k'>"+a.name+"</span> holds <span class='k'>"+
+                  (s.sgn<0 ? "−" : "")+bName+"</span>";
+        if (s.sgn<0) msg += " <span class='why'>(against)</span>";
+        if (s.b === "X") msg += " <span class='why'>(the maximum)</span>";
+        if (res.already) msg += " <span class='why'>— already held so; no change</span>";
+        else if (res.resigned) msg += " <span class='why'>— the edge re-signed in place</span>";
+        else if (res.moved) msg += " <span class='why'>— moved from "+res.moved.name+"</span>";
+        log.push({ idx, cls:"ev", html: msg });
+      }
+      else if (s.kind === "take"){
+        const r = resolve(s.r, log, idx);
+        const a = resolve(s.a, log, idx);
+        const b = resolve(s.b, log, idx);
+        const got = take(r, a, b);
+        if (mark){ touched.add(r.name); touched.add(a.name); got.forEach(c => touched.add(c.name)); }
+        log.push({ idx, cls:"q", html:"<span class='k'>"+r.name+" % "+a.name+" "+
+          (s.b==="X" ? b.name : s.b)+"</span> <span class='why'>— the unread of that comparison</span>" });
+        log.push({ idx, cls:"ev", html: got.length
+          ? "<span class='k'>"+r.name+"</span> extracts "+
+            got.map(c => (c.sgn<0?"−":"")+c.name).join(", ")+
+            " <span class='why'>("+got.length+" moved, charges kept — no verdict can change; read-once)</span>"
+          : "nothing was unread — the comparison consumed "+a.name+" entirely" });
+      }
+      else if (s.kind === "twist"){
+        const a = resolve(s.a, log, idx);
+        const d = twistData(a);
+        const nm = c => (c.sgn<0?"\u2212":"")+c.name;
+        log.push({ idx, cls:"q", html:"<span class='k'>@ "+a.name+"</span> <span class='why'>— what the sort erases</span>" });
+        if (d.arrival.length < 2){
+          log.push({ idx, cls:"ev", html:"no room to twist — fewer than two held" });
+        } else {
+          log.push({ idx, cls:"ev", html:"history: "+d.arrival.map(nm).join(", ")+" <span class='why'>(as taken)</span>" });
+          log.push({ idx, cls:"ev", html:"law: "+d.lawful.map(nm).join(", ")+" <span class='why'>(as read)</span>" });
+          log.push({ idx, cls: d.inv ? "warn" : "ev", html: d.inv
+            ? "twist: "+d.inv+" inversion"+(d.inv===1?"":"s")+" — parity "+(d.inv%2 ? "odd (\u2212)" : "even (+)")
+            : "untwisted — history and law agree" });
+        }
+        const tot = twistTotal(a);
+        if (a.children.length)
+          log.push({ idx, cls:"ev", html:"hereditary twist: "+tot+" <span class='why'>(subtree total, parity "+(tot%2?"odd":"even")+")</span>" });
+      }
+      else if (s.kind === "cmp"){
+        const a = resolve(s.a, log, idx);
+        const b = resolve(s.b, log, idx);
+        const t = cmpWhy(a,b);
+        const rel = t.r > 0 ? "&gt;" : t.r < 0 ? "&lt;" : "≡";
+        log.push({ idx, cls:"q", html:
+          "<span class='k'>"+a.name+" "+rel+" "+(s.b==="X"?b.name:s.b)+"</span> " +
+          "<span class='why'>"+t.why+" · "+sig(a)+" vs "+sig(b)+"</span>" });
+      }
+      else if (s.kind === "say"){
+        const a = resolve(s.a, log, idx);
+        const b = resolve(s.b, log, idx);
+        log.push({ idx, cls:"q", html:"<span class='k'>" + a.name + " ~~ " +
+          (s.b === "X" ? b.name : s.b) + "</span>" });
+        report(a,b).forEach(r => log.push({ idx:"", cls:r.cls,
+          html:"<span class='fld'>" + r.fld + "</span>" + r.html }));
+      }
+      else if (s.kind === "maxq"){
+        const x = findX();
+        if (!x.node) throw new Error("X is undefined — the state is empty");
+        log.push({ idx, cls:"q", html:
+          "<span class='k'>X = "+x.node.name+"</span> <span class='why'>"+sig(x.node)+
+          " · height "+height(x.node)+"</span>" });
+        if (x.tied.length) log.push({ idx, cls:"warn",
+          html:"tie at the top: "+x.tied.map(n=>n.name).join(", ")+" — §6.3 does not decide this" });
+      }
+      else if (s.kind === "reach"){
+        const a = resolve(s.a, log, idx);
+        const r = reach(a);
+        log.push({ idx, cls:"q", html:
+          "<span class='k'>^"+a.name+"</span> <span class='why'>"+
+          (r.length ? "{ "+r.map(n=>n.name).join(", ")+" }" : "{ } — at the floor")+"</span>" });
+      }
+      else if (s.kind === "learn"){
+        const l = resolve(s.a, log, idx);
+        const a = resolve(s.b, log, idx);
+        const ph = snap(a);
+        hold(l, ph, 1);
+        if (mark){ touched.add(l.name); touched.add(ph.name); }
+        log.push({ idx, cls:"q", html:"<span class='k'>"+l.name+" ! "+
+          (s.b === "X" ? a.name : s.b)+"</span> <span class='why'>— the lesson</span>" });
+        log.push({ idx, cls:"ev", html:"<span class='k'>"+ph.name+"</span> photographed — "+
+          sig(ph)+" <span class='why'>shape of "+a.name+" at this instant; the original untouched</span>" });
+      }
+      else if (s.kind === "inquest"){
+        const l = resolve(s.a, log, idx);
+        const a = resolve(s.b, log, idx);
+        const w = walkWhy(a);
+        const gnames = w.ground.map(n => n.name).join(", ");
+        log.push({ idx, cls:"q", html:"<span class='k'>"+l.name+" !! "+
+          (s.b === "X" ? a.name : s.b)+"</span> <span class='why'>— the inquest</span>" });
+        if (!w.movers.length){
+          log.push({ idx, cls:"ev", html: w.traced+" moves traced — the shape stands on bare assertion; nothing to keep"+
+            (gnames ? " <span class='why'>· ground: "+gnames+"</span>" : "") });
+        } else {
+          const n = ++lessonN;
+          let fname = "why_" + n;
+          while (nodes.has(fname)) fname += "_";
+          const finding = mk(fname);
+          for (const c of w.least) hold(finding, snap(c, n), 1);
+          hold(l, finding, 1);
+          if (mark){ touched.add(l.name); touched.add(fname); w.least.forEach(c => touched.add(c.name)); }
+          const mv = w.movers.map(n2 => n2.name).join(", ");
+          const lv = w.least.map(n2 => n2.name).join(", ");
+          log.push({ idx, cls:"ev", html:"<span class='k'>"+fname+"</span> — "+w.traced+" moves traced · movers: "+mv+
+            (lv === mv ? " — photographed whole" : " · <span class='k'>the least: "+lv+"</span> — photographed") +
+            (gnames ? " <span class='why'>· ground, named only: "+gnames+"</span>" : "") });
+        }
+      }
+      else if (s.kind === "traceq"){
+        const a = resolve(s.a, log, idx);
+        const w = walkWhy(a);
+        const gnames = w.ground.map(n => n.name).join(", ");
+        log.push({ idx, cls:"q", html:"<span class='k'>!! "+
+          (s.a === "X" ? a.name : s.a)+"</span> <span class='why'>— asked, not kept</span>" });
+        log.push({ idx, cls:"ev", html: w.movers.length
+          ? w.traced+" moves traced · movers: "+w.movers.map(n2 => n2.name).join(", ")+
+            " · the least: "+w.least.map(n2 => n2.name).join(", ")+
+            (gnames ? " <span class='why'>· ground: "+gnames+"</span>" : "")
+          : w.traced+" moves traced — bare assertion all the way down"+
+            (gnames ? " <span class='why'>· ground: "+gnames+"</span>" : "") });
+      }
+      else if (s.kind === "guard"){
+        const a = resolve(s.a, log, idx);
+        const b = resolve(s.b, log, idx);
+        if (cmp(a,b) > 0){
+          const sub = [];
+          currentGate = { L: s.a, R: s.b };
+          try { exec(s.inner, sub, touched, mark); }
+          finally { currentGate = null; }
+          if (sub.length) sub[sub.length-1].html +=
+            " <span class='why'>· gate "+esc(s.a)+" &gt; "+esc(s.b)+"</span>";
+          sub.forEach(l => log.push(l));
+        }                                    // a shut gate says nothing
+      }
+      else if (s.kind === "loop"){
+        const CAP = 4096;
+        const passes = [];
+        let stilled = false;
+        for (let p = 1; p <= CAP; p++){
+          const v0 = version;
+          const sub = [];
+          for (const st of s.body) exec(st, sub, touched, mark);
+          const moved = version !== v0;
+          passes.push({ p, sub, moved });
+          if (!moved){ stilled = true; break; }
+        }
+        const show = [];
+        if (passes.length <= 12) passes.forEach(x => show.push(x));
+        else {
+          passes.slice(0,8).forEach(x => show.push(x));
+          show.push({ gap: passes.length - 10 });
+          passes.slice(-2).forEach(x => show.push(x));
+        }
+        for (const x of show){
+          if (x.gap){ log.push({ idx:"", cls:"pass", html:"⋯ "+x.gap+" passes elided" }); continue; }
+          log.push({ idx:"", cls:"pass", html:"pass "+x.p+(x.moved ? "" : " — nothing moves") });
+          x.sub.forEach(l => log.push(l));
+        }
+        if (stilled)
+          log.push({ idx, cls:"q", html:"<span class='k'>stillness</span> <span class='why'>— pass "+passes.length+" moved nothing; the clock stops</span>" });
+        else
+          log.push({ idx, cls:"warn", html:"no stillness within "+CAP+" passes — the clock is cut, mid-motion" });
+      }
+    }catch(e){
+      log.push({ idx, cls:"err", html: esc(e.message) });
+    }
+  }
+}
+
+/* ── render ───────────────────────────────────────── */
+function esc(s){ return String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+
+function renderForest(touched){
+  const host = document.getElementById("forest");
+  const r = roots();
+  const x = findX();
+  const tiedSet = new Set(x.tied);
+
+  document.getElementById("xName").textContent = x.node ? x.node.name : "—";
+  document.getElementById("xMag").textContent  = x.node ? sig(x.node) + " · height " + height(x.node) : "";
+  document.getElementById("xWarn").innerHTML   = x.tied.length
+    ? "<span class='warn'>tie · " + x.tied.length + " maxima</span>" : "";
+
+  if (!r.length){
+    host.innerHTML = "<p class='blank'>Empty. Declare a node.</p>";
+    return;
+  }
+  const ul = document.createElement("ul");
+  ul.className = "tree";
+  r.forEach(n => ul.appendChild(nodeLi(n, x.node, tiedSet, touched)));
+  host.innerHTML = "";
+  host.appendChild(ul);
+}
+
+function nodeLi(n, xn, tiedSet, touched){
+  const li = document.createElement("li");
+  const k = kids(n);
+  const span = document.createElement("span");
+  span.className = "nd" +
+    (n === xn ? " max" : "") +
+    (!k.length ? " empty" : "") +
+    (tiedSet.has(n) && n !== xn ? " tied" : "") +
+    (touched.has(n.name) ? " touched" : "");
+  span.innerHTML = "<span class='nm'>" + esc(n.name) + "</span>" +
+    "<span class='mg'>" + sig(n) + "</span>" +
+    "<span class='ht'>h" + height(n) + "</span>";
+  li.appendChild(span);
+  if (k.length){
+    const ul = document.createElement("ul");
+    k.forEach(c => ul.appendChild(nodeLi(c, xn, tiedSet, touched)));
+    li.appendChild(ul);
+  }
+  return li;
+}
+
+function renderOut(log){
+  const host = document.getElementById("out");
+  if (!log.length){ host.innerHTML = "<div class='ln ev'><span class='i'></span><span class='t'>—</span></div>"; }
+  else host.innerHTML = log.map(l =>
+    "<div class='ln " + l.cls + "'><span class='i'>" + l.idx + "</span><span class='t'>" + l.html + "</span></div>"
+  ).join("");
+  host.scrollTop = host.scrollHeight;
+}
+
+function renderGutter(prog, cursor){
+  const total = document.getElementById("src").value.split("\n").length;
+  const active = cursor > 0 ? prog[cursor-1].i : -1;
+  let h = "";
+  for (let i=0;i<total;i++) h += "<b class='" + (i===active ? "on" : "") + "'>" + (i+1) + "</b>";
+  document.getElementById("gutter").innerHTML = h;
+}
+
+/* ── driver ───────────────────────────────────────── */
+let prog = [], cursor = 0;
+
+function recompile(){
+  prog = parse(document.getElementById("src").value);
+  if (cursor > prog.length) cursor = prog.length;
+  const bad = prog.filter(s => s.kind === "bad").length;
+  document.getElementById("parseNote").textContent =
+    prog.length + " statement" + (prog.length===1?"":"s") + (bad ? " · " + bad + " unparseable" : "");
+  paint();
+}
+
+function paint(){
+  const { log, touched } = run(prog, cursor);
+  renderForest(touched);
+  renderOut(log);
+  renderGutter(prog, cursor);
+  document.getElementById("stepCount").textContent = cursor + " / " + prog.length;
+  document.getElementById("stepBtn").disabled = cursor >= prog.length;
+  document.getElementById("backBtn").disabled = cursor <= 0;
+  if (autoDeclared.length){
+    document.getElementById("parseNote").textContent += " · " + autoDeclared.length + " auto-declared";
+  }
+}
+
+const EX = {
+flip:
+`-- §11.2  The flip
+g1                  -- three members of the group G
+g2 > g1
+g3 > g2             -- g3 is now the maximum: X = g3
+
+n                   -- N, empty: at the floor
+n > a               -- some small member
+n > b               -- another; N is still under G
+n > X               -- N takes g3. N now exceeds all of G.
+                    -- G is sealed at this instant.
+
+n ~ g3
+l > X               -- L takes N. The baton moves on.
+n ~ l`,
+
+ord:
+`-- §6.4  succession generates the ordinals
+-- nothing is counted; each line is one hold
+
+zero
+one   > zero
+two   > X
+three > X
+four  > X
+five  > X
+
+X
+^ five              -- the whole climb below it`,
+
+arch:
+`-- §5.2  seven smalls do not reach one big
+-- not usually — never
+
+s1
+s2
+s3
+s4
+
+mid > s1
+big > mid           -- big has one member of height 1
+
+many > s2
+many > s3
+many > s4           -- many has three, all at the floor
+
+many ~ big          -- decided at the top; arity never read
+X`,
+
+fall:
+`-- §8  the maximum can fall
+-- the log is not monotone
+
+a
+b > a
+c > b               -- c is the maximum, height 2
+d
+
+X                   -- c
+
+d > b               -- take c's only member away
+                    -- c is now empty; the world's top drops
+
+X                   -- d
+c ~ a               -- c is back at the floor, tied with a`,
+
+say:
+`-- ~~  everything sayable about two nodes
+-- nodes have no contents, so the list is finite
+
+g1
+g2 > g1
+g3 > g2
+n
+n > a
+n > b
+
+n ~~ g3             -- before: N is under G
+n > X               -- N takes the maximum
+n ~~ g3             -- after: the flip, in full`,
+
+tie:
+`-- §6.3  ties at the top are constructible
+-- the spec says they cannot occur
+
+a
+b > a
+c
+d > c               -- mag(b) = mag(d) = [[]]
+
+X                   -- two maximal roots; which one?
+b ~ d
+
+e > X               -- and this move is now underdetermined`,
+
+sign:
+`-- twist I  every edge carries a charge
+-- a > b holds for (+);  a >- b holds against
+
+pro >+ a
+pro >+ b            -- two for
+con >- c            -- one against: below empty
+zero
+
+pro ~ zero
+con ~ zero          -- the unmatched - decides, downward
+mix >+ d
+mix >- e            -- for, then against
+mix ~ pro           -- the - at position 1 costs it
+mix ~ zero          -- but the + at the top still lifts it
+half >+ f
+f >- g              -- deepen WITH an against: squeezes down
+half ~ mix
+capt >- X           -- hostile capture: hold the crown against
+X                   -- and sink beneath it; charge outranks size`,
+
+res:
+`-- twist II  r % a b takes what deciding a-vs-b never read
+-- sound because §5.2 reads once: no verdict can change
+
+w > u
+u > v               -- w: one member of height 1
+heap > g1
+heap > g2
+heap > g3
+heap > g4
+heap > g5           -- heap: five at the floor
+
+heap ~~ w           -- one read, four never read
+salvage % heap w    -- the four, extracted; charges ride along
+^ salvage
+heap ~ w            -- unchanged. that is the theorem
+X`,
+
+twist:
+`-- twist III  @ a — what the sort erases, measured
+-- law reads sorted; history holds as taken; @ reads the gap
+
+calm > big
+big > deep
+calm > s1
+calm > s2           -- greatness arrived first: already lawful
+@ calm
+
+storm > t1
+storm > t2
+storm > huge
+huge > deep2        -- greatness arrived last
+@ storm             -- two inversions: the late great twists all
+
+calm ~ storm        -- the law sees no difference at all
+crown > c1
+crown > c2
+crown > X           -- capture: the maximum arrives last
+@ crown             -- a coronation is maximally twisted`,
+
+sat:
+`-- twist IV  the clock: * repeats its block until a pass
+-- moves nothing.  a ~ b ? m  gates the move m on a > b.
+-- search: an assignment of x,y satisfying (¬x) ∧ (x ∨ y)
+
+nil                 -- the empty reference
+tx                  -- truth tokens, one per variable
+ty
+x                   -- rails: x is true iff x holds tx
+y
+nx > tx             -- both start false — tokens parked far
+ny > ty
+
+c1 > nx             -- clause 1: ¬x   (holds iff nx is full)
+c2 > x              -- clause 2: x ∨ y
+c2 > y
+
+u1 > e1             -- probe u1 = [[],[]]
+u1 > e2             -- u1 > c1  iff  ¬x is broken
+u2 > e3             -- probe u2 = [[],[],[]]
+u2 > e4             -- u2 > c2  iff  x ∨ y is broken
+u2 > e5
+
+park2 > s2          -- sentries, parked at home
+park3 > s3
+
+*
+u2 ~ c2 ? x > tx        -- x∨y broken only at (F,F) — raise x
+u1 ~ c1 ? gate2 > s2    -- ¬x broken: send both sentries out
+u1 ~ c1 ? gate3 > s3
+y  ~ nil ? park2 > s2   -- y true recalls sentry 2
+ny ~ nil ? park3 > s3   -- y false recalls sentry 3
+gate2 ~ nil ? y > ty    -- sentry 2 held: (T,F) — raise y
+gate3 ~ nil ? nx > tx   -- sentry 3 held: (T,T) — retreat x
+.
+
+c1 ~ u1             -- both clauses now clear their probes
+c2 ~ u2
+^ x                 -- x stands empty: false
+^ y                 -- ty rides on y: true — found, not told`,
+
+lesson:
+`-- twist VII  the least: (x∨y) ∧ (¬x∨y) ∧ (¬x∨¬y)
+-- deciding x forces y through c2; then c3 breaks. the inquest
+-- sees two movers, dx and dy — but dy re-derives from dx through
+-- the gates, so dx alone is the first mover. the eyes see both;
+-- the hand keeps the least. the true poison, named by walking time.
+
+nil
+off                 -- where idle tokens wait
+ux > kx             -- x undecided: its latch parked
+uy > ky             -- y undecided likewise
+
+nx2 > tx2           -- all views start false
+nx3 > tx3
+ny3 > ty3
+off > tx1
+off > ty1
+off > ty2
+
+c1 > x1             -- x ∨ y      (x1, y1: c1's views)
+c1 > y1
+c2 > nx2            -- ¬x ∨ y     (c2's views)
+c2 > y2
+c3 > nx3            -- ¬x ∨ ¬y    (c3's views)
+c3 > ny3
+
+u > e1              -- the bar: u > c iff clause c is broken
+u > e2
+u > e3
+
+lessons             -- the ledger of reasons, empty
+
+*
+lessons ~ nil ? ux > kx     -- obey the least: withdraw x
+lessons ~ nil ? dy > ky     -- keep y asserted
+dy ~ nil ? y1 > ty1         -- broadcast y wherever it is decided
+dy ~ nil ? y2 > ty2
+dy ~ nil ? off > ty3
+u ~ c1 ? dx > kx            -- (F,F): x∨y broken — decide x
+dx ~ nil ? x1 > tx1         -- broadcast x
+dx ~ nil ? off > tx2
+dx ~ nil ? off > tx3
+ux ~ nil ? off > tx1        -- broadcast its withdrawal
+ux ~ nil ? nx2 > tx2
+ux ~ nil ? nx3 > tx3
+u ~ c2 ? dy > ky            -- x true, y false: c2 forces y — a
+uy ~ nil ? off > ty1        -- propagation, gated on a mover
+uy ~ nil ? off > ty2
+uy ~ nil ? ny3 > ty3
+u ~ c3 ? lessons !! c3      -- the break: keep the least of it
+.
+
+ux > kx             -- restart: both latches parked,
+uy > ky             -- every view cold — the ledger survives
+off > tx1
+nx2 > tx2
+nx3 > tx3
+off > ty1
+off > ty2
+ny3 > ty3
+
+*
+lessons ~ nil ? ux > kx     -- the same clock, replayed
+lessons ~ nil ? dy > ky
+dy ~ nil ? y1 > ty1
+dy ~ nil ? y2 > ty2
+dy ~ nil ? off > ty3
+u ~ c1 ? dx > kx
+dx ~ nil ? x1 > tx1
+dx ~ nil ? off > tx2
+dx ~ nil ? off > tx3
+ux ~ nil ? off > tx1
+ux ~ nil ? nx2 > tx2
+ux ~ nil ? nx3 > tx3
+u ~ c2 ? dy > ky
+uy ~ nil ? off > ty1
+uy ~ nil ? off > ty2
+uy ~ nil ? ny3 > ty3
+u ~ c3 ? lessons !! c3
+.
+
+c1 ~ u              -- every clause clears the bar
+c2 ~ u
+c3 ~ u
+^ lessons           -- kept: why_1 — dx alone, though two moved
+^ x1                -- x stands empty: false
+^ y1                -- y carries its token: true
+!! c3               -- the whole story, asked of the mended clause`
+
+};
+
+/* ── wiring ───────────────────────────────────────── */
+const src = document.getElementById("src");
+
+src.addEventListener("input", () => { cursor = prog.length ? cursor : 0; recompile(); });
+src.addEventListener("scroll", () => { document.getElementById("gutter").scrollTop = src.scrollTop; });
+
+document.getElementById("runBtn").addEventListener("click", () => { recompile(); cursor = prog.length; paint(); });
+document.getElementById("stepBtn").addEventListener("click", () => { if (cursor < prog.length){ cursor++; paint(); } });
+document.getElementById("backBtn").addEventListener("click", () => { if (cursor > 0){ cursor--; paint(); } });
+document.getElementById("resetBtn").addEventListener("click", () => { cursor = 0; paint(); });
+
+document.querySelectorAll(".ex button").forEach(b => {
+  b.addEventListener("click", () => {
+    src.value = EX[b.dataset.ex];
+    cursor = 0; recompile(); cursor = prog.length; paint();
+  });
+});
+
+document.addEventListener("keydown", e => {
+  if (e.target === src) return;
+  if (e.key === "ArrowRight"){ e.preventDefault(); document.getElementById("stepBtn").click(); }
+  if (e.key === "ArrowLeft"){ e.preventDefault(); document.getElementById("backBtn").click(); }
+});
+
+reset();
+src.value = EX.flip;
+recompile();
+cursor = prog.length;
+paint();
+</script>
+</body>
+</html>
