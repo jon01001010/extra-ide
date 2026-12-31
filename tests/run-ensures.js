@@ -4,7 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   5. conditions, comparing a str?, ~x
+//   5. conditions, comparing a str?, ~x, big ints
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -81,6 +81,13 @@ const TESTS = [
   ['~ err: a num', 'export fn f(x: num) num { return ~x }', /^1:34: ~ works on whole numbers \(int\), but this is a num — round it first, e\.g\. ~floor\(x\)$/],
   ['~ err: a bool', 'export fn f(x: int) bool { return ~(x > 1) }', /but this is a bool — write ! for a bool/],
   ['! and - err: the place is the sign, not what follows it', 'export fn f(x: int) bool {\n return !x\n}', /^2:9: ! needs a bool/],
+  ['big ints: the smallest and the largest', 'export fn f(x: int) int { let a = -9223372036854775808\n let b = 9223372036854775807\n if (a == -9223372036854775807 - 1 && b + 1 == a && -0x8000000000000000 == a && -9223372036854775808 < b) { return 1 }\n return 0 }', [[1, 1]]],
+  ['big ints: at top level, all 64 bits', 'let a = 9007199254740993\nlet b: int = 9007199254740992 + 1\nlet c = -9223372036854775808\nlet d = 9223372036854775807 + 1\nlet e: int = 9223372036854775807 / 3\nlet g = 7 - 10 % 4 * 2\nexport fn f(x: int) int { if (a == b && a - 9007199254740992 == 1 && c == d && e * 3 + 1 == 9223372036854775807) { return g }\n return 0 }', [[1, 3]]],
+  ['big ints: too big for an int is fine as a num', 'let g: num = 9223372036854775808\nexport fn f(x: int) int { let y: num = 10000000000000000000000\n if (y / 10000000000000000000000.0 == 1.0 && g > 9000000000000000000.0) { return x }\n return 0 }', [[2, 2]]],
+  ['big ints err: too big', 'export fn f(x: int) int {\n return x + 9223372036854775808\n}', /^2:13: This number is too big for an int \(the largest is 9223372036854775807\) — for a num write 9223372036854775808\.0$/],
+  ['big ints err: too big at top level', 'let g = 0xFFFFFFFFFFFFFFFF\nexport fn f(x: int) int { return g }', /^1:9: This number is too big for an int \(the largest is 9223372036854775807\)$/],
+  ['big ints err: / 0 at top level', 'let g: int = 1 / 0\nexport fn f(x: int) int { return g }', /^1:14: Divide by zero$/],
+  ['big ints err: % 0 at top level', 'let g = 5 % 0\nexport fn f(x: int) int { return g }', /^1:9: % by zero$/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],

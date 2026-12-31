@@ -68,10 +68,12 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] a str? compared with a str, s == "a", is a broken module. dec 31. with a js value
       and print(s) too. null is not "".
   [x] ~x is a broken module. dec 31. it is -x - 1 on all 64 bits. a num is an error.
-  [ ] the smallest int can't be written, and a literal that is too big is a broken
-      module.
-  [ ] ints above 2^53 change in arrays and in top level values. the largest int comes
-      back from an array as the smallest.
+  [x] the smallest int can't be written, and a literal that is too big is a broken
+      module. dec 31. too big is an error with its line, but fine where a num is wanted.
+  [x] ints above 2^53 change in top level values. dec 31. / 0 and % 0 in a constant there
+      gave 0 silently, now an error.
+  [ ] ints above 2^53 change in arrays. the largest int comes back from an array as the
+      smallest. (the runtime keeps them as js numbers.)
   [ ] a call that returns nothing used as a value, and 0.5 + (q = a / b): broken modules.
   [x] top level let g: num = 7 / 2 is 3, but a local one is 3.5. dec 31, with the
       exact division below.

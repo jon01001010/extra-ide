@@ -365,22 +365,22 @@ export fn f(a: int) num { return a + 0 }
 export fn f() int { return 9223372036854775807 }
 => 9223372036854775807n
 
-@@ bug int literal too big
+@@ int literal too big
 export fn f() int { return 9223372036854775808 }
-=> BROKEN
+=> THROWN 1:28: This number is too big for an int (the largest is 9223372036854775807) — for a num write 9223372036854775808.0
 
-@@ bug min literal
+@@ min literal
 export fn f() int { return -9223372036854775808 }
-=> BROKEN
+=> -9223372036854775808n
 
 @@ int literal 2^53+1
 export fn f() int { return 9007199254740993 }
 => 9007199254740993n
 
-@@ bug global literal 2^53+1
+@@ global literal 2^53+1
 let g = 9007199254740993
 export fn f() int { return g }
-=> 9007199254740992n
+=> 9007199254740993n
 
 @@ global const math
 let g: int = 7 / 2
