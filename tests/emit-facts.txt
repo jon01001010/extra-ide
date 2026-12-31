@@ -122,15 +122,15 @@ fn a() int { return 1 }
 export fn f() int { return a() + a }
 => 6n
 
-@@ bug call too few args
+@@ call too few args
 fn a(x: int, y: int) int { return x + y }
 export fn f() int { return a(1) }
-=> BROKEN
+=> THROWN 2:28: a() takes 2 arguments (x, y), but this call has 1
 
-@@ bug call too many args
+@@ call too many args
 fn a(x: int) int { return x }
 export fn f() int { return a(1, 2) }
-=> 2n
+=> THROWN 2:33: a() takes 1 argument (x), but this call has 2
 
 @@ forward call
 export fn f() int { return z(3) }
@@ -792,20 +792,20 @@ export fn f() num { let o = {x: 1.5}
  return r }
 => 2
 
-@@ bug missing arg builtin
+@@ missing arg builtin
 export fn f() num { return pow(2.0) }
-=> BROKEN
+=> THROWN 1:28: pow() takes 2 arguments (b, e), but this call has 1
 
-@@ bug extra arg changes value
+@@ extra arg in an expression
 fn a(x: int) int { return x }
 export fn f() int { return 100 + a(1, 2) }
-=> 3n
+=> THROWN 2:39: a() takes 1 argument (x), but this call has 2
 
-@@ bug no args to fn as statement
+@@ no args to fn as statement
 fn a(x: int) { }
 export fn f() int { a()
  return 1 }
-=> BROKEN
+=> THROWN 2:21: a() takes 1 argument (x), but this call has none
 
 @@ str param given int
 fn a(x: str) str { return x }

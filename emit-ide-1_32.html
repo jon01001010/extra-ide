@@ -9813,6 +9813,7 @@ function _emitInitErrHtml(msg){
 //              anything else that does not fit (a str for an int, an arr for a num …): a compile error
 //   Emit functions and import fns: num parameter: bool → 0/1 (as `let x: num = true`); anything else that
 //              does not fit is a compile error naming the function, the parameter and both types.
+// The number of arguments has to be right too. (JS functions take any number: they don't come here.)
 // js values keep the conversions the annotator already makes (want()); a void call as an argument is an error.
 (function(){
   var P=TypeAnnotator.prototype,a0=P.a,ann0=P.annotate;
@@ -9821,9 +9822,15 @@ function _emitInitErrHtml(msg){
     var t=a0.apply(this,arguments);
     if(!e||e.type!=='CallExpr'||!e.callee||e.callee.type!=='IdentifierExpr'||e.jsCall||e.arrOp)return t;
     var name=e.callee.name,fn=this.functions.get(name);
-    if(!fn||fn.module==='js'||(fn.node&&fn.node.auto)||/^__/.test(name))return t;
+    if(!fn||(fn.node&&fn.node.auto)||/^__/.test(name))return t;
     var b=BUILTINS[name],builtin=!!(b&&fn.node&&fn.node.type==='ImportDecl'&&fn.node.module===b.module),self=this;
-    var shown=(fn.node&&fn.node.modName)||name;
+    var shown=(fn.node&&fn.node.modName)||name,want=fn.params.length,got=e.args.length;
+    if(got!==want){
+      var names=((fn.node&&fn.node.params)||[]).map(function(p){return p.name}).join(', ');
+      this.fail(shown+'() takes '+(want===0?'no arguments':want===1?'1 argument ('+names+')':want+' arguments ('+names+')')+', but this call has '+(got||'none')+
+        (builtin&&/^print/.test(name)&&got>1?' — to print several values on one line, join them: "" + a + " " + b':''),(got>want?e.args[want].loc:e.loc)||e.loc);
+    }
+    if(fn.module==='js')return t;
     if(builtin&&name==='print'&&e.args.length===1){
       var at=kind(e.args[0].exprType);
       if(at==='num'){e.callee.name='printNum';this.needBuiltin('printNum');return t}

@@ -3,6 +3,7 @@
 //   1. paths without a return: a clear error, and no broken module for a function that returns on every path
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
+//   4. the number of arguments of a call
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -58,6 +59,17 @@ const TESTS = [
   ['??: a throw on the right', 'fn g() int { throw "no"\n return 1 }\nexport fn f(x: int) int { let o = {a: 3}\n try { let q: int = o.a ?? g()\n let r: int = o.z ?? g()\n return q } catch (e) { return -1 } }', [[1, -1]]],
   ['?? err: a call that returns nothing', 'fn g() { print(1) }\nexport fn f(x: int) int { return x ?? g() }', /returns nothing, so it can't be used with \?\?/],
   ['?? err: int?', 'export fn f(x: int?) int { return x ?? 3 }', /can't tell null from 0 in the type int\?/],
+  ['args: js functions take any number', 'export fn f(x: int) int { let o = {a: 1}\n let a: int = Math.max(1, 2, x)\n let b: int = Math.max(x)\n let c: int = parseInt("12")\n let d: int = parseInt("12", 8)\n return a + b + c + d }', [[5, 32]]],
+  ['args: an own function named like a builtin', 'fn max(a: int, b: int, c: int) int { return a * 100 + b * 10 + c }\nexport fn f(x: int) int { return max(x, 2, 3) }', [[1, 123]]],
+  ['args err: too few', 'fn g(a: int, b: num) int { return a }\nexport fn f(x: int) int {\n return g(1)\n}', /^3:9: g\(\) takes 2 arguments \(a, b\), but this call has 1$/],
+  ['args err: too many', 'fn g(a: int) int { return a }\nexport fn f(x: int) int {\n return 100 + g(1, 2)\n}', /^3:20: g\(\) takes 1 argument \(a\), but this call has 2$/],
+  ['args err: none wanted', 'fn g() { }\nexport fn f(x: int) { g(x) }', /^2:\d+: g\(\) takes no arguments, but this call has 1$/],
+  ['args err: a statement', 'fn g(a: int) { }\nexport fn f(x: int) { g() }', /g\(\) takes 1 argument \(a\), but this call has none/],
+  ['args err: a call of itself, inside a call', 'export fn f(n: int) int { if (n > 0) { return abs(f()) }\n return 1 }', /f\(\) takes 1 argument \(n\), but this call has none/],
+  ['args err: a builtin', 'export fn f(x: num) num { return pow(x) }', /pow\(\) takes 2 arguments \(b, e\), but this call has 1/],
+  ['args err: print of two values', 'export fn f(x: int) { print(x, 2) }', /print\(\) takes 1 argument .* to print several values on one line, join them/],
+  ['args err: with a region', 'region r: int[2]\nfn g(a: region int, k: int) int { return a[0] + k }\nexport fn f(x: int) int { return g(r) }', /g\(\) takes 2 arguments \(a, k\), but this call has 1/],
+  ['args err: a declared import', 'import fn foo(a: int) int from "js"\nexport fn f(x: int) int { return foo() }', /foo\(\) takes 1 argument \(a\), but this call has none/],
   ['ret err: if without else', '\nexport fn f(x: int) int {\n  if (x > 0) { return 1 }\n}', /^2:\d+: 'f' must return int, but nothing is returned when the if on line 3 is false/],
   ['ret err: else if without else', 'export fn f(x: int) int {\n if (x > 0) { return 1 }\n else if (x < 0) { return 2 }\n}', /if on line 3 is false/],
   ['ret err: one branch falls through', 'export fn f(x: int) int { if (x > 0) { print(1) } else { return 2 } }', /'f' must return int, but it can reach its end/],

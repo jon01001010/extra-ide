@@ -59,8 +59,9 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] a ?? b always gives b. dec 31. only js values and str? can be null, so any other
       left side is the answer and the right side is left out. the right side runs only
       when it is needed. int? on the left is an error: null is stored as 0 there.
-  [ ] too many arguments: the last ones are used. too few: a broken module. both should
-      be an error with its line, for emit functions and builtins.
+  [x] too many arguments: the last ones are used. too few: a broken module. both should
+      be an error with its line, for emit functions and builtins. dec 31. declared
+      imports too. js functions still take any number. no example had a wrong count.
   [ ] an int or num as a condition, in if, while, && and ||: a broken module. a string
       there is always true. make it an error that says: write x != 0.
   [ ] ~x is a broken module.
