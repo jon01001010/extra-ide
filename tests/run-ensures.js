@@ -4,7 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in
+//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -121,6 +121,13 @@ const TESTS = [
   ['for of err: nothing', 'fn v() { }\nexport fn f(x: int) { for (let a of v()) { } }', /needs a list or a string, but this call returns nothing/],
   ['for in err: a string', 'export fn f(x: int) { for (let a in "ab") { } }', /goes over the keys of a js object, but this is str/],
   ['for of err: the value after the loop', 'export fn f(x: int) int { for (let v of [1]) { }\n return v }', /'v' only exists inside its block/],
+  ['strarr: read, store, +=, push, pop, compare, past the end', 'export fn f(x: int) int { let b = ["", "k" + x]\n b[0] = "long " + x\n b[1] += "!"\n b.push("z")\n let p = b.pop()\n let e: strarr = []\n e.push("q")\n if (b[0] == "long 5" && b[1] == "k5!" && p == "z" && b.length == 2 && b[0].length == 6 && b[9] == "" && e[0] == "q") { return 1 }\n return 0 }', [[5, 1]]],
+  ['strarr: for of, a parameter, a result, a list of lists, a js string stored', 'fn mk(n: int) strarr { let b: strarr = []\n for (let i = 0; i < n; i++) { b.push("n" + i) }\n return b }\nfn all(a: strarr) str { let t = ""\n for (let w of a) { t = t + w }\n return t }\nexport fn f(x: int) int { let t = ""\n for (let r: strarr of [["a", "b"], ["c"]]) { for (let w of r) { t = t + w } }\n let o = {s: "js"}\n let l = ["-"]\n l[0] = o.s\n if (t == "abc" && all(mk(x)) == "n0n1n2" && l[0] == "js") { return 1 }\n return 0 }', [[3, 1]]],
+  ['strarr: strings built while running reach js as strings', 'export fn f(x: int) int { let b = ["a" + x, "", "c"]\n let j: js = b\n let s = "" + JSON.stringify(b)\n let t = "" + b\n let u = "" + j[0]\n if (s == "[\\"a5\\",\\"\\",\\"c\\"]" && t == "a5,,c" && u == "a5") { return 1 }\n return 0 }', [[5, 1]]],
+  ['strarr: a list of strings and ints is still an arr', 'export fn f(x: int) int { let b = [x, "s"]\n b[0] += 1\n return b[0] }', [[5, 6]]],
+  ['strarr err: an int stored', 'export fn f(x: int) { let b = ["a"]\n b[0] = 5 }', /This array holds strings \(strarr\) — an int can't be stored in it/],
+  ['strarr err: a num pushed', 'export fn f(x: int) { let b = ["a"]\n b.push(2.5) }', /This array holds strings \(strarr\) — a num/],
+  ['strarr err: given as a numarr', 'fn g(a: numarr) num { return a[0] }\nexport fn f(x: int) num { return g(["a"]) }', /parameter a is numarr, but this is strarr/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],

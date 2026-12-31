@@ -36,9 +36,10 @@ const { execFileSync } = require('child_process');
   // did not compile with the base build (it threw, e.g. a non-literal top-level initialiser before rough-edges)
   // cannot be byte-identical: both are listed, not counted as differences.
   // 7 / 2 is 3.5 since the exact division (EMIT.md, part 3): these two programs divide outside an int place.
-  const DIVIDES = ['EX.memory', 'interop.js-arithmetic-and-comparison-use-the-number'];
+  // A list of strings is a strarr and goes to js through its own import: the third program hands one over.
+  const KNOWN = { 'EX.memory': 'exact division', 'interop.js-arithmetic-and-comparison-use-the-number': 'exact division', 'interop.arr-converts-to-a-js-array-when-handed-to-js': 'strarr' };
   let same = 0, awaitDiff = 0, fresh = 0, divided = 0;
-  A.forEach((x, i) => { if (JSON.stringify(x) === JSON.stringify(B[i])) same++; else if (x.t !== undefined && B[i].t === undefined) { fresh++; console.log('NEW   ' + x.n + ' (the base build did not compile it)'); } else if (DIVIDES.includes(x.n)) { divided++; console.log('DIV   ' + x.n + ' (exact division)'); } else if (/\bawait\b/.test(progs[i][1])) { awaitDiff++; console.log('AWAIT ' + x.n + ' (shadow stack)'); } else console.log('DIFF  ' + x.n); });
+  A.forEach((x, i) => { if (JSON.stringify(x) === JSON.stringify(B[i])) same++; else if (x.t !== undefined && B[i].t === undefined) { fresh++; console.log('NEW   ' + x.n + ' (the base build did not compile it)'); } else if (KNOWN[x.n]) { divided++; console.log('KNOWN ' + x.n + ' (' + KNOWN[x.n] + ')'); } else if (/\bawait\b/.test(progs[i][1])) { awaitDiff++; console.log('AWAIT ' + x.n + ' (shadow stack)'); } else console.log('DIFF  ' + x.n); });
   await browser.close();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
   console.log('\n' + same + '/' + (A.length - awaitDiff - fresh - divided) + ' programs compile byte-identically to ' + ref + ' (wasm, imports, import props, errors)' + (awaitDiff ? '; ' + awaitDiff + ' with await differ by the shadow stack' : '') + (fresh ? '; ' + fresh + ' did not compile with ' + ref : ''));

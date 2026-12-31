@@ -386,7 +386,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>num</code> &mdash; 64-bit floats. Write <code>3.14</code>.</p>
 <p><code>str</code> &mdash; strings. Write <code>"hello"</code>.</p>
 <p><code>bool</code> &mdash; <code>true</code> / <code>false</code>. <code>void</code> &mdash; no return.</p>
-<p><code>arr</code> / <code>numarr</code> &mdash; an Emit array of whole numbers / of nums: <code>let xs = [1, 2, 3]</code>, <code>newArray(n)</code>. See <em>Array Literals</em>.</p>
+<p><code>arr</code> / <code>numarr</code> / <code>strarr</code> &mdash; an Emit array of whole numbers / of nums / of strings: <code>let xs = [1, 2, 3]</code>, <code>newArray(n)</code>. See <em>Array Literals</em>.</p>
 <p><code>js</code> &mdash; any JavaScript value (object, array, string, number, null&hellip;). You get one from <code>obj.prop</code>, <code>obj.method()</code>, <code>new X()</code>, <code>a[i]</code>. See <em>The js type</em> below.</p>
 
 <p><strong>Division is exact:</strong> <code>7 / 2</code> is <code>3.5</code>. Where the code says <code>int</code> it is cut toward zero: <code>let i: int = 7 / 2</code> is 3, and so are an <code>int</code> parameter or result, assigning to an <code>int</code> variable, an index and an operand of <code>%</code>. The cut comes last: <code>let i: int = 7 / 2 * 2</code> is 7. To cut earlier, for example to get a row of a grid, write <code>floor(x / 4) * w</code>. Dividing by zero gives infinity, and stops the program where an <code>int</code> is needed.</p>
@@ -413,8 +413,8 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <h2>Array Literals</h2>
 <p><code>let nums = [1, 2, 3, 4]</code> &mdash; int array</p>
 <p><code>let xs = [1.5, 2.5, 3.5]</code> &mdash; num array (float-typed by inference)</p>
-<p><code>let words = ["red", "blue", "green"]</code> &mdash; string array</p>
-<p>An array literal (and <code>newArray(n)</code>) has type <code>arr</code>; with a decimal in it, <code>numarr</code>.</p>
+<p><code>let words = ["red", "blue", "green"]</code> &mdash; string array (<code>strarr</code>): <code>words[0]</code> is a <code>str</code></p>
+<p>An array literal (and <code>newArray(n)</code>) has type <code>arr</code>; with a decimal in it, <code>numarr</code>; with only strings in it, <code>strarr</code>. An empty list of strings: <code>let names: strarr = []</code>.</p>
 <p><code>nums[i]</code>, <code>nums[i] = v</code>, <code>nums[i] += 1</code>, <code>nums.length</code>, <code>nums.push(v)</code>, <code>nums.pop()</code> &mdash; an <code>arr</code> element is an int, a <code>numarr</code> element a num. Reading past the end gives 0.</p>
 <p><code>for (let i = 0; i &lt; nums.length; i++) { print(nums[i]) }</code></p>
 <p><code>fn total(xs: arr) int { }</code>, <code>fn make() arr { return [1, 2] }</code>, <code>let fs: numarr = newArray(8)</code> &mdash; as a parameter, return or variable type. <code>arr</code>, <code>numarr</code> and <code>int</code> can be assigned to each other (older programs keep an array in an <code>int</code>); <code>[ ]</code> and <code>.length</code> need the variable to be an <code>arr</code> / <code>numarr</code>.</p>
@@ -1957,6 +1957,7 @@ function injectBuiltins(ast){
 //                   operation in functions that can be called from inside a try block (FunctionDecl.tryAware —
 //                   found from the call graph: functions called in a try block, fnRef callbacks, and what those
 //                   call). Programs without `try` get none of these checks.
+// strarr            An array of strings. ["a", "b"] has this type; before, its elements read back as ints.
 // arr / numarr      Static types for Emit arrays (the i64 id that newArray / [1, 2, 3] return): xs[i], xs[i] = v,
 //                   xs.length, xs.push(v), xs.pop(); handed to JS they are converted to a real JS array (__arrJs).
 KW.add('await');KW.add('try');KW.add('catch');KW.add('finally');KW.add('throw');
@@ -1985,7 +1986,10 @@ _JS_CONV_IMPORTS.__arrPop=[[['a','int']],'int'];
 _JS_CONV_IMPORTS.__arrPopN=[[['a','int']],'num'];
 _JS_CONV_IMPORTS.__arrJs=[[['a','int']],'js'];      // Emit array → a new JS array (what toJsArray does)
 _JS_CONV_IMPORTS.__arrStr=[[['a','int']],'str'];    // Emit array → "1,2,3" (operand of str + …)
+_JS_CONV_IMPORTS.__arrJsS=_JS_CONV_IMPORTS.__arrJs;   // the same for a strarr: every element is a string
+_JS_CONV_IMPORTS.__arrStrS=_JS_CONV_IMPORTS.__arrStr;
 _jsConvFn=(function(f){return function(c){
+  if(c.from==='strarr'){if(c.to==='js')return'__arrJsS';if(c.to==='str')return'__arrStrS'}
   if(c.from==='arr'||c.from==='numarr'){if(c.to==='js')return'__arrJs';if(c.to==='str')return'__arrStr'}
   return f(c);
 }})(_jsConvFn);
@@ -1996,7 +2000,7 @@ _jsConvFn=(function(f){return function(c){
   Lexer.prototype.tokenize=function(){
     var ts=tokenize1.call(this);
     for(var i=1;i+1<ts.length;i++){
-      if(ts[i].type===TT.IDENTIFIER&&(ts[i].value==='arr'||ts[i].value==='numarr')&&ts[i-1].type===TT.RPAREN&&ts[i+1].type===TT.LBRACE)ts[i].type=TT.TYPE;
+      if(ts[i].type===TT.IDENTIFIER&&(ts[i].value==='arr'||ts[i].value==='numarr'||ts[i].value==='strarr')&&ts[i-1].type===TT.RPAREN&&ts[i+1].type===TT.LBRACE)ts[i].type=TT.TYPE;
     }
     return ts;
   };
@@ -2047,7 +2051,7 @@ _jsConvFn=(function(f){return function(c){
 })();
 (function(){
   var P=TypeAnnotator.prototype,a0=P.a,walk0=P.walk,want0=P.want,jsArg0=P.jsArg,recv0=P.recv,annotate0=P.annotate;
-  function isArr(t){return t==='arr'||t==='numarr'}
+  function isArr(t){return t==='arr'||t==='numarr'||t==='strarr'}
   // An Emit array where a JS value is wanted becomes a real JS array.
   P.want=function(e,t){
     if(e&&e.type!=='ArrayLiteral'&&isArr(e.exprType)&&t==='js')return this.conv(e,'js');
@@ -2057,8 +2061,14 @@ _jsConvFn=(function(f){return function(c){
   P.jsArg=function(e,msg){const t=jsArg0.call(this,e,msg);return isArr(t)?this.conv(e,'js'):t};
   P.recv=function(e){if(isArr(e.exprType)){this.conv(e,'js');return}recv0.call(this,e)};
   // A value stored into an Emit array: arr holds ints (and handles / string pointers), numarr holds nums.
-  P.arrVal=function(v,num){
+  P.arrVal=function(v,num,str){
     this.a(v);
+    if(str){ /* strarr */
+      if(v.exprType==='js')this.conv(v,'str');
+      else if(v.exprType==='void')this.fail("This call returns nothing — there is no value to store",v.loc);
+      else if(v.exprType!=='str')this.fail("This array holds strings (strarr) — "+(/^[aeiou]/.test(v.exprType)?'an ':'a ')+v.exprType+" can't be stored in it. Make it text (\"\" + x), or declare the array `arr` for mixed values",v.loc);
+      return;
+    }
     const vt=num?v.exprType:this.whole(v);
     if(num){
       if(vt==='js')this.conv(v,'num');
@@ -2105,7 +2115,7 @@ _jsConvFn=(function(f){return function(c){
         e.exprType='js';return'js';
       case'ArrayLiteral':{
         a0.call(this,e);
-        e.exprType=e.jsArr?'js':(e.elemType==='num'?'numarr':'arr');
+        e.exprType=e.jsArr?'js':(e.elemType==='num'?'numarr':e.elements.length&&e.elements.every(x=>x.exprType==='str')?'strarr':'arr');
         return e.exprType;
       }
       case'IndexExpr':{
@@ -2116,7 +2126,7 @@ _jsConvFn=(function(f){return function(c){
         const it=this.whole(e.index);
         if(it==='js')this.conv(e.index,'int');
         else if(!this.isI(it))this.fail("An array index must be an int, but this is "+it+(this.isN(it)?" — declare it as int (let i: int = a / b) or round it: floor(x)":""),e.index.loc||e.loc);
-        e.arrOp='get';e.arrElem=ot==='numarr'?'num':'int';
+        e.arrOp='get';e.arrElem=ot==='numarr'?'num':ot==='strarr'?'str':'int';
         this.need(ot==='numarr'?'__arrGetN':'__arrGet');
         e.exprType=e.arrElem;return e.exprType;
       }
@@ -2134,10 +2144,10 @@ _jsConvFn=(function(f){return function(c){
           if(isArr(ot)){
             if(e.jsConv)delete e.jsConv;
             const num=ot==='numarr';
-            e.arrElem=num?'num':'int';
+            e.arrElem=num?'num':ot==='strarr'?'str':'int';
             if(c.property==='push'){
               if(e.args.length!==1)this.fail("push takes exactly one value: xs.push(v)",e.loc);
-              this.arrVal(e.args[0],num);
+              this.arrVal(e.args[0],num,ot==='strarr');
               e.arrOp='push';this.need(num?'__arrPushN':'__arrPush');
               e.exprType='void';return'void';
             }
@@ -2155,7 +2165,7 @@ _jsConvFn=(function(f){return function(c){
           if(e.target.arrOp==='get'){
             if(e.jsConv)delete e.jsConv;
             const num=e.target.arrElem==='num';
-            this.arrVal(e.value,num);
+            this.arrVal(e.value,num,e.target.arrElem==='str');
             e.arrOp='set';e.arrElem=e.target.arrElem;this.need(num?'__arrSetN':'__arrSet');
             e.exprType='void';return'void';
           }
@@ -2232,7 +2242,7 @@ _jsConvFn=(function(f){return function(c){
 })();
 (function(){
   var P=TypeChecker.prototype,compat1=P.compat,inf1=P.inf,cn0=P.cn;
-  function isArr(t){return t==='arr'||t==='numarr'}
+  function isArr(t){return t==='arr'||t==='numarr'||t==='strarr'}
   function isI(t){return t==='int'||t==='i64'}
   // An Emit array is an int id: arr, numarr and int are assignment-compatible (older programs keep the id
   // in an int), and an array assigned to a js variable is converted to a JS array.
@@ -2256,7 +2266,7 @@ _jsConvFn=(function(f){return function(c){
   var P=WasmCodegen.prototype,emit0=P.emit,genFunc0=P.genFunc,genStmt0=P.genStmt,nat0=P.genNatural,j2w1=P.j2w,res1=P.exprResType,generate0=P.generate;
   var F64_CONVERT_I64_S=0xB9;
   function isN(t){return t==='num'||t==='f64'}
-  P.j2w=function(t){return(t==='arr'||t==='numarr')?VT.i64:j2w1.call(this,t)};
+  P.j2w=function(t){return(t==='arr'||t==='numarr'||t==='strarr')?VT.i64:j2w1.call(this,t)};
   // this.blk = number of open block/loop/if constructs in the current function. Every emit() call in this
   // compiler passes exactly one instruction with the opcode first, so counting here is reliable. A label is
   // remembered as the value of blk right after its block was opened; `br` to it is blk(now) - label.
@@ -2481,7 +2491,8 @@ _jsConvFn=(function(f){return function(c){
         case'get':
           this.genExpr(e.object,'int');this.genExpr(e.index,'int');
           this.jsImportCall(num?'__arrGetN':'__arrGet');
-          if(!num&&isN(exp))this.emit(F64_CONVERT_I64_S);
+          if(e.arrElem==='str')this.emit(Op.i32_wrap_i64);
+          else if(!num&&isN(exp))this.emit(F64_CONVERT_I64_S);
           break;
         case'len':
           this.genExpr(e.object,'int');this.jsImportCall('__arrLen');
@@ -2498,6 +2509,7 @@ _jsConvFn=(function(f){return function(c){
         case'pop':
           this.genExpr(e.callee.object,'int');
           this.jsImportCall(num?'__arrPopN':'__arrPop');
+          if(e.arrElem==='str')this.emit(Op.i32_wrap_i64);
           break;
       }
     }else nat0.call(this,e,exp);
@@ -2505,6 +2517,7 @@ _jsConvFn=(function(f){return function(c){
   };
   P.exprResType=function(e){
     if(e.arrOp==='set'||e.arrOp==='push')return'void';
+    if(e.arrElem==='str'&&(e.arrOp==='get'||e.arrOp==='pop'))return'str';
     if(e.arrOp||e.type==='AwaitExpr')return'int';
     return res1.call(this,e);
   };
@@ -2999,7 +3012,7 @@ function _emitModLink(fr){
     (function(){
       function tref(obj,key,loc,wrapped){
         var name=wrapped?/^region<(.+)>$/.exec(obj[key])[1]:obj[key],d=null;
-        if(_rgScalar(name)||/^(str|js|arr|numarr|void)$/.test(name))return;
+        if(_rgScalar(name)||/^(str|js|arr|numarr|strarr|void)$/.test(name))return;
         var dot=name.lastIndexOf('.');
         if(dot>0){
           var al=name.slice(0,dot),imp=m.aliases.get(al);
@@ -3370,7 +3383,7 @@ function _rgLower(ast){
   function elemOf(t,loc,what){
     var s=_rgScalar(t);
     if(s)return{scalar:s,size:_RG_SCALAR[s].size,align:_RG_SCALAR[s].size};
-    if(t==='str'||t==='js'||t==='arr'||t==='numarr')fail(what+' cannot be '+t+' — regions and structs hold plain numbers only. A '+t+' is a reference (into the string area, to a JS value or an Emit array) and the collector does not look inside regions, so what it refers to could be released while the region still points to it (not supported in this version — keep an index into an arr instead)',loc);
+    if(t==='str'||t==='js'||t==='arr'||t==='numarr'||t==='strarr')fail(what+' cannot be '+t+' — regions and structs hold plain numbers only. A '+t+' is a reference (into the string area, to a JS value or an Emit array) and the collector does not look inside regions, so what it refers to could be released while the region still points to it (not supported in this version — keep an index into an arr instead)',loc);
     if(t==='void')fail(what+' cannot be void — use i8 u8 i16 u16 i32 u32 int f32 num bool or a struct',loc);
     var st=SM.get(t);
     if(!st)fail('Unknown type "'+t+'" — use i8 u8 i16 u16 i32 u32 int f32 num bool or a struct name',loc);
@@ -4954,7 +4967,7 @@ compile=(function(c){return function(source,target){
 // ── the Mote builtins: argument checks (they compile to JS calls of the runtime helpers) ──
 (function(){
   var P=TypeAnnotator.prototype,a0=P.a;
-  function k(t){t=String(t||'');if(t==='int'||t==='i64')return'int';if(t==='num'||t==='f64')return'num';if(t==='arr'||t==='numarr')return'arr';return t}
+  function k(t){t=String(t||'');if(t==='int'||t==='i64')return'int';if(t==='num'||t==='f64')return'num';if(t==='arr'||t==='numarr'||t==='strarr')return'arr';return t}
   function an(t){return(/^[aeiou]/.test(t)?'an ':'a ')+t}
   P.a=function(e){
     var t=a0.apply(this,arguments);
@@ -6126,7 +6139,7 @@ var _emitKw=new Set(['fn','let','mut','const','return','if','else','while','for'
 var _emitTy=new Set(['int','num','str','bool','void','i32','i64','f32','f64','js']);
 var _emitBlt=new Set(['print','printNum','printStr','log','alert','abs','min','max','sqrt','sin','cos','pow','floor','random','now','canvas','color','alpha','lineWidth','rect','strokeRect','circle','line','clear','text','pixel','beep','sleep','button','input','getInput','setText','div','newArray','getItem','setItem','getNumItem','setNumItem','push','pop','arrayLen','scene3d','box','sphere','plane','color3d','move3d','rotate3d','scale3d','camera3d','lookAt3d','light3d','fog3d','render3d','controls3d','cylinder','wallBox','ambient3d','bgColor3d','cone','torus','grid3d','pointLight3d','spotLight3d','metallic3d','opacity3d','shadow3d','text3d','synth','drum','playNote','noteOff','setBpm','setSwing','physics','physBox','physCircle','physGround','physGravity','physStep','physDraw','barChart','lineChart','pieChart','chartLabel','chartData','chartColor','chartRender','loadAudio','playAudio','stopAudio','loopAudio','volumeAudio','tween','animateEl','pixiApp','pixiRect','pixiCircle','pixiText','pixiMove','pixiRender','world3d','bodyBox','bodySphere','bodyPlane','bodyForce','stepWorld','hostPeer','joinPeer','sendInt','sendStr','onRecvInt','onRecvStr','animate','keyDown','touchX','touchY','touching','getInputStr','loadImage','drawImage','drawImageScaled','collides','dist','setTimer','setInterval','screenW','screenH','mouseX','mouseY','mouseDown','save','load','saveStr','httpGet','randInt','lerp','clamp','ceil','round','sign','absNum','minNum','maxNum','tan','asin','acos','atan','atan2','ln','log2','exp','PI','TAU','E','intToStr','numToStr','strLen','strConcat','substr','strEq','charAt','loadStr','getCanvas','emptyObj','wrapShape','textShape','toStr','toNum','toJsArray','fnRef']);
 ['toInt','isNull','typeOf','jsLen','jsAt','jsGet','jsKeys'].forEach(function(n){_emitBlt.add(n)});
-['await','try','catch','finally','throw'].forEach(function(n){_emitKw.add(n)});_emitTy.add('arr');_emitTy.add('numarr');
+['await','try','catch','finally','throw'].forEach(function(n){_emitKw.add(n)});_emitTy.add('arr');_emitTy.add('numarr');_emitTy.add('strarr');
 ['public','package'].forEach(function(n){_emitKw.add(n)});   // module system
 function escH(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 var _brD=0;
@@ -6897,7 +6910,7 @@ function _arrNew(size){
 // The array behind an id (undefined if there is none, or it has been released).
 function _aInt(v){var n=Number(v);return Math.abs(n)<9e15?n:v}
 function _arrGet(id){var n=Number(id),k=n-_aBase;return k>=0?_arrMap.get(k):_arrays[n]}
-// A plain number is about to be handed to JS. If it is the id of an Emit array, JS may hand it back later.
+// A number about to go to JS. If it is the id of an Emit array, JS may hand it back later.
 function _arrEscape(n){if(n>=_aBase&&_arrMap.has(n-_aBase))_arrEsc.add(n-_aBase)}
 // Counters for tests and diagnostics.
 function _memStats(){
@@ -7430,7 +7443,7 @@ function buildImportObject(imports,outputLog){
           /* The string is a callback descriptor written by the compiler (or a plain export name) */
           return _handleFor(_makeCallback(_readStr(namePtr)));
         };break;
-        case'toJsArray':s.toJsArray=function(arrH){var a=_arrays[Number(arrH)];if(!a)return 0n;var jsArr=[];for(var i=0;i<a.length;i++){var v=a[i];/* If element is a bigint or int, try unwrapping (handle/string-ptr/number) */ var n=null;if(typeof v==='bigint')n=Number(v);else if(typeof v==='number'&&Number.isInteger(v))n=v;if(n!==null){/* Handle table lookup first (object refs) */ var _hv=_handleLive(n);if(_hv!==undefined){jsArr.push(_hv);continue}/* String pointer range — read as string from WASM memory */ if(n>=1024&&n<48640&&_wasmMem){try{var view=new DataView(_wasmMem.buffer);var len=view.getUint32(n,true);if(len<10000){jsArr.push(new TextDecoder().decode(new Uint8Array(_wasmMem.buffer,n+4,len)));continue}}catch(e){}}jsArr.push(n);continue}jsArr.push(v)}return _handleFor(jsArr)};break;
+        case'toJsArray':s.toJsArray=function(arrH){var a=_arrays[Number(arrH)];if(!a)return 0n;var jsArr=[];for(var i=0;i<a.length;i++){var v=a[i];/* a handle, a string pointer or a number */ var n=null;if(typeof v==='bigint')n=Number(v);else if(typeof v==='number'&&Number.isInteger(v))n=v;if(n!==null){/* Handle table lookup first (object refs) */ var _hv=_handleLive(n);if(_hv!==undefined){jsArr.push(_hv);continue}/* String pointer range — read as string from WASM memory */ if(n>=1024&&n<48640&&_wasmMem){try{var view=new DataView(_wasmMem.buffer);var len=view.getUint32(n,true);if(len<10000){jsArr.push(new TextDecoder().decode(new Uint8Array(_wasmMem.buffer,n+4,len)));continue}}catch(e){}}jsArr.push(n);continue}jsArr.push(v)}return _handleFor(jsArr)};break;
         case'toStr':s.toStr=function(h){var v=_handleVal(h);return _writeStr(v==null?'':String(v))};break;
         case'toNum':s.toNum=function(h){var v=_handleVal(h);var n=Number(v);return isFinite(n)?n:0};break;
         case'toInt':s.toInt=function(h){var n=Number(_handleVal(h));return isFinite(n)?BigInt(Math.trunc(n)):0n};break;
@@ -8213,21 +8226,21 @@ function _emitCallback(fn,args,ret,name){
 }
 // Emit array (id into _arrays) → a new JS array. Same element rules as toJsArray: an integer that is a
 // live handle becomes that JS value, a pointer to a string literal becomes the string.
-function _arrToJs(id){var out=_arrVals(id);return out?_js_returnWrap(out):0n}
-function _arrVals(id){
+function _arrToJs(id,s){var out=_arrVals(id,s);return out?_js_returnWrap(out):0n}
+function _arrVals(id,s){
   var a=_arrGet(id);
   if(!a)return null;
   var out=[];
   for(var i=0;i<a.length;i++){
     var v=a[i],n=null;
     if(typeof v==='bigint')n=Number(v);else if(typeof v==='number'&&Number.isInteger(v))n=v;
-    if(n===null){out.push(v);continue}
+    if(s||n===null){out.push(s?_readStr(n):v);continue}
     var hv=_handleLive(n);
     if(hv!==undefined){out.push(hv);continue}
     if(n>=1024&&n<48640&&_wasmMem){
       try{var view=new DataView(_wasmMem.buffer),len=view.getUint32(n,true);if(len<10000){out.push(new TextDecoder().decode(new Uint8Array(_wasmMem.buffer,n+4,len)));continue}}catch(e){}
     }
-    _arrEscape(n); /* a nested Emit array goes to JS as its id: keep that array */
+    _arrEscape(n); /* a nested array goes as its id: keep it */
     out.push(n);
   }
   return out;
@@ -8281,8 +8294,8 @@ function _emitExtraImport(name){
     case'__arrPushN':return function(a,v){var x=_arrGet(a);if(x)x.push(v)};
     case'__arrPop':return function(a){var x=_arrGet(a);return(x&&x.length)?_arrInt(x.pop()):0n};
     case'__arrPopN':return function(a){var x=_arrGet(a);return(x&&x.length)?(Number(x.pop())||0):0};
-    case'__arrJs':return function(a){return _arrToJs(a)};
-    case'__arrStr':return function(a){var v=_arrVals(a);return _writeStr(v?String(v):'')};
+    case'__arrJs':case'__arrJsS':return function(a){return _arrToJs(a,name[7])};
+    case'__arrStr':case'__arrStrS':return function(a){var v=_arrVals(a,name[8]);return _writeStr(v?String(v):'')};
   }
   return null;
 }
@@ -9768,12 +9781,12 @@ function _emitInitErrHtml(msg){
         if(t!=='js'&&!isArr(t))this.fail('for (… in …) goes over the keys of a js object, but this is '+t,loc);
         js('Object','keys');
       }else if(t==='js')js('Array','from');
-      else if(t==='int')this.fail('for (… of …) needs a list or a string, but this is int. A list inside another list comes out as an int: give it its type, for (let row: arr of grid) or let row: arr = grid[i] (numarr for nums)',loc);
+      else if(t==='int')this.fail('for (… of …) needs a list or a string, but this is int. A list inside another list comes out as an int: give it its type, for (let row: arr of grid) or let row: arr = grid[i] (numarr for nums, strarr for strings)',loc);
       else if(!isArr(t)&&t!=='str')this.fail('for (… of …) needs a list or a string, but this '+(t==='void'?'call returns nothing':'is '+t),loc);
     }
     return walk0.call(this,n);
   };
-  function isArr(t){return t==='arr'||t==='numarr'}
+  function isArr(t){return t==='arr'||t==='numarr'||t==='strarr'}
 })();
 
 // ═══ BLOCK SCOPES ═══
@@ -9965,7 +9978,7 @@ function _emitInitErrHtml(msg){
 // js values keep the conversions the annotator already makes (want()); a void call as an argument is an error.
 (function(){
   var P=TypeAnnotator.prototype,a0=P.a,ann0=P.annotate;
-  function kind(t){t=String(t||'');if(t==='int'||t==='i64')return'int';if(t==='num'||t==='f64')return'num';if(t==='arr'||t==='numarr')return t;if(t==='bool'||t==='str'||t==='js'||t==='void'||t==='null'||t==='i32'||t==='f32')return t;return null}
+  function kind(t){t=String(t||'');if(t==='int'||t==='i64')return'int';if(t==='num'||t==='f64')return'num';if(t==='arr'||t==='numarr'||t==='strarr')return t;if(t==='bool'||t==='str'||t==='js'||t==='void'||t==='null'||t==='i32'||t==='f32')return t;return null}
   P.a=function(e){
     var t=a0.apply(this,arguments);
     if(!e||e.type!=='CallExpr'||!e.callee||e.callee.type!=='IdentifierExpr'||e.jsCall||e.arrOp)return t;
@@ -10005,7 +10018,7 @@ function _emitInitErrHtml(msg){
         return bad();
       }
       if(pk==='int'){
-        if(ak==='arr'||ak==='numarr'||ak==='js')return;
+        if(ak==='arr'||ak==='numarr'||ak==='strarr'||ak==='js')return;
         if(ak==='i32'){arg.argConv={from:'i32',ops:[0xAC]};return}
         if(builtin&&ak==='f32'){arg.argConv={from:'f32',ops:[0xFC,0x04]};return}
         if(builtin&&ak==='num'){arg.argConv={from:'num',ops:[0xFC,0x06]};return}
@@ -10020,10 +10033,10 @@ function _emitInitErrHtml(msg){
         return bad();
       }
       if(pk==='str'){
-        if(builtin&&(ak==='int'||ak==='num'||ak==='bool'||ak==='arr'||ak==='numarr')){self.conv(arg,'str');return}
+        if(builtin&&(ak==='int'||ak==='num'||ak==='bool'||ak==='arr'||ak==='numarr'||ak==='strarr')){self.conv(arg,'str');return}
         return bad(builtin?'':' — make it text first, e.g. "" + x');
       }
-      if(pk==='arr'||pk==='numarr'){if((pk==='arr'&&ak==='numarr')||(pk==='numarr'&&ak==='arr')||ak==='int')return;return bad()}
+      if(pk==='arr'||pk==='numarr'||pk==='strarr'){if(((pk==='arr')!==(ak==='arr')&&(ak==='arr'||ak==='numarr'||ak==='strarr'))||ak==='int')return;return bad()}
       if(pk==='bool'){if(ak==='i32')return;return bad()}
     });
     return t;
@@ -10070,7 +10083,7 @@ function _emitInitErrHtml(msg){
 (function(){
   var P=TypeAnnotator.prototype,a0=P.a,ann0=P.annotate;
   var STORE={i8:1,u8:1,i16:1,u16:1,i32:1,u32:1,f32:1};
-  function k(t){t=String(t||'');if(t==='int'||t==='i64')return'int';if(t==='num'||t==='f64')return'num';if(t==='arr'||t==='numarr')return'arr';if(t==='bool'||t==='str'||t==='js'||t==='null'||t==='void')return t;return null}
+  function k(t){t=String(t||'');if(t==='int'||t==='i64')return'int';if(t==='num'||t==='f64')return'num';if(t==='arr'||t==='numarr'||t==='strarr')return'arr';if(t==='bool'||t==='str'||t==='js'||t==='null'||t==='void')return t;return null}
   function shown(e){var c=e&&e.jsConv;return String(c?c.from:e&&e.exprType)}
   function an(t){return(/^[aeiou]/.test(t)?'an ':'a ')+t}
   P.annotate=function(prog){
@@ -10674,7 +10687,7 @@ try{
 }catch(e){_showLibError(e,out);return}
 setStatus('idle','Compiling\u2026');
 try{const r=compile(source,target);lastFuncs=r.functions;lastImports=r.imports;_projMarkErrors(r.errors);let o=_projWarnHtml();o+=sp('info','Done in '+r.elapsed.toFixed(1)+'ms')+'\n';let statsLine=_projStats(r)+r.stats.tokens+' tok \u2192 '+r.stats.funcs+' fn';if(r.stats.imports)statsLine+=', '+r.stats.imports+' imports';statsLine+=' \u2192 '+r.stats.bytes+'B';o+=sp('dim',statsLine)+'\n';if(r.injected&&r.injected.length){o+=sp('imp','\u2728 Auto: '+r.injected.join(', '))+'\n'}if(r.autoJs&&r.autoJs.length){o+=sp('info','\u26a1 JS: '+r.autoJs.join(', '))+'\n'}o+='\n';if(r.imports.length&&!(r.injected&&r.injected.length===r.imports.length)){o+=sp('imp','Imports: '+_importsSummary(r.imports))+'\n\n'}if(r.warnings&&r.warnings.length){r.warnings.forEach(function(w){o+='  <span style="color:var(--yellow)">\u26a0 '+h(w)+'</span>\n'});o+='\n'}if(r.errors.length){o+=sp('err','\u2717 '+r.errors.length+' type error'+(r.errors.length>1?'s':'')+' \u2014 fix before running')+'\n';r.errors.forEach(function(e){var pr=_projErrRef(e);if(pr){o+='  '+_projErrSpan(pr,e)+'\n';return}var m=e.match(/^(\d+):/);if(m){o+='  <span class="err clickable-err" onclick="jumpToLine('+m[1]+')">'+h(e)+'</span>\n'}else{o+='  '+sp('err',e)+'\n'}});o+='\n'}else{o+=sp('ok','\u2713 Types OK')+'\n\n';var cdnsNeeded=new Set();r.imports.forEach(function(imp){var fnCdn=_fnToCdn[imp.name];if(!fnCdn)return;/* If any explicitly-used lib provides this function (either listed in fns or matching the lib name itself), skip — the explicit use wins. */ var providedByExplicit=Array.from(_explicitCdns).some(function(cdn){var lib=LIBS.find(function(l){return l.cdn===cdn});if(!lib)return false;if(lib.fns.split(' ').indexOf(imp.name)!==-1)return true;/* Also match by lib name (canvas-confetti's lib.name is 'confetti' and exposes window.confetti) */ var bare=lib.name.replace('.js','').replace('-','');return bare===imp.name||lib.name===imp.name});if(!providedByExplicit)cdnsNeeded.add(fnCdn)});for(var cdn of cdnsNeeded){await _loadLib(cdn)}try{const impLog=[];const importObj=buildImportObject(r.imports,impLog);const mod=await WebAssembly.compile(r.wasm);const inst=await WebAssembly.instantiate(mod,importObj);_wasmMem=inst.exports.memory;o+=sp('ok','\u2713 WASM OK')+'\n\n';var _ie=_emitInitRun(inst);if(_ie){var _iex=new Error(_ie);_iex.emitInitFail=true;throw _iex}const exports=Object.entries(inst.exports).filter(([k,v])=>typeof v==='function'&&k!=='frame'&&!k.startsWith('onclick_')&&!k.startsWith('ontimer_')&&!k.startsWith('onhttp_')&&k!=='memory'&&k.indexOf('.')<0 /* exports of non-entry modules (game.physics.step) are for the host, not auto-run */);if(exports.length){o+=sp('info','\u2500\u2500 Results \u2500\u2500')+'\n';for(const[name,fn]of exports){const fd=r.functions.find(f=>f.name===name);const params=fd?.node?.params||[];const tests=genArgs(params);for(const args of tests){impLog.length=0;try{const rv=_emitCallExport(inst,name,args);let line=sp('ok','\u2713')+' '+name+'('+args.join(',')+') = '+rv;if(impLog.length){line+='\n';for(const call of impLog)line+='    '+sp('imp','\u2192 '+call.fn+'('+call.args.join(', ')+')')+'\n'}o+=line+'\n'}catch(e){o+=sp('err','\u2717')+' '+name+' \u2192 '+e.message+'\n'}}}o+='\n'+sp('dim','Tap to call:')+'\n';for(const[name]of exports){const fd=r.functions.find(f=>f.name===name);const ps=fd?.node?.params?.map(p=>p.name+':'+p.type).join(',')||'';o+='<span class="run-fn" onclick="callFn(\''+name+'\')">'+h(name)+'</span>('+h(ps)+')\n'}}window._wi=inst;window._impLog=impLog;setStatus('ok','Done',r.stats.bytes+'B');try{var _ac=window._doneAc||(window._doneAc=new (window.AudioContext||window.webkitAudioContext)());if(_ac.state==='suspended')_ac.resume();var _o=_ac.createOscillator();_o.frequency.value=880;_o.type='sine';var _g=_ac.createGain();_g.gain.value=0.1;_o.connect(_g);_g.connect(_ac.destination);_o.start();_o.stop(_ac.currentTime+0.05)}catch(e){};}catch(e){if(e&&e.emitInitFail){o+=_emitInitErrHtml(e.message);setStatus('err','Error');window._wi=null;_animRunning=false}else{o+=sp('err','\u2717 '+e.message)+'\n';if(_wasmBlockedMsg(e))o+=sp('info',_wasmBlockedMsg(e))+'\n';setStatus('err','WASM error');}}}if(r.errors.length)setStatus('err',r.errors.length+' type error'+(r.errors.length>1?'s':''));var _outPre=document.createElement('div');_outPre.className='output';_outPre.innerHTML=o;out.insertBefore(_outPre,out.firstChild);document.getElementById('tab-wasm').innerHTML=hexDump(r.wasm);document.getElementById('tab-ast').textContent=JSON.stringify(r.ast,null,2);document.getElementById('tab-tokens').textContent=r.tokens.map(t=>t.toString()).join('\n');document.getElementById('runDot').classList.add('show');if(window.innerWidth<768)showView('run')}catch(e){var em=e.message;_projMarkErrors([em]);var pr=_projErrRef(em),lm=pr?null:em.match(/(\d+):(\d+)/);if(pr){out.innerHTML=_projErrSpan(pr,'\u2717 '+em)}else if(lm){out.innerHTML='<span class="err clickable-err" onclick="jumpToLine('+lm[1]+')">\u2717 '+h(em)+'</span>'}else{out.innerHTML=sp('err','\u2717 '+em)};if(_projNotes.length)out.innerHTML+='\n'+_projWarnHtml();setStatus('err','Error');if(window.innerWidth<768)showView('run')}}
-const isInt=t=>t==='int'||t==='i64'||t==='js'||t==='arr'||t==='numarr';const isNum=t=>t==='num'||t==='f64'||t==='f32';
+const isInt=t=>t==='int'||t==='i64'||t==='js'||t==='arr'||t==='numarr'||t==='strarr';const isNum=t=>t==='num'||t==='f64'||t==='f32';
 function genArgs(params){if(!params.length)return[[]];if(params.length===1){const t=params[0].type;if(isInt(t))return[[1n],[5n],[10n]];if(isNum(t))return[[1.0],[5.0]];return[[1],[5],[10]]}if(params.length===2){const v=params.map(p=>{if(isInt(p.type))return[2n,10n];if(isNum(p.type))return[1.0,5.0];return[3,7]});return[[v[0][0],v[1][0]],[v[0][1],v[1][1]]]}return[params.map(p=>{if(isInt(p.type))return 2n;if(isNum(p.type))return 1.0;return 3})]}
 function callFn(name){const fn=window._wi?.exports[name];if(!fn)return;const fd=lastFuncs?.find(f=>f.name===name);const ps=fd?.node?.params||[];const a=prompt(name+'('+ps.map(p=>p.name+':'+p.type).join(', ')+')\nArgs:');if(a===null)return;const args=a.split(',').map((x,i)=>{x=x.trim();const t=ps[i]?.type||'int';if(isInt(t))return BigInt(x);if(isNum(t))return parseFloat(x);return parseInt(x)});window._impLog.length=0;try{const r=_emitCallExport(window._wi,name,args);let html='\n<div class="run-result">'+sp('ok','▶')+' '+name+'('+args.join(',')+') = <strong>'+r+'</strong>';if(window._impLog.length){html+='\n';for(const c of window._impLog)html+='  '+sp('imp','→ '+c.mod+'.'+c.fn+'('+c.args.join(', ')+')')+'\n'}html+='</div>';document.getElementById('tab-output').innerHTML+=html}catch(e){document.getElementById('tab-output').innerHTML+='\n<div class="run-result">'+sp('err','✗')+' '+e.message+'</div>'}}
 function hexDump(bytes){let h='';const pl=16;for(let i=0;i<Math.min(bytes.length,512);i+=pl){const addr=i.toString(16).padStart(4,'0');let hex='';for(let j=0;j<pl;j++){if(i+j<bytes.length){const cls=(i+j<4)?'magic':'';hex+='<span class="'+cls+'">'+bytes[i+j].toString(16).padStart(2,'0')+'</span> '}if(j===7)hex+=' '}h+='<span class="addr">'+addr+'</span> '+hex+'\n'}if(bytes.length>512)h+='\n<span class="dim">… '+(bytes.length-512)+' more bytes</span>';return'<div class="hex">'+h+'</div>'}
@@ -18136,7 +18149,7 @@ EX.mote="// Mote — scripts in a small Lua-like language, run by your Emit prog
 // blocks of one kind (sprite hero / sprite Hero), two struct fields, two thing fields and two files that are
 // the same module (Game.emit / game.emit). A local that shadows a global of another case shadows it, as today.
 var _NC_HOST_EXPORT=/^(frame|on(click|timer|http|recv)_\d+)$/i;
-var _NC_CTX_WORDS={struct:1,region:1,with:1,arr:1,numarr:1,i8:1,u8:1,i16:1,u16:1,u32:1};
+var _NC_CTX_WORDS={struct:1,region:1,with:1,arr:1,numarr:1,strarr:1,i8:1,u8:1,i16:1,u16:1,u32:1};
 var _NC_BLOCK_PREF=['thing','sprite','sound','music','map','controls','script','use'];
 function _ncKey(s){return String(s).toLowerCase()}
 function _ncBuiltins(){

@@ -1084,7 +1084,7 @@ export fn f() int { let a = [1, 2]
 export fn f() str { let a = ["x", "y"]
  let s: str = a[1]
  return s }
-=> ERRORS 2:2: Cannot assign int to str
+=> "y"
 
 @@ js obj
 export fn f() int { let o = {a: 5, b: {c: 7}}

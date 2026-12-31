@@ -86,8 +86,11 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] for (let x of list) compiles, but its body never runs. dec 31. works for arrays,
       regions, strings and js lists, and so does for (let k in obj). the parser writes it
       out as a counting loop.
-  [ ] strings in an emit array read back as ints: for (let w of ["a", "b"]) gives numbers.
-      a list of strings should know it holds strings.
+  [x] strings in an emit array read back as ints: for (let w of ["a", "b"]) gives numbers.
+      dec 31. a list with only strings in it is now a strarr, next to arr and numarr.
+  [ ] a list of plain ints given to js can turn into strings: [1024] became ["hello"]. the
+      runtime guesses that a small int is a string. it should guess only where a string
+      was really stored. print(list) shows the list's id, not the list.
   [ ] silent today, should be errors: two functions with one name, two parameters with
       one name, a type that doesn't exist, break outside a loop, a comment that
       never ends.
