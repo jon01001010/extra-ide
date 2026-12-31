@@ -839,7 +839,8 @@ public fn total(r: region Item) int {
     // statement-only spill: they are not compared (tests/run-memory.js covers them).
     const srcOf = k => (k in EXsrc ? EXsrc[k] : progs[Number(k.slice(8))]) || '';
     const awaits = common.filter(k => /\bawait\b/.test(srcOf(k)) && now[k] !== before[k]);
-    const divides = common.filter(k => k === 'ex:memory' || srcOf(k).includes('print(obj.count / 2)')); // exact division (EMIT.md, part 3): these two divide outside an int place
+    // and two give an int to typeOf / toStr: an int 0 is the number 0 there, no longer null (EMIT.md, part 2)
+    const divides = common.filter(k => k === 'ex:memory' || srcOf(k).includes('print(obj.count / 2)') || /typeOf\(o\)\)\n|"resolved ", toStr\(v\)/.test(srcOf(k))); // exact division (EMIT.md, part 3): these two divide outside an int place
     common.forEach(k => { if (now[k] !== before[k] && divides.indexOf(k) < 0 && awaits.indexOf(k) < 0 && !/^THROW /.test(before[k])) p.push(k + ' differs'); });
     const added = Object.keys(now).filter(k => !(k in before));
     ctx.note = (common.length - awaits.length) + ' programs (examples + interop) byte-identical to ' + BASE_COMMIT + (awaits.length ? '; ' + awaits.length + ' with await not compared (shadow stack)' : '') + (added.length ? '; not in ' + BASE_COMMIT + ': ' + added.join(', ') : '');

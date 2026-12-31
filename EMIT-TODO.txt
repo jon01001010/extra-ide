@@ -94,8 +94,10 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] silent today, should be errors: two functions with one name, two parameters with
       one name, a type that doesn't exist, break outside a loop, a comment that never
       ends. dec 31. all errors now, with a hint for names such as string and number.
-  [ ] the ? types: null in an int? or num? is a broken module, js? and num? can't be
-      returned as js and num, and an int? of 0 equals null.
+  [x] the ? types: null in an int? or num? is a broken module, js? and num? can't be
+      returned as js and num, and an int? of 0 equals null. dec 31. an int has no room for
+      null, so only str? and js have one; the others are errors that say what to use.
+      also: 0 stored in a js variable was null, and toStr(0) was empty. fixed.
   [ ] floor, ceil and round of nan or infinity stop the call and try can't catch it.
   [ ] a warning for an index such as grid[(y / 4) * w + x]: the row isn't cut first, so
       it lands in the wrong place, silently. say: write floor(y / 4) * w.

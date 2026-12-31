@@ -1823,10 +1823,10 @@ let d: str = o.z ?? "d"
 export fn f() str { return "" + a + b + c + d }
 => "562d"
 
-@@ ?? js with int 0 stored in it is null | 0n
+@@ ?? js with int 0 stored in it is 0 | 0n
 export fn f(x: int) js { let v: js = x
  return v ?? 7 }
-=> js 7
+=> js 0
 
 @@ ?? prints
 export fn f() { let o = {n: "ann"}
@@ -1878,7 +1878,7 @@ export fn f() int { let o = [1, 2]
  return t }
 => 2n
 
-@@ bug int? null
+@@ int? null
 export fn f() int { let q: int? = null
  return 1 }
-=> BROKEN
+=> THROWN 1:21: 'q' has the type int?, but an int can't be null — use js, which holds a number or null

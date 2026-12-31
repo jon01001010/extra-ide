@@ -940,6 +940,8 @@ class TypeAnnotator {
       else if(this.isI(t)) this.conv(e,'inth');
     } else if(t==='js'){
       if(s==='str'||s==='bool'||this.isN(s)) this.conv(e,'js');
+      /* an int is a js value as it stands, but 0 is null there: it needs to become the number 0 */
+      else if(this.isI(s)&&!(e.type==='IntLiteral'&&Number(e.value)!==0)){ (this.zeros||(this.zeros=[])).push(e); }
     }
     return e.exprType;
   }
@@ -986,7 +988,7 @@ class TypeAnnotator {
     for(const n of prog.body){
       if(n.type==='VarDecl'){
         let t=n.varType;
-        if(n.init&&(!this.constInit(n.init)||(t==='js'&&n.init.type!=='NullLiteral'&&n.init.type!=='IntLiteral'))){(this.lateVars||(this.lateVars=[])).push(n);continue;} /* set at start-up: see TOP-LEVEL VALUES */
+        if(n.init&&(!this.constInit(n.init)||(t==='js'&&n.init.type!=='NullLiteral'&&!(n.init.type==='IntLiteral'&&Number(n.init.value)!==0)))){(this.lateVars||(this.lateVars=[])).push(n);continue;} /* set at start-up: see TOP-LEVEL VALUES */
         let git=n.init?this.a(n.init):null;
         if(n.init&&t&&this.isI(t)) git=this.whole(n.init);
         if(!t) t=(git==='null')?'js':git;
@@ -1005,6 +1007,12 @@ class TypeAnnotator {
     for(const fn of this.functions.values()){
       if(fn.module!=='js'||!fn.calls) continue;
       fn.node.params.forEach((p,i)=>{ if(fn.allJs[i]&&this.isI(p.type)) p.type='js'; });
+    }
+    // An int that goes where a js value is expected (see want). An element of an array is left alone in a program
+    // that keeps js values in an arr: there 0 is a null that was stored, or a read past the end.
+    for(const e of this.zeros||[]){
+      if(e.arrOp&&prog.jsMix) continue;
+      e.jsZero=true; this.need('__jsFromNum');
     }
     // Add the __js__ imports this program turned out to need.
     for(const name of (this.needed||[])){
@@ -2082,6 +2090,7 @@ _jsConvFn=(function(f){return function(c){
     }else{
       this.strMixed(v,'arr');
       if(vt==='str')this.prog0.strMix.add(v);
+      if(vt==='js'||vt==='null')this.prog0.jsMix=true;
       if(vt==='js')this.conv(v,'inth');
       else if(this.isN(vt)||vt==='f32')this.fail("This array holds whole numbers (arr) — a num can't be stored in it. Start it with a decimal ([1.0, 2.5]) or declare it `numarr` to hold nums, or round the value with floor()",v.loc);
       else if(vt==='void')this.fail("This call returns nothing — there is no value to store",v.loc);
@@ -2124,6 +2133,7 @@ _jsConvFn=(function(f){return function(c){
       case'ArrayLiteral':{
         a0.call(this,e);
         for(const x of e.elements)this.strMixed(x,'arr');
+        if(e.elements.some(x=>x.exprType==='js'||x.exprType==='null'||(x.jsConv&&x.jsConv.from==='js')))this.prog0.jsMix=true;
         e.exprType=e.jsArr?'js':(e.elemType==='num'?'numarr':e.elements.length&&e.elements.every(x=>x.exprType==='str')?'strarr':'arr');
         if(e.exprType==='arr'&&e.elements.some(x=>x.exprType==='str'))this.prog0.strMix.add(e);
         return e.exprType;
@@ -2210,7 +2220,7 @@ _jsConvFn=(function(f){return function(c){
   // After annotation: which functions are async (contain await or call one that does) and which can run
   // inside a try block of a caller (called from a try block, or from a function that is).
   P.annotate=function(prog){
-    this.prog0=prog;prog.strMix=new Set(); /* the places where it happens */
+    this.prog0=prog;prog.jsMix=false;prog.strMix=new Set(); /* the places where it happens */
     annotate0.call(this,prog);
     const fns=new Map(),cbTargets=new Set();
     let hasTry=false;
@@ -3352,14 +3362,15 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
   P.parseType=function(){
     var t=this.cur(),n=this.t[this.p+1];
     if(t.type===TT.IDENTIFIER&&t.value==='region'&&n&&(n.type===TT.IDENTIFIER||n.type===TT.TYPE)&&n.line===t.line){this.adv();return'region<'+typeName(this,'')+'>'}
-    return type0.call(this);
+    const ty=type0.call(this);
+    return ty==='js?'?'js':ty; /* a js value can always be null */
   };
   // As the original, plus the position of a `region T` parameter (for its error messages).
   P.parseParams=function(){
     const p=[];if(this.check(TT.RPAREN))return p;
     do{
       if(this.check(TT.IDENTIFIER)&&p.some(x=>x.name===this.cur().value))throw this.err('Two parameters are called "'+this.cur().value+'" — every parameter needs its own name');
-      const n=this.expect(TT.IDENTIFIER).value;this.expect(TT.COLON);const l=this.loc(),prm={name:n,type:this.parseType()};if(/^region</.test(prm.type)||!_knownType(prm.type))prm.loc=l;p.push(prm)
+      const n=this.expect(TT.IDENTIFIER).value;this.expect(TT.COLON);const l=this.loc(),prm={name:n,type:this.parseType()};if(/^region</.test(prm.type)||!_knownType(prm.type)||/\?$/.test(prm.type))prm.loc=l;p.push(prm)
     }while(this.match(TT.COMMA));
     return p;
   };
@@ -9776,6 +9787,11 @@ function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|st
   };
   TypeAnnotator.prototype.annotate=function(prog){
     const type=(t,what,loc)=>{
+      // Only a str and a js value have a null. In an int? 0 was null, and null in a num? was broken WebAssembly.
+      if(t&&/\?$/.test(t)&&t!=='str?'&&_knownType(t)){
+        const b=t.slice(0,-1),arr=/arr$/.test(b);
+        this.fail(what+' has the type '+t+', but '+(/^[aeiou]/.test(b)?'an ':'a ')+b+(b==='void'?' has no value':" can't be null — "+(arr?'use '+b+' and an empty list []':'use js, which holds '+(b==='bool'?'a bool':'a number')+' or null')),loc);
+      }
       if(!t||_knownType(t))return;
       const n=String(t).replace(/\?$/,'');
       if(prog.structNames&&prog.structNames.has(n))this.fail(what+' has the type '+n+', a struct — a struct only lives in a region: region r: '+n+'[10], and a function takes the region: r: region '+n,loc);
@@ -9923,8 +9939,6 @@ function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|st
     if(lt==='null')return become(e,e.right);
     if(lt==='js'){
       this.want(e.right,'js');
-      e.orInt=this.isI(e.right.exprType); /* an int is a js value as it stands, but 0 would be null */
-      if(e.orInt)this.need('__jsFromNum');
       e.orJs=true; /* e.exprType may become the type it is converted to */
       return'js';
     }
@@ -9935,6 +9949,18 @@ function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|st
     }
     if(/\?$/.test(lt))this.fail("?? can't tell null from "+(lt==='bool?'?'false':'0')+' in the type '+lt+' — declare it as js',e.left.loc||e.loc);
     return become(e,e.left);
+  };
+  var expr0=G.genExpr;
+  G.genExpr=function(e,exp){ /* e.jsZero: an int where a js value goes (see want) */
+    if(!e||!e.jsZero)return expr0.apply(this,arguments);
+    if(e.type==='IntLiteral'){this.emit(Op.f64_const,...ef64(0));this.jsImportCall('__jsFromNum');return}
+    var l=this.addLocal('_z$'+this.currentLocals.length,'int');
+    expr0.call(this,e,'int');
+    this.emit(Op.local_tee,...eu32(l));
+    this.emit(0x50); /* i64.eqz */
+    this.emit(Op.if,VT.i64);
+    this.emit(Op.f64_const,...ef64(0));this.jsImportCall('__jsFromNum');
+    this.emit(Op.else);this.emit(Op.local_get,...eu32(l));this.emit(Op.end);
   };
   G.genBinary=function(e,exp){
     if((e.op==='=='||e.op==='!=')&&!e.jsCmp){ /* s == null with a str? */
@@ -9963,12 +9989,6 @@ function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|st
     this.emit(v===VT.i64?0x50:Op.i32_eqz); /* 0x50: i64.eqz */
     this.emit(Op.if,v);
     this.genExpr(e.right,js?'int':'str');
-    if(js&&e.orInt){
-      this.emit(Op.local_tee,...eu32(li));
-      this.emit(0x50,Op.if,VT.i64,Op.f64_const,...ef64(0));
-      this.jsImportCall('__jsFromNum');
-      this.emit(Op.else,Op.local_get,...eu32(li),Op.end);
-    }
     this.emit(Op.else);
     this.emit(Op.local_get,...eu32(li));
     this.emit(Op.end);
@@ -10067,6 +10087,8 @@ function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|st
     }
     e.args.forEach(function(arg,i){
       var pt=fn.params[i],pk=kind(pt),ak=kind(arg.exprType);
+      if(builtin&&/^(push|setItem)$/.test(name)&&(ak==='null'||ak==='js'||(arg.jsConv&&arg.jsConv.from==='js')))self.prog0.jsMix=true; /* push(list, obj) */
+      if(ak==='null'&&(!builtin||pk==='num')&&/^(num|str|bool|arr|numarr|strarr)$/.test(pt))self.fail(shown+'(): parameter '+((fn.node&&fn.node.params&&fn.node.params[i]&&fn.node.params[i].name)||('#'+(i+1)))+' is '+pt+', which is never null',arg.loc||e.loc);
       if(!pk||!ak||ak==='null')return;
       var pn=(fn.node&&fn.node.params&&fn.node.params[i]&&fn.node.params[i].name)||('#'+(i+1));
       function bad(hint){self.fail(shown+'(): parameter '+pn+' is '+pt+', but this is '+arg.exprType+(hint||''),arg.loc||e.loc)}

@@ -4,7 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed
+//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed, null and 0
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -59,7 +59,7 @@ const TESTS = [
   ['??: after x +=, and in a loop condition', 'export fn f(x: int) int { let o = {a: 3}\n x += o.a ?? 10\n for (let i = 0; i < (o.z ?? 2); i++) { x += 100 }\n return x }', [[1, 204]]],
   ['??: a throw on the right', 'fn g() int { throw "no"\n return 1 }\nexport fn f(x: int) int { let o = {a: 3}\n try { let q: int = o.a ?? g()\n let r: int = o.z ?? g()\n return q } catch (e) { return -1 } }', [[1, -1]]],
   ['?? err: a call that returns nothing', 'fn g() { print(1) }\nexport fn f(x: int) int { return x ?? g() }', /returns nothing, so it can't be used with \?\?/],
-  ['?? err: int?', 'export fn f(x: int?) int { return x ?? 3 }', /can't tell null from 0 in the type int\?/],
+  ['?? err: int?', 'export fn f(x: int?) int { return x ?? 1 }', /Parameter 'x' of f\(\) has the type int\?, but an int can't be null — use js, which holds a number or null/],
   ['args: js functions take any number', 'export fn f(x: int) int { let o = {a: 1}\n let a: int = Math.max(1, 2, x)\n let b: int = Math.max(x)\n let c: int = parseInt("12")\n let d: int = parseInt("12", 8)\n return a + b + c + d }', [[5, 32]]],
   ['args: an own function named like a builtin', 'fn max(a: int, b: int, c: int) int { return a * 100 + b * 10 + c }\nexport fn f(x: int) int { return max(x, 2, 3) }', [[1, 123]]],
   ['args err: too few', 'fn g(a: int, b: num) int { return a }\nexport fn f(x: int) int {\n return g(1)\n}', /^3:9: g\(\) takes 2 arguments \(a, b\), but this call has 1$/],
@@ -145,6 +145,15 @@ const TESTS = [
   ['mistake err: continue outside a loop', 'export fn f(x: int) int { for (let i = 0; i < 3; i++) { }\n continue\n return 1 }', /^2:2: continue only works inside a loop$/],
   ['mistake err: a comment that never ends', 'export fn f(x: int) int { return 1 }\n/* never', /^This comment never ends — close it with \*\/ at 2:1$/],
   ['mistake err: a string that never ends', 'export fn f(x: int) str { return "abc }', /^This string never ends — close it with " at 1:34$/],
+  ['null: a js variable holds a number or null, 0 too', 'fn j(a: js) bool { return a == null }\nfn z() js { return 0 }\nexport fn f(x: int) int { let q: js? = null\n let n = 0\n if (q == null) { n += 1 }\n q = x - x\n if (q != null) { n += 10 }\n if (q == 0 && q + 1 == 1) { n += 100 }\n let k: js = 0\n let s = "" + JSON.stringify([q, k, x - x]) + toStr(x - x) + typeOf(0)\n if (s == "[0,0,0]0number") { n += 1000 }\n if (!j(0) && !j(x - x) && j(null) && z() != null) { n += 10000 }\n return n }', [[5, 11111]]],
+  ['null: in a list of js values it stays null', 'export fn f(x: int) int { let o = {a: 5}\n let e: js = null\n let l = [o, e]\n let a: js = l[1]\n let b: js = l[9]\n let c: js = l[0]\n let m = newArray(0)\n push(m, o)\n let d: js = m[4]\n if (a == null && b == null && d == null && c.a == 5) { return 1 }\n return 0 }', [[1, 1]]],
+  ['null: in a list of ints 0 is 0', 'export fn f(x: int) int { let l = [0, 5]\n let a: js = l[0]\n if (a != null && toStr(l[0]) == "0") { return 1 }\n return 0 }', [[1, 1]]],
+  ['null: str? as a result and a parameter', 'fn g(a: int) str? { if (a == 1) { return null }\n return "" }\nfn h(s: str?) bool { return s == null }\nexport fn f(x: int) int { if (g(1) == null && g(2) != null && h(null) && !h("")) { return 1 }\n return 0 }', [[1, 1]]],
+  ['null err: num?', 'export fn f(x: int) int { let q: num? = null\n return 1 }', /^1:27: 'q' has the type num\?, but a num can't be null — use js, which holds a number or null$/],
+  ['null err: arr?', 'export fn f(x: arr?) int { return 1 }', /but an arr can't be null — use arr and an empty list \[\]$/],
+  ['null err: a result bool?', 'fn g() bool? { return null }\nexport fn f(x: int) int { return 1 }', /The result of g\(\) has the type bool\?, but a bool can't be null — use js, which holds a bool or null/],
+  ['null err: given to a num', 'fn h(a: num) num { return a }\nexport fn f(x: int) num { return h(null) }', /^2:36: h\(\): parameter a is num, which is never null$/],
+  ['null err: given to a builtin num', 'export fn f(x: int) num { return sqrt(null) }', /which is never null/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],

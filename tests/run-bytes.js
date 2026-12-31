@@ -37,8 +37,9 @@ const { execFileSync } = require('child_process');
   // cannot be byte-identical: both are listed, not counted as differences.
   // 7 / 2 is 3.5 since the exact division (EMIT.md, part 3): these two programs divide outside an int place.
   // A list of strings is a strarr and goes to js through its own import: the third program hands one over.
+  // The last two give an int to typeOf / toStr: an int 0 is the number 0 there, no longer null.
   // The note imports.strAt (where the strings of a program are, EX.words and EX.confetti have it) is not code: not compared.
-  const KNOWN = { 'EX.memory': 'exact division', 'interop.js-arithmetic-and-comparison-use-the-number': 'exact division', 'interop.arr-converts-to-a-js-array-when-handed-to-js': 'strarr' };
+  const KNOWN = { 'EX.memory': 'exact division', 'interop.js-arithmetic-and-comparison-use-the-number': 'exact division', 'interop.arr-converts-to-a-js-array-when-handed-to-js': 'strarr', 'interop.callback-object-arg-as-handle': 'int 0 in a js place', 'interop.promise-resolve-handle-toStr': 'int 0 in a js place' };
   let same = 0, awaitDiff = 0, fresh = 0, divided = 0;
   A.forEach((x, i) => { if (JSON.stringify(x) === JSON.stringify(B[i])) same++; else if (x.t !== undefined && B[i].t === undefined) { fresh++; console.log('NEW   ' + x.n + ' (the base build did not compile it)'); } else if (KNOWN[x.n]) { divided++; console.log('KNOWN ' + x.n + ' (' + KNOWN[x.n] + ')'); } else if (/\bawait\b/.test(progs[i][1])) { awaitDiff++; console.log('AWAIT ' + x.n + ' (shadow stack)'); } else console.log('DIFF  ' + x.n); });
   await browser.close();
