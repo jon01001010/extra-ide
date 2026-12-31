@@ -468,6 +468,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>let c = obj.count</code> &nbsp; <code>print(c + 1)</code> &nbsp; <code>if (obj.count &gt; 5) { }</code> &mdash; arithmetic and comparisons use the number. With an <code>int</code> operand the result is an int (<code>obj.size * 2</code> drops the fraction; write <code>obj.size * 2.0</code> for a num).</p>
 <p><code>let v = o.visible</code> &nbsp; <code>if (v) { }</code> &nbsp; <code>if (!v &amp;&amp; o.ready) { }</code> &mdash; conditions use JS truthiness.</p>
 <p><code>let s: str = obj.name</code>, <code>let n: num = obj.x</code>, <code>let i: int = obj.count</code>, <code>printStr(obj.name)</code>, <code>return obj.x</code> &mdash; declared types convert.</p>
+<p><strong>Conditions</strong> are <code>bool</code> or <code>js</code>. For a number write <code>if (n != 0)</code>, for a string <code>if (s != "")</code>.</p>
 <p><code>if (a == null) { }</code> null check &middot; <code>if (a == b) { }</code> same JS value &middot; <code>if (obj.name == "bob") { }</code> string equality.</p>
 <p>Passed to a JS call it is the value itself, and a <code>js</code> variable holding null arrives as <code>null</code>.</p>
 <p><strong>Global JS functions.</strong> Any name that is not an Emit function or builtin is called as <code>window.name(args)</code>: <code>parseInt("12")</code>, <code>dayjs()</code>, <code>dayjs("2024-03-15")</code>, <code>numeral(1234.5)</code>. Each call may pass different arguments (numbers, strings, <code>true</code>/<code>false</code>, <code>null</code>, <code>js</code> values) and the result is always a <code>js</code> value.</p>
@@ -1036,12 +1037,12 @@ class TypeAnnotator {
         this.pop();
         break;
       case'ReturnStmt': if(n.value){ this.a(n.value); this.want(n.value,this.currentRet); } break;
-      case'IfStmt': this.a(n.condition); this.want(n.condition,'bool'); this.walk(n.consequent); if(n.alternate) this.walk(n.alternate); break;
-      case'WhileStmt': this.a(n.condition); this.want(n.condition,'bool'); this.walk(n.body); break;
+      case'IfStmt': this.a(n.condition); this.cond(n.condition); this.walk(n.consequent); if(n.alternate) this.walk(n.alternate); break;
+      case'WhileStmt': this.a(n.condition); this.cond(n.condition); this.walk(n.body); break;
       case'ForStmt':
         this.push();
         if(n.init) this.walk(n.init);
-        if(n.condition){ this.a(n.condition); this.want(n.condition,'bool'); }
+        if(n.condition){ this.a(n.condition); this.cond(n.condition); }
         if(n.update) this.a(n.update);
         this.walk(n.body);
         this.pop();
@@ -1086,7 +1087,7 @@ class TypeAnnotator {
         if(['%','&','|','^','<<','>>'].includes(e.op)){ lt=this.whole(e.left); rt=this.whole(e.right); }
         const lj=lt==='js', rj=rt==='js';
         if(e.op==='??') t=this.orElse(e,lt,rt);
-        else if(e.op==='&&'||e.op==='||'){ this.want(e.left,'bool'); this.want(e.right,'bool'); t='bool'; }
+        else if(e.op==='&&'||e.op==='||'){ this.cond(e.left,e.op); this.cond(e.right,e.op); t='bool'; }
         else if(e.op==='=='||e.op==='!='){
           if(lj||rj){
             const o=lj?rt:lt, j=lj?e.left:e.right, other=lj?e.right:e.left;
@@ -9730,6 +9731,10 @@ function _emitInitErrHtml(msg){
     return become(e,e.left);
   };
   G.genBinary=function(e,exp){
+    if((e.op==='=='||e.op==='!=')&&!e.jsCmp){ /* s == null with a str? */
+      var s=e.right.type==='NullLiteral'?e.left:e.left.type==='NullLiteral'?e.right:null;
+      if(s&&s.exprType==='str?'){this.genExpr(s,'str');this.emit(Op.i32_eqz);if(e.op==='!=')this.emit(Op.i32_eqz);return}
+    }
     if(e.op!=='??')return bin0.apply(this,arguments);
     var js=e.orJs,v=js?VT.i64:this.ptrType,li=this.addLocal('_or$'+this.currentLocals.length,js?'int':'str');
     this.genExpr(e.left,js?'int':'str');
@@ -9991,6 +9996,16 @@ function _emitInitErrHtml(msg){
     /* let x: num = aBool — the initial value is converted like an assignment */
     if(n&&n.type==='VarDecl'&&n.init&&k(n.declType)==='num'&&k(n.init.exprType)==='bool')n.init.argConv={from:'bool',ops:[0xB8]};
     return r;
+  };
+  // A condition of if, while and for, or a side of && and ||: a bool, or a js value (by its truthiness).
+  // while (1) with a written number is fine. Anything else says what to write.
+  P.cond=function(e,op){
+    this.want(e,'bool');
+    var t=String(e.exprType||''),T=k(t),x=e.type==='IdentifierExpr'?e.name:e.type==='CallExpr'&&e.callee.type==='IdentifierExpr'?e.callee.name+'('+(e.args.length?'…':'')+')':'(…)',opt=/\?$/.test(t);
+    if((!T&&!opt)||T==='bool'||T==='js'||T==='null'||e.type==='IntLiteral')return;
+    var where=op?op+' needs a bool on both sides':'A condition must be a bool';
+    if(T==='void')this.fail(where+', but this call returns nothing',e.loc);
+    this.fail(where+', but this is '+an(shown(e))+(T==='int'?' — write '+x+' != 0':T==='num'?' — write '+x+' != 0.0':opt?' — write '+x+' != null':T==='str'?' — write '+x+' != ""':T==='arr'?' — write '+x+'.length > 0':''),e.loc);
   };
   P.a=function(e){
     var t=a0.apply(this,arguments);

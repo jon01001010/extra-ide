@@ -62,8 +62,10 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] too many arguments: the last ones are used. too few: a broken module. both should
       be an error with its line, for emit functions and builtins. dec 31. declared
       imports too. js functions still take any number. no example had a wrong count.
-  [ ] an int or num as a condition, in if, while, && and ||: a broken module. a string
-      there is always true. make it an error that says: write x != 0.
+  [x] an int or num as a condition, in if, while, && and ||: a broken module. a string
+      there is always true. make it an error that says: write x != 0. dec 31. s == null
+      with a str? was a broken module too. fixed.
+  [ ] a str? compared with a str, s == "a", is a broken module.
   [ ] ~x is a broken module.
   [ ] the smallest int can't be written, and a literal that is too big is a broken
       module.

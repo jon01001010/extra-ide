@@ -4,6 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
+//   5. conditions
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -70,6 +71,17 @@ const TESTS = [
   ['args err: print of two values', 'export fn f(x: int) { print(x, 2) }', /print\(\) takes 1 argument .* to print several values on one line, join them/],
   ['args err: with a region', 'region r: int[2]\nfn g(a: region int, k: int) int { return a[0] + k }\nexport fn f(x: int) int { return g(r) }', /g\(\) takes 2 arguments \(a, k\), but this call has 1/],
   ['args err: a declared import', 'import fn foo(a: int) int from "js"\nexport fn f(x: int) int { return foo() }', /foo\(\) takes 1 argument \(a\), but this call has none/],
+  ['cond: bool and js', 'export fn f(x: int) int { let o = {a: 0, b: "x"}\n let n = 0\n if (o.a || o.b && x > 1) { n += 1 }\n if (o.a) { n += 10 }\n while (o.b) { n += 100\n break }\n return n }', [[5, 101]]],
+  ['cond: while (1)', 'export fn f(x: int) int { while (1) { x++\n if (x > 9) { return x } } }', [[1, 10]]],
+  ['cond: a str? is compared with null', 'fn g(s: str?) int { if (s == null) { return 1 }\n if (null != s && s != null) { return 2 }\n return 3 }\nexport fn f(x: int) int { return g(null) * 10 + g("") }', [[1, 12]]],
+  ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
+  ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
+  ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],
+  ['cond err: a str?', 'export fn f(n: int) { let s: str? = "x"\n if (s) { print(1) } }', /this is a str\? — write s != null/],
+  ['cond err: an array', 'export fn f(n: int) { let s = [1]\n if (s) { print(1) } }', /this is an arr — write s\.length > 0/],
+  ['cond err: a call, in for', 'export fn f(n: int) { for (; strLen("ab"); n++) { } }', /this is an int — write strLen\(…\) != 0/],
+  ['cond err: && and ||', 'export fn f(n: int) bool { return n > 1 && (true || n) }', /\|\| needs a bool on both sides, but this is an int — write n != 0/],
+  ['cond err: a call that returns nothing', 'fn g() { }\nexport fn f(n: int) { if (g()) { } }', /A condition must be a bool, but this call returns nothing/],
   ['ret err: if without else', '\nexport fn f(x: int) int {\n  if (x > 0) { return 1 }\n}', /^2:\d+: 'f' must return int, but nothing is returned when the if on line 3 is false/],
   ['ret err: else if without else', 'export fn f(x: int) int {\n if (x > 0) { return 1 }\n else if (x < 0) { return 2 }\n}', /if on line 3 is false/],
   ['ret err: one branch falls through', 'export fn f(x: int) int { if (x > 0) { print(1) } else { return 2 } }', /'f' must return int, but it can reach its end/],

@@ -74,13 +74,13 @@ All of these were run, and have `bug` in their fact name. They are listed as wor
 
 | What | Example |
 |---|---|
-| An int or num as a condition. A string is accepted, and is always true | `if (n) {`, `while (n) {`, `n && m` |
+| Comparing a `str?` with a str. With null it works | `s == "a"` with `s: str?` |
 | `~x` | write `x ^ -1` |
 | The smallest int as a literal, and anything too big | `-9223372036854775808`. write `-9223372036854775807 - 1` |
 | A call that returns nothing, used as a value | `let a = v()` |
 | An assignment to an int inside num maths | `0.5 + (q = a / b)` |
 
-**Fixed on this branch:** the number of arguments has to be right, for Emit functions, builtins and declared imports (js functions take any number). Also, `a ?? b` works (section `a ?? b` in the compiler). Also, an inner variable no longer touches the outer one of the same name (`BLOCK SCOPES` in the compiler), and `let t: int` starts at 0 on every turn of a loop. Also, a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
+**Fixed on this branch:** a condition, and each side of `&&` and `||`, has to be a bool or js; for the rest the error says what to write (`while (1)` is fine). Also, the number of arguments has to be right, for Emit functions, builtins and declared imports (js functions take any number). Also, `a ?? b` works (section `a ?? b` in the compiler). Also, an inner variable no longer touches the outer one of the same name (`BLOCK SCOPES` in the compiler), and `let t: int` starts at 0 on every turn of a loop. Also, a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
 
 Also: a parameter type that doesn't exist (`a: foo`) is accepted and becomes a 32-bit number, and an unclosed `/*` is accepted.
 
