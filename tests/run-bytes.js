@@ -30,13 +30,14 @@ const { execFileSync } = require('child_process');
   // (they declared r / R and spark / Spark), which must keep the bytes of the base build's version.
   for (const n of await base.evaluate(() => Object.keys(EX))) progs.push(['EX.' + n, await base.evaluate(n => EX[n], n), await cur.evaluate(n => typeof EX[n] === 'string' ? EX[n] : undefined, n)]);
   TESTS.forEach(t => progs.push(['interop.' + t.name, t.src]));
-  const comp = (p, list) => p.evaluate(list => list.map(([n, s]) => { try { const r = compile(s, 'wasm32'); const props = {}; Object.keys(r.imports).forEach(k => { if (!/^\d+$/.test(k)) props[k] = r.imports[k]; }); return { n, w: Array.from(r.wasm).join(','), i: JSON.stringify(r.imports.map(x => x.module + '.' + x.name)), p: JSON.stringify(props), e: JSON.stringify(r.errors) }; } catch (e) { return { n, t: e.message }; } }), list);
+  const comp = (p, list) => p.evaluate(list => list.map(([n, s]) => { try { const r = compile(s, 'wasm32'); const props = {}; Object.keys(r.imports).forEach(k => { if (!/^\d+$/.test(k) && k !== 'strAt') props[k] = r.imports[k]; }); return { n, w: Array.from(r.wasm).join(','), i: JSON.stringify(r.imports.map(x => x.module + '.' + x.name)), p: JSON.stringify(props), e: JSON.stringify(r.errors) }; } catch (e) { return { n, t: e.message }; } }), list);
   const A = await comp(base, progs.map(p => [p[0], p[1]])), B = await comp(cur, progs.map(p => [p[0], p[2] === undefined ? p[1] : p[2]]));
   // Programs that use `await` get the await shadow stack (see _emitAwaitRoots in the IDE), and a program that
   // did not compile with the base build (it threw, e.g. a non-literal top-level initialiser before rough-edges)
   // cannot be byte-identical: both are listed, not counted as differences.
   // 7 / 2 is 3.5 since the exact division (EMIT.md, part 3): these two programs divide outside an int place.
   // A list of strings is a strarr and goes to js through its own import: the third program hands one over.
+  // The note imports.strAt (where the strings of a program are, EX.words and EX.confetti have it) is not code: not compared.
   const KNOWN = { 'EX.memory': 'exact division', 'interop.js-arithmetic-and-comparison-use-the-number': 'exact division', 'interop.arr-converts-to-a-js-array-when-handed-to-js': 'strarr' };
   let same = 0, awaitDiff = 0, fresh = 0, divided = 0;
   A.forEach((x, i) => { if (JSON.stringify(x) === JSON.stringify(B[i])) same++; else if (x.t !== undefined && B[i].t === undefined) { fresh++; console.log('NEW   ' + x.n + ' (the base build did not compile it)'); } else if (KNOWN[x.n]) { divided++; console.log('KNOWN ' + x.n + ' (' + KNOWN[x.n] + ')'); } else if (/\bawait\b/.test(progs[i][1])) { awaitDiff++; console.log('AWAIT ' + x.n + ' (shadow stack)'); } else console.log('DIFF  ' + x.n); });

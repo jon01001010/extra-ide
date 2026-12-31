@@ -2053,7 +2053,13 @@ _jsConvFn=(function(f){return function(c){
   var P=TypeAnnotator.prototype,a0=P.a,walk0=P.walk,want0=P.want,jsArg0=P.jsArg,recv0=P.recv,annotate0=P.annotate;
   function isArr(t){return t==='arr'||t==='numarr'||t==='strarr'}
   // An Emit array where a JS value is wanted becomes a real JS array.
+  // A string kept in an `arr` is only its address, so for JS the runtime must know which ints are strings: only
+  // a program that puts strings there tells it where its strings are (imports.strAt). It used to guess, and
+  // [1024] reached JS as whatever text was stored at 1024.
+  P.strMixed=function(e,to){if(e.exprType==='strarr'&&to!=='strarr'&&to!=='js'&&to!=='str')this.prog0.strMix.add(e)};
   P.want=function(e,t){
+    if(e)this.strMixed(e,t);
+    if(t==='strarr'&&e&&e.type==='ArrayLiteral'&&e.elements.length&&e.exprType!=='strarr')this.fail("A strarr holds strings, but this list also has other values — make them text (\"\" + x), or declare it `arr`",e.loc);
     if(e&&e.type!=='ArrayLiteral'&&isArr(e.exprType)&&t==='js')return this.conv(e,'js');
     if(e&&e.exprType==='js'&&isArr(t))this.fail("This is a JS value, but an Emit array ("+t+") is needed here — declare it as js to keep the JS array",e.loc);
     return want0.call(this,e,t);
@@ -2074,6 +2080,8 @@ _jsConvFn=(function(f){return function(c){
       if(vt==='js')this.conv(v,'num');
       else if(!(this.isN(vt)||this.isI(vt)||vt==='f32'))this.fail("This array holds nums (numarr) — a "+vt+" can't be stored in it",v.loc);
     }else{
+      this.strMixed(v,'arr');
+      if(vt==='str')this.prog0.strMix.add(v);
       if(vt==='js')this.conv(v,'inth');
       else if(this.isN(vt)||vt==='f32')this.fail("This array holds whole numbers (arr) — a num can't be stored in it. Start it with a decimal ([1.0, 2.5]) or declare it `numarr` to hold nums, or round the value with floor()",v.loc);
       else if(vt==='void')this.fail("This call returns nothing — there is no value to store",v.loc);
@@ -2115,7 +2123,9 @@ _jsConvFn=(function(f){return function(c){
         e.exprType='js';return'js';
       case'ArrayLiteral':{
         a0.call(this,e);
+        for(const x of e.elements)this.strMixed(x,'arr');
         e.exprType=e.jsArr?'js':(e.elemType==='num'?'numarr':e.elements.length&&e.elements.every(x=>x.exprType==='str')?'strarr':'arr');
+        if(e.exprType==='arr'&&e.elements.some(x=>x.exprType==='str'))this.prog0.strMix.add(e);
         return e.exprType;
       }
       case'IndexExpr':{
@@ -2200,6 +2210,7 @@ _jsConvFn=(function(f){return function(c){
   // After annotation: which functions are async (contain await or call one that does) and which can run
   // inside a try block of a caller (called from a try block, or from a function that is).
   P.annotate=function(prog){
+    this.prog0=prog;prog.strMix=new Set(); /* the places where it happens */
     annotate0.call(this,prog);
     const fns=new Map(),cbTargets=new Set();
     let hasTry=false;
@@ -2292,6 +2303,8 @@ _jsConvFn=(function(f){return function(c){
     var wasm=generate0.call(this),af=this.ast.asyncFns||[];
     if(af.length)this.imports.asyncFns=af.join(','); /* read by the runtime; exported with the import list */
     if((this.ast.tryFns||[]).length)this.imports.tryFns=this.ast.tryFns.join(','); /* callbacks that take part in a caller's try block */
+    /* a list that became a real JS array (["k", 1] given to js) holds the strings themselves */
+    if([...this.ast.strMix||[]].some(x=>!x.jsArr&&!(x.jsConv&&x.jsConv.to==='js')))this.imports.strAt=['-1',...this.strings.map(x=>x.offset)].join(','); /* where the strings of the program are */
     return wasm;
   };
   P.genZero=function(t){
@@ -7443,7 +7456,7 @@ function buildImportObject(imports,outputLog){
           /* The string is a callback descriptor written by the compiler (or a plain export name) */
           return _handleFor(_makeCallback(_readStr(namePtr)));
         };break;
-        case'toJsArray':s.toJsArray=function(arrH){var a=_arrays[Number(arrH)];if(!a)return 0n;var jsArr=[];for(var i=0;i<a.length;i++){var v=a[i];/* a handle, a string pointer or a number */ var n=null;if(typeof v==='bigint')n=Number(v);else if(typeof v==='number'&&Number.isInteger(v))n=v;if(n!==null){/* Handle table lookup first (object refs) */ var _hv=_handleLive(n);if(_hv!==undefined){jsArr.push(_hv);continue}/* String pointer range — read as string from WASM memory */ if(n>=1024&&n<48640&&_wasmMem){try{var view=new DataView(_wasmMem.buffer);var len=view.getUint32(n,true);if(len<10000){jsArr.push(new TextDecoder().decode(new Uint8Array(_wasmMem.buffer,n+4,len)));continue}}catch(e){}}jsArr.push(n);continue}jsArr.push(v)}return _handleFor(jsArr)};break;
+        case'toJsArray':s.toJsArray=function(a){return _arrToJs(a)};break;
         case'toStr':s.toStr=function(h){var v=_handleVal(h);return _writeStr(v==null?'':String(v))};break;
         case'toNum':s.toNum=function(h){var v=_handleVal(h);var n=Number(v);return isFinite(n)?n:0};break;
         case'toInt':s.toInt=function(h){var n=Number(_handleVal(h));return isFinite(n)?BigInt(Math.trunc(n)):0n};break;
@@ -8080,11 +8093,6 @@ function buildImportObject(imports,outputLog){
       obj[imp.module][imp.name]=function(){var args=[].slice.call(arguments);_log(outputLog,imp.name,args)};
     }
   }
-  /* toJsArray copies the elements into a JS array as plain numbers: Emit array ids among them escape to JS */
-  if(obj.std&&obj.std.toJsArray){
-    var _toJsArray=obj.std.toJsArray;
-    obj.std.toJsArray=function(arrH){var a=_arrGet(arrH);if(Array.isArray(a))for(var i=0;i<a.length;i++)_arrEscape(a[i]);return _toJsArray(arrH)};
-  }
   return obj;
 }
 // ── await (JSPI) · try / catch / throw · Emit arrays as values ──
@@ -8224,8 +8232,9 @@ function _emitCallback(fn,args,ret,name){
     _jsErr('callback '+name+'()',e);
   }
 }
-// Emit array (id into _arrays) → a new JS array. Same element rules as toJsArray: an integer that is a
-// live handle becomes that JS value, a pointer to a string literal becomes the string.
+// Emit array (id into _arrays) → a new JS array: an integer that is a live handle becomes that JS value, the
+// address of a string becomes the string.
+var _strAt=null; // the addresses of the program's strings, when it keeps strings in an arr
 function _arrToJs(id,s){var out=_arrVals(id,s);return out?_js_returnWrap(out):0n}
 function _arrVals(id,s){
   var a=_arrGet(id);
@@ -8234,12 +8243,10 @@ function _arrVals(id,s){
   for(var i=0;i<a.length;i++){
     var v=a[i],n=null;
     if(typeof v==='bigint')n=Number(v);else if(typeof v==='number'&&Number.isInteger(v))n=v;
-    if(s||n===null){out.push(s?_readStr(n):v);continue}
+    if(n===null){out.push(v);continue}
+    if(s||_strAt&&(_strAt.has(n)||_strBlocks.has(n))){out.push(_readStr(n));continue}
     var hv=_handleLive(n);
     if(hv!==undefined){out.push(hv);continue}
-    if(n>=1024&&n<48640&&_wasmMem){
-      try{var view=new DataView(_wasmMem.buffer),len=view.getUint32(n,true);if(len<10000){out.push(new TextDecoder().decode(new Uint8Array(_wasmMem.buffer,n+4,len)));continue}}catch(e){}
-    }
     _arrEscape(n); /* a nested array goes as its id: keep it */
     out.push(n);
   }
@@ -8307,6 +8314,7 @@ _resetJsInterop=(function(reset){return function(){
 }})(_resetJsInterop);
 buildImportObject=(function(build){return function(imports,outputLog){
   _asyncFns=Object.create(null);_tryFns=Object.create(null);_frameBusy=false;_tryMode=0;_pendHas=false;_pendErr=null;_canWait=false;
+  _strAt=imports&&imports.strAt?new Set(imports.strAt.split(',').map(Number)):null;
   String((imports&&imports.asyncFns)||'').split(',').forEach(function(n){if(n)_asyncFns[n]=true});
   String((imports&&imports.tryFns)||'').split(',').forEach(function(n){if(n)_tryFns[n]=true});
   var i,imp;
@@ -9994,6 +10002,7 @@ function _emitInitErrHtml(msg){
     if(fn.module==='js')return t;
     if(builtin&&name==='print'&&e.args.length===1){
       var at=kind(e.args[0].exprType);
+      if(at==='arr'||at==='numarr'||at==='strarr'){this.prog0.strMix.delete(e.args[0]);this.conv(e.args[0],'str');e.callee.name='printStr';this.needBuiltin('printStr');return t} /* the list, not its id */
       if(at==='num'){e.callee.name='printNum';this.needBuiltin('printNum');return t}
       if(at==='f32'){e.callee.name='printNum';this.needBuiltin('printNum');e.args[0].argConv={from:'f32',ops:[0xBB]};return t}
       if(at==='str'||at==='bool'||e.args[0].exprType==='str?'){if(at==='bool')this.conv(e.args[0],'str');e.callee.name='printStr';this.needBuiltin('printStr');return t}
@@ -10018,6 +10027,7 @@ function _emitInitErrHtml(msg){
         return bad();
       }
       if(pk==='int'){
+        self.strMixed(arg,pk);
         if(ak==='arr'||ak==='numarr'||ak==='strarr'||ak==='js')return;
         if(ak==='i32'){arg.argConv={from:'i32',ops:[0xAC]};return}
         if(builtin&&ak==='f32'){arg.argConv={from:'f32',ops:[0xFC,0x04]};return}
@@ -10036,6 +10046,7 @@ function _emitInitErrHtml(msg){
         if(builtin&&(ak==='int'||ak==='num'||ak==='bool'||ak==='arr'||ak==='numarr'||ak==='strarr')){self.conv(arg,'str');return}
         return bad(builtin?'':' — make it text first, e.g. "" + x');
       }
+      self.strMixed(arg,pk);
       if(pk==='arr'||pk==='numarr'||pk==='strarr'){if(((pk==='arr')!==(ak==='arr')&&(ak==='arr'||ak==='numarr'||ak==='strarr'))||ak==='int')return;return bad()}
       if(pk==='bool'){if(ak==='i32')return;return bad()}
     });

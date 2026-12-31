@@ -825,7 +825,7 @@ export fn f() { print(1 > 2)
  print([1, 2])
  print({a: 1})
  print(null) }
-=> undefined   printed false | s | 2.5 | 1099511627776 | 281474976710658 | 0
+=> undefined   printed false | s | 2.5 | 1,2 | 281474976710658 | 0
 
 @@ statement call result ignored
 fn a() int { return 5 }

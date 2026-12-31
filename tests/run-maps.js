@@ -452,7 +452,7 @@ export fn frame() {
       const keys = Object.keys(EX).map(k => 'ex:' + k).concat(progs.map((_, i) => 'interop:' + i));
       const srcs = Object.keys(EX).map(k => EX[k]).concat(progs), out = {};
       for (let n = 0; n < srcs.length; n++) { const s = srcs[n], key = keys[n];
-        try { const r = compile(s, 'wasm32'), props = {}; Object.keys(r.imports).forEach(k => { if (!/^\d+$/.test(k)) props[k] = r.imports[k]; }); out[key] = Array.from(r.wasm).join(',') + '|' + JSON.stringify(props) + '|' + JSON.stringify(r.imports.map(i => [i.module, i.name])); }
+        try { const r = compile(s, 'wasm32'), props = {}; Object.keys(r.imports).forEach(k => { if (!/^\d+$/.test(k) && k !== 'strAt') props[k] = r.imports[k]; /* strAt: a note on where the strings are, not code */ }); out[key] = Array.from(r.wasm).join(',') + '|' + JSON.stringify(props) + '|' + JSON.stringify(r.imports.map(i => [i.module, i.name])); }
         catch (e) { out[key] = 'THROW ' + e.message; }
       }
       return out;
