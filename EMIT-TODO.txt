@@ -1,0 +1,116 @@
+EMIT: TODO, ensures
+
+THE AIM
+  a function says what it promises, and emit checks it:
+
+      fn clamp(x: int, lo: int, hi: int) int
+        requires lo <= hi
+        ensures result >= lo && result <= hi
+      {
+        if (x < lo) { return lo }
+        if (x > hi) { return hi }
+        return x
+      }
+
+  ensures  = what is true of the result when the function returns.
+  requires = what the caller must make true first. most proofs need it.
+  first the promise is checked while the program runs. then it is proved for every
+  input, where that is possible. the page never says "proved" when it only tested.
+  a program without these words compiles to the same bytes as before.
+
+WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run on dec 31)
+  - compile() goes: Lexer, Parser, injectBuiltins, TypeAnnotator, TypeChecker,
+    WasmCodegen. later features are added by wrapping prototype methods. ensures can
+    go in the same way.
+  - parseFn reads name, params, return type, then the block. today ensures gives
+    "Expected LBRACE, got IDENTIFIER(ensures)", so the place for it is free.
+  - ensures, requires and result are legal variable names today. names ignore case.
+  - int is 64 bits and wraps: the largest int + 1 is the smallest int.
+  - so abs, written as if (x < 0) { return 0 - x }, returns a NEGATIVE number for the
+    smallest int. this is the first bug the prover has to find.
+  - x / 0, x % 0 and smallest / -1 stop the program. -7 / 2 is -3 and -7 % 3 is -1.
+    1 << 64 is 1.
+  - an int function with a path that has no return makes a module that the browser
+    refuses. ensures needs a result on every path, so this is fixed first.
+  - regions check every index at run time, except constant ones (_rgCheck, _rgAddr).
+
+1. READ IT
+  [ ] a clear error with its line for a path without a return, in place of the broken
+      module.
+  [ ] parse requires and ensures between the return type and the block. any number of
+      each, in any order. store them on FunctionDecl.
+  [ ] they are words only in that place, so old programs that use them as names work.
+  [ ] result means the returned value, only inside ensures. an error if the function
+      returns nothing, or if a parameter is called result.
+  [ ] each clause must be a bool. errors point at the clause.
+  [ ] a clause may use the parameters, constants, literals, + - * / %, comparisons,
+      && || and !. calls, js, regions and globals are refused for now, with a message
+      that says so. a clause must never change anything.
+  [ ] old programs give the same bytes as before (tests/run-bytes.js).
+
+2. CHECK IT WHILE IT RUNS
+  [ ] requires is checked on entry, ensures at every return, also the early ones.
+  [ ] the result is computed once, kept, checked, then returned.
+  [ ] a parameter in ensures means its value on ENTRY, also if the body changed it.
+  [ ] a failure says the function, the clause, its line, and the values:
+        clamp broke its promise at 3: result >= lo, with x = 5, lo = 9, hi = 2
+  [ ] blame the right side: a broken requires points at the caller.
+  [ ] exports: the checks stay in unless the person turns them off. say the choice.
+  [ ] try random and edge inputs (0, 1, -1, smallest, largest) and shrink a failure to
+      a small one. this is called TESTED, not proved.
+
+3. PROVE IT: whole numbers, no loops
+  [ ] turn each path through the function into a formula: requires, the ifs taken, the
+      result. ask if any input makes ensures false.
+  [ ] use 64-bit wrapping numbers in the formula, the same as the wasm. never plain
+      maths integers, or abs would be "proved" and wrong.
+  [ ] the parts that stop the program (/ 0, % 0, smallest / -1) are shown too: "can
+      stop here when b = 0".
+  [ ] choose the solver. z3 has a wasm version: measure its size, its start time, and
+      if it runs from a file:// page, before choosing it. load it only on PROVE.
+  [ ] a time limit for each function, and a STOP that works.
+  [ ] four answers and no others:
+        proved     for every input that meets requires
+        broken     with an input, which is then RUN to confirm it
+        not known  with the reason. the run time check stays
+        not tried  the function uses something from the list in 5
+  [ ] a requires that no input can meet proves anything. warn about it.
+  [ ] show the answer beside the function. it goes away when the code changes.
+
+4. TESTS (tests/run-ensures.js)
+  [ ] clamp, min, max and sign are proved.
+  [ ] abs is broken, with the smallest int. with requires on x it is proved.
+  [ ] planted faults: change < to <=, swap lo and hi, drop a branch. every one that
+      breaks the promise must be found. a prover that passes these is the only one to
+      trust.
+  [ ] every operator: the formula and the wasm give the same answer on random and edge
+      inputs. this is the check that the maths is about emit and not about a guess.
+  [ ] early returns, changed parameters, names in any case, modules, exports.
+
+  DONE WHEN clamp says proved, abs says broken with its input, every planted fault is
+  found, and all the old tests pass.
+
+5. THE LIMITS: go over these together, after 1 to 4
+  for each: leave it, test it only, or prove it. nothing here is decided yet.
+  [ ] calls. use the promise of the called function and not its body. recursion also
+      needs a reason that it ends.
+  [ ] loops. the person writes an invariant: true before, kept by each turn. what does
+      the page show when it is missing?
+  [ ] ending. "proved" means: IF it returns, the promise holds. prove that it ends
+      too, or only say this clearly?
+  [ ] num. decimals round, 0.1 + 0.2 is not 0.3, and nan is not equal to itself.
+      proofs are slow. test only?
+  [ ] big multiplication and division of two unknown ints. may run out of time.
+  [ ] regions and arrays. prove that an index is inside. then its check can be left
+      out, which makes loops faster. a wrong proof here would touch wrong memory, so
+      this comes last and needs the most tests.
+  [ ] globals. what may a function change, and how does it say so?
+  [ ] strings, js, libraries, canvas, async, script blocks. outside: trusted or refused?
+  [ ] what we trust: the parser, the formula maker, the solver, WasmCodegen and the
+      browser. the proof is about the emit source, not the wasm bytes. rattle proves
+      its bytes as well, and is far bigger for it. say this in HELP.
+  [ ] a promise can be true and useless (ensures true). can the page point these out?
+
+ORDER
+  1, 2, then the tests for them, and that is useful alone. then 3 and the rest of 4.
+  then we talk about 5.
