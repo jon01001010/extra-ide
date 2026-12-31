@@ -9528,6 +9528,71 @@ TypeAnnotator.prototype.lateInit=function(prog){
     return stmt0.apply(this,arguments);
   };
 })();
+// ═══ PATHS WITHOUT A RETURN ═══ a function with a return type gives a value on every path (EMIT-TODO.txt, 1).
+// _retFalls(list): null when the end of the list can't be reached, else {why, line} for the message.
+// A loop ends only by its condition or a break, so `while (true)` without a break never reaches its end.
+function _retConstTrue(c){return !c||(c.type==='BoolLiteral'&&c.value===true)||(c.type==='IntLiteral'&&Number(c.value)!==0)}
+function _retHasBreak(n){   /* a break that leaves THIS loop: loops inside keep their own */
+  if(!n)return false;
+  if(Array.isArray(n))return n.some(_retHasBreak);
+  switch(n.type){
+    case'BreakStmt':return true;
+    case'BlockStmt':return _retHasBreak(n.statements);
+    case'IfStmt':return _retHasBreak(n.consequent)||_retHasBreak(n.alternate);
+    case'WithStmt':return _retHasBreak(n.body);
+    case'TryStmt':return _retHasBreak(n.body)||_retHasBreak(n.handler)||_retHasBreak(n.finalizer);
+  }
+  return false;
+}
+function _retFalls(n){
+  var line=n&&n.loc&&n.loc.line,f,g;
+  if(!n)return{why:'end'};
+  if(Array.isArray(n)){
+    f={why:'end'};
+    for(var i=0;i<n.length;i++){f=_retFalls(n[i]);if(!f)return null}
+    return f;
+  }
+  switch(n.type){
+    case'ReturnStmt':case'ThrowStmt':case'BreakStmt':case'ContinueStmt':return null;
+    case'BlockStmt':return _retFalls(n.statements);
+    case'WithStmt':return _retFalls(n.body);
+    case'IfStmt':
+      f=_retFalls(n.consequent);
+      if(!n.alternate)return{why:f?'end':'if',line:line};
+      return f||_retFalls(n.alternate);
+    case'WhileStmt':case'ForStmt':return _retConstTrue(n.condition)&&!_retHasBreak(n.body)?null:{why:'loop',line:line};
+    case'TryStmt':
+      if(n.finalizer&&!_retFalls(n.finalizer))return null;
+      f=_retFalls(n.body);g=n.handler?_retFalls(n.handler):null;
+      return f||g;
+  }
+  return{why:'end'};
+}
+(function(){
+  var C=TypeChecker.prototype,cn0=C.cn,G=WasmCodegen.prototype,fn0=G.genFunc;
+  /* a function whose last statement is a try has always given 0 when it runs past it: that stays as it is */
+  function lastTry(n){var b=n.body.statements,l=b[b.length-1];return!!l&&l.type==='TryStmt'}
+  C.cn=function(n){
+    var r=cn0.apply(this,arguments);
+    if(n&&n.type==='FunctionDecl'&&n.returnType&&n.returnType!=='void'&&n.body&&!lastTry(n)){
+      var f=_retFalls(n.body);
+      if(f)this.err("'"+(n.modName||n.name)+"' must return "+n.returnType+', but '+
+        (f.why==='if'?'nothing is returned when the if on line '+f.line+' is false — add an else, or a return after it':
+         f.why==='loop'?'nothing is returned after the loop on line '+f.line+' — add a return after it':
+         'it can reach its end without a return — add a return'),n.loc);
+    }
+    return r;
+  };
+  /* WebAssembly wants a value where the code of a function ends. When every path has returned before (if / else
+     that both return, an endless loop) that place is never reached: `unreachable` says so. After a plain return
+     or throw it knows this itself, and the bytes stay as they were. */
+  function plain(l){return l.some(function(s){return s.type==='ReturnStmt'||s.type==='ThrowStmt'||(s.type==='BlockStmt'&&plain(s.statements))||(s.type==='WithStmt'&&plain(s.body.statements||[s.body]))})}
+  G.genFunc=function(func){
+    var r=fn0.apply(this,arguments),n=func.node;
+    if(n.returnType!=='void'&&n.body&&!lastTry(n)&&!plain(n.body.statements)&&!_retFalls(n.body))this.currentCode.splice(this.currentCode.length-1,0,0x00);
+    return r;
+  };
+})();
 // Init order of the modules: the modules a module imports come first; modules in an import cycle keep file
 // order. Tarjan's algorithm emits every strongly connected component after the ones it reaches.
 _emitModLink=(function(link){return function(fr){
