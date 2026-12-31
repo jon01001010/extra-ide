@@ -74,7 +74,9 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       gave 0 silently, now an error.
   [x] ints above 2^53 change in arrays. the largest int comes back from an array as the
       smallest. dec 31. the runtime keeps those as they are. js still sees them rounded.
-  [ ] a call that returns nothing used as a value, and 0.5 + (q = a / b): broken modules.
+  [x] a call that returns nothing used as a value, and 0.5 + (q = a / b): broken modules.
+      dec 31. the first is an error, the second works. zz = 3 with an unknown name was
+      a broken module too, now an error that says to write window.zz for a js global.
   [x] top level let g: num = 7 / 2 is 3, but a local one is 3.5. dec 31, with the
       exact division below.
   [x] let t: int without a value, in a loop, keeps the value of the last turn. dec 31.

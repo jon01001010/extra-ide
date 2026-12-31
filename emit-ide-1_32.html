@@ -950,11 +950,17 @@ class TypeAnnotator {
     return 'js';
   }
   // Annotate a value that is handed to JS.
-  jsArg(e){ const t=this.a(e); return e.type==='ArrayLiteral'?this.jsLit(e):t; }
+  jsArgs(e){
+    const c=e.callee,name=(c&&(c.type==='IdentifierExpr'?c.name:c.type==='MemberExpr'&&typeof c.property==='string'?c.property:''))||'';
+    e.args.forEach((arg,i)=>this.jsArg(arg,(name?name+'(): ':'')+'argument '+(i+1)+' is a call that returns nothing — there is no value to pass'));
+  }
+  jsArg(e,msg){ const t=this.a(e); this.hasValue(e,msg); return e.type==='ArrayLiteral'?this.jsLit(e):t; }
   // A str/num/bool used as the receiver of a member call, property read or index becomes a JS value.
-  recv(e){ const s=e.exprType; if(s==='str'||s==='bool'||this.isN(s)) this.conv(e,'js'); }
+  recv(e){ const s=e.exprType; this.hasValue(e); if(s==='str'||s==='bool'||this.isN(s)) this.conv(e,'js'); }
   // `a == b` / `a != b` compiled as a call: e.jsCmp={fn, args}
   cmpFn(e,fn,a,b){ e.jsCmp={fn:fn,args:[a,b]}; this.need(fn); }
+  // A call that returns nothing (or xs[0] = 1) where a value is needed: it used to be invalid WebAssembly.
+  hasValue(e,msg){ if(e.exprType==='void') this.fail(msg||'This returns nothing — there is no value to use here',e.loc); }
   fail(m,l){ throw new Error((l?l.line+':'+l.col+': ':'')+m); }
   // Top-level initialisers must be compile-time constants (WASM global initialisers are constants).
   constInit(e){
@@ -1023,6 +1029,7 @@ class TypeAnnotator {
         let t=n.varType;
         if(n.init){
           const it=this.a(n.init);
+          this.hasValue(n.init);
           if(!t) t=(it==='null')?'js':(it||'int');
           else this.want(n.init,t);
         }
@@ -1135,7 +1142,7 @@ class TypeAnnotator {
       case'CallExpr':{
         if(e.callee.type==='MemberExpr'){
           this.a(e.callee.object); this.recv(e.callee.object);
-          for(const arg of e.args) this.jsArg(arg);
+          this.jsArgs(e);
           t='js';
         } else if(e.callee.type==='IdentifierExpr'&&!(this.functions.has(e.callee.name)&&!this.functions.get(e.callee.name).node.auto)){
           /* not an Emit function, builtin or declared import: a variable holding a JS function → call
@@ -1145,7 +1152,7 @@ class TypeAnnotator {
             if(vt!=='js'&&!this.isI(vt)) this.fail("'"+e.callee.name+"' is a "+vt+" variable, not a function — it cannot be called",e.loc);
             this.a(e.callee); e.jsCall='value'; this.need('__jsCallV');
           } else { e.jsCall='global'; this.need('__jsCallG'); }
-          for(const arg of e.args) this.jsArg(arg);
+          this.jsArgs(e);
           t='js';
         } else if(e.callee.type==='IdentifierExpr'){
           const fn=this.functions.get(e.callee.name);
@@ -1167,7 +1174,7 @@ class TypeAnnotator {
           const ct=this.a(e.callee);
           if(ct!=='js'&&!this.isI(ct)) this.fail("This is a "+ct+", not a function — it cannot be called",e.loc);
           e.jsCall='value'; this.need('__jsCallV');
-          for(const arg of e.args) this.jsArg(arg);
+          this.jsArgs(e);
           t='js';
         }
         break;
@@ -1193,15 +1200,21 @@ class TypeAnnotator {
         break;
       }
       case'AssignExpr':{
+        if(e.target.type==='IdentifierExpr'&&!this.look(e.target.name)&&!this.globals.has(e.target.name)&&!this.functions.has(e.target.name))
+          this.fail("'"+e.target.name+"' is not defined — declare it with let or mut first (for a JS global write window."+e.target.name+')',e.target.loc||e.loc);
         const tt=this.a(e.target);
         t=(e.target.type==='MemberExpr'||e.target.type==='IndexExpr')?this.jsArg(e.value):this.a(e.value);
-        if(e.target.type==='IdentifierExpr') t=this.want(e.value,tt);
+        if(e.target.type==='IdentifierExpr'){
+          t=this.want(e.value,tt);
+          /* q = a as a value has the type of q, so it can stand in num maths: 0.5 + (q = a) */
+          if(tt&&t!=='void'&&!/\?$/.test(tt)) t=tt;
+        }
         else if(e.target.type==='IndexExpr') this.need('__jsIdxSet');
         break;
       }
       case'NewExpr':{
         this.a(e.callee);
-        for(const arg of e.args) this.jsArg(arg);
+        this.jsArgs(e);
         t='js'; /* handle to the constructed object */
         break;
       }
@@ -1211,6 +1224,7 @@ class TypeAnnotator {
         var hasNum=false;
         for(const el of e.elements){
           var et=this.a(el);
+          this.hasValue(el);
           if(et==='num'||et==='f64'||et==='f32')hasNum=true;
         }
         e.elemType=hasNum?'num':'int';
@@ -1438,7 +1452,7 @@ WasmCodegen.prototype.jsCoerce=function(e,exp){};
       if(this.funcMap.has(sf))this.jsImportCall(sf);
       return;
     }
-    if(wantNum&&isI(e.exprType)&&(e.type==='IdentifierExpr'||e.type==='CallExpr'||(e.type==='UnaryExpr'&&(e.op==='-'||e.op==='~')))){
+    if(wantNum&&isI(e.exprType)&&(e.type==='IdentifierExpr'||e.type==='CallExpr'||e.type==='AssignExpr'||(e.type==='UnaryExpr'&&(e.op==='-'||e.op==='~')))){
       /* an int variable / call result where a num is wanted: `i * 2.5`, `x > obj.size` */
       this.genNatural(e,'int');
       this.emit(F64_CONVERT_I64_S);
@@ -2011,7 +2025,7 @@ _jsConvFn=(function(f){return function(c){
     if(e&&e.exprType==='js'&&isArr(t))this.fail("This is a JS value, but an Emit array ("+t+") is needed here — declare it as js to keep the JS array",e.loc);
     return want0.call(this,e,t);
   };
-  P.jsArg=function(e){const t=jsArg0.call(this,e);return isArr(t)?this.conv(e,'js'):t};
+  P.jsArg=function(e,msg){const t=jsArg0.call(this,e,msg);return isArr(t)?this.conv(e,'js'):t};
   P.recv=function(e){if(isArr(e.exprType)){this.conv(e,'js');return}recv0.call(this,e)};
   // A value stored into an Emit array: arr holds ints (and handles / string pointers), numarr holds nums.
   P.arrVal=function(v,num){
@@ -9797,6 +9811,7 @@ function _emitInitErrHtml(msg){
     this.emit(Op.end);
   };
   TypeChecker.prototype.inf=function(e){
+    if(e&&e.type==='AssignExpr'&&e.target.type==='IdentifierExpr'){inf0.apply(this,arguments);return e.exprType}
     if(!e||e.type!=='BinaryExpr'||e.op!=='??')return inf0.apply(this,arguments);
     this.inf(e.left);this.inf(e.right);
     return e.exprType;
@@ -10009,6 +10024,7 @@ function _emitInitErrHtml(msg){
       return;
     }
     if(EQ[op]){
+      if(L==='void'){this.hasValue(e.left);return}
       if(L===R)return;
       var pair=function(a,b){return(L===a&&R===b)||(L===b&&R===a)};
       if(pair('int','num')||pair('int','arr'))return;

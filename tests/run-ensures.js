@@ -4,7 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   5. conditions, comparing a str?, ~x, big ints
+//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -90,6 +90,17 @@ const TESTS = [
   ['big ints err: % 0 at top level', 'let g = 5 % 0\nexport fn f(x: int) int { return g }', /^1:9: % by zero$/],
   ['big ints: in an array, every way in and out', 'export fn f(x: int) int { let m = 9223372036854775807\n let a = [9007199254740993, -9223372036854775808, 0]\n a.push(m)\n push(a, m - 1)\n a[2] = m\n setItem(a, 0, a[0] + 2)\n a[1] += 1\n if (a.pop() == m - 1 && pop(a) == m && a[2] == m && getItem(a, 0) == 9007199254740995 && a[1] == -m && a.length == 3) { return 1 }\n return 0 }', [[1, 1]]],
   ['big ints: an array of them given to js, as a num, and next to other values', 'export fn f(x: int) int { let o = {t: "hi"}\n let b = [x, 9007199254740993]\n let a = [o, b]\n let j: js = a[0]\n let s = "" + JSON.stringify(b)\n if (j.t == "hi" && getItem(a[1], 1) == 9007199254740993 && getNumItem(b, 1) == 9007199254740992.0 && s == "[5,9007199254740992]") { return 1 }\n return 0 }', [[5, 1]]],
+  ['assign: an int inside num maths, conditions and arguments', 'mut g = 0\nexport fn f(x: int) int { let q = 0\n let a = 0.5 + (q = x)\n let b: num = (q = x + 1)\n let c = 0.5 + x++\n let d = 0.5 + (g = q)\n let e = sqrt(q = 9)\n if (a == 7.5 && b == 8.0 && c == 8.5 && d == 8.5 && e == 3.0 && 8.5 < (q = 9)) { return q * 10 + x }\n return 0 }', [[7, 98]]],
+  ['assign: its value has the type of the variable', 'export fn f(x: int) int { let q = 0.0\n let r = (q = x)\n let i: int = 0\n let n = 0.5 + (i = x / 2)\n let o: js = null\n let s: str = "" + (o = 5) + (o = "a")\n if (r / 2 == 3.5 && n == 3.5 && s == "5a") { return 1 }\n return 0 }', [[7, 1]]],
+  ['void err: let', 'fn v() { }\nexport fn f(x: int) {\n let a = v()\n}', /^3:10: This returns nothing — there is no value to use here$/],
+  ['void err: in a list', 'fn v() { }\nexport fn f(x: int) { let a = [1, v()] }', /This returns nothing/],
+  ['void err: to js', 'fn v() { }\nexport fn f(x: int) { Math.max(1, v()) }', /^2:35: max\(\): argument 2 is a call that returns nothing — there is no value to pass$/],
+  ['void err: to a js global', 'fn v() { }\nexport fn f(x: int) { parseInt(v()) }', /parseInt\(\): argument 1 is a call that returns nothing/],
+  ['void err: in an object', 'fn v() { }\nexport fn f(x: int) { let o = {a: v()} }', /This returns nothing/],
+  ['void err: a property of it', 'fn v() { }\nexport fn f(x: int) { let a = v().x }', /This returns nothing/],
+  ['void err: compared', 'fn v() { }\nexport fn f(x: int) bool { return v() == v() }', /This returns nothing/],
+  ['void err: a builtin', 'export fn f(x: int) { let a = printStr("x") }', /This returns nothing/],
+  ['assign err: a name that does not exist', 'export fn f(x: int) {\n zz = 3\n}', /^2:2: 'zz' is not defined — declare it with let or mut first \(for a JS global write window\.zz\)$/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],

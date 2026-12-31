@@ -172,11 +172,11 @@ export fn f(x: int) int { let max = x
  return max }
 => 3n
 
-@@ bug void as value
+@@ void as value
 fn v() { }
 export fn f() int { let a = v()
  return 1 }
-=> BROKEN
+=> THROWN 2:29: This returns nothing — there is no value to use here
 
 @@ unused expression | 2n
 export fn f(x: int) int { x + 1
@@ -474,10 +474,10 @@ export fn f(a: int, b: int) num { return 0.5 + (a & b) }
 export fn f(a: int, b: int) num { return 0.5 + -(a / b) }
 => -3
 
-@@ bug num ctx: int assigned expr | 7n,2n
+@@ num ctx: int assigned expr | 7n,2n
 export fn f(a: int, b: int) num { let q = 0
  return 0.5 + (q = a / b) }
-=> BROKEN
+=> 3.5
 
 @@ num div zero | 1,0;0,0;-1,0
 export fn f(a: num, b: num) num { return a / b }
@@ -1363,7 +1363,7 @@ export fn f() int { let a = 1 let b = 2 return a + b }
 export fn f() int { let a = 1
  (a = 5)
  return a }
-=> ERRORS 2:3: 'a' is not defined — declare it with let or mut first
+=> THROWN 2:3: 'a' is not defined — declare it with let or mut first (for a JS global write window.a)
 
 @@ newline minus hazard
 export fn f() int { let a = 7
