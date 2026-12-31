@@ -55,7 +55,7 @@ export fn f(x: int) int { let y = 1
 @@ for var seen after | 5n
 export fn f(x: int) int { for (let i = 0; i < 3; i++) { }
  return i }
-=> ERRORS 2:9: 'i' is not defined — declare it with let or mut first
+=> THROWN 2:9: 'i' only exists inside its block (line 1) — declare it before the block to use it here
 
 @@ for var in two loops | 5n
 export fn f(x: int) int { let s = 0
@@ -85,11 +85,11 @@ export fn f() int { let t: int
  return t }
 => 0n
 
-@@ bug use before declare
+@@ use before declare
 export fn f() int { let a = b
  let b = 2
  return a }
-=> 0n
+=> THROWN 1:29: 'b' is used above its let (line 2) — move the let up
 
 @@ global shadowed by local
 mut g = 7
@@ -1363,13 +1363,13 @@ export fn f() int { let a = 1 let b = 2 return a + b }
 export fn f() int { let a = 1
  (a = 5)
  return a }
-=> THROWN 2:3: 'a' is not defined — declare it with let or mut first (for a JS global write window.a)
+=> THROWN 2:3: 'a' is used in its own first value
 
 @@ newline minus hazard
 export fn f() int { let a = 7
  -a
  return a }
-=> ERRORS 2:3: 'a' is not defined — declare it with let or mut first
+=> THROWN 2:3: 'a' is used in its own first value
 
 @@ semicolons
 export fn f() int { let a = 7; a = a + 1; return a; }
@@ -1644,7 +1644,7 @@ export fn f() bool { return nope == null }
 @@ name of another scope
 export fn f() int { { let a = 1 }
  return a }
-=> ERRORS 2:9: 'a' is not defined — declare it with let or mut first
+=> THROWN 2:9: 'a' only exists inside its block (line 1) — declare it before the block to use it here
 
 @@ int num compare above 2^53 | 9007199254740993n
 export fn f(a: int) bool { let x = 9007199254740992.0
@@ -1807,12 +1807,12 @@ export fn f(n: int) int { let s = 0
  return s }
 => 10n
 
-@@ bug loop variable after its loop, with js in the program
+@@ loop variable after its loop, with js in the program
 export fn f() int { let o = {a: 1}
  let n = o.a
  for (let i = 0; i < 3; i++) { }
  return i }
-=> 3n
+=> THROWN 4:9: 'i' only exists inside its block (line 3) — declare it before the block to use it here (for the JS global write window.i)
 
 @@ ?? at top level
 let a: int = 5 ?? 3
@@ -1870,3 +1870,10 @@ export fn f() { let o = {n: "ann"}
 export fn f() bool { let s: str? = "a"
  return s == "a" }
 => 1
+
+@@ bug for of: the body never runs
+export fn f() int { let o = [1, 2]
+ let t = 0
+ for (let x of o) { t += 1 }
+ return t }
+=> 0n

@@ -1013,12 +1013,34 @@ class TypeAnnotator {
     }
     return this;
   }
+  // Every variable a function declares: name → its first let. A name that is out of reach where it is used is an
+  // error. In a program with js it became the JS global of that name, but read the old value of the variable.
+  declsIn(body){
+    const m=new Map(),scan=x=>{
+      if(!x||typeof x!=='object') return;
+      if(Array.isArray(x)){ x.forEach(scan); return; }
+      if(x.type==='VarDecl'){ x.typed=false; if(!m.has(x.name)) m.set(x.name,x); }
+      for(const k in x) if(k!=='loc'&&x[k]&&typeof x[k]==='object') scan(x[k]);
+    };
+    scan(body);
+    return m;
+  }
+  inReach(e){
+    const d=this.fnDecls&&this.fnDecls.get(e.name);
+    if(!d||this.look(e.name)||this.globals.has(e.name)) return;
+    const f=this.functions.get(e.name);
+    if(f&&!f.node.auto) return;
+    const at=d.loc&&d.loc.line?' (line '+d.loc.line+')':'';
+    this.fail("'"+e.name+"' "+(d.typed?'only exists inside its block'+at+' — declare it before the block to use it here'+(this.hasJsInterop?' (for the JS global write window.'+e.name+')':''):
+      this.declaring===d?'is used in its own first value':'is used above its let'+at+' — move the let up'),e.loc);
+  }
   walk(n){
     if(!n) return;
     switch(n.type){
       case'FunctionDecl':
         this.push();
         this.currentRet=n.returnType;
+        this.fnDecls=this.declsIn(n.body);
         for(const p of n.params) this.def(p.name,p.type);
         this.walk(n.body);
         this.pop();
@@ -1028,7 +1050,10 @@ class TypeAnnotator {
       case'VarDecl':{
         let t=n.varType;
         if(n.init){
+          const outer=this.declaring;
+          this.declaring=n;
           const it=this.a(n.init);
+          this.declaring=outer;
           this.hasValue(n.init);
           if(!t) t=(it==='null')?'js':(it||'int');
           else this.want(n.init,t);
@@ -1036,6 +1061,7 @@ class TypeAnnotator {
         if(!t) t='int';
         this.def(n.name,t);
         n.declType=t;
+        n.typed=true;
         break;
       }
       case'BlockStmt':
@@ -1077,6 +1103,7 @@ class TypeAnnotator {
         const local=this.look(e.name);
         if(local){ t=local; }
         else if(this.globals.has(e.name)){ t=this.globals.get(e.name); }
+        else if(this.inReach(e)){}
         else if(this.hasJsInterop){ t='js'; /* JS global handle */ }
         else if(this.functions.has(e.name)&&this.functions.get(e.name).node.auto){ t='js'; this.need('__jsGlobal'); /* a global function used as a value: `let f = parseInt` */ }
         else { t='int'; /* fallback; TypeChecker will report error */ }
@@ -1151,7 +1178,7 @@ class TypeAnnotator {
           if(vt){
             if(vt!=='js'&&!this.isI(vt)) this.fail("'"+e.callee.name+"' is a "+vt+" variable, not a function — it cannot be called",e.loc);
             this.a(e.callee); e.jsCall='value'; this.need('__jsCallV');
-          } else { e.jsCall='global'; this.need('__jsCallG'); }
+          } else { this.inReach(e.callee); e.jsCall='global'; this.need('__jsCallG'); }
           this.jsArgs(e);
           t='js';
         } else if(e.callee.type==='IdentifierExpr'){
@@ -1200,6 +1227,7 @@ class TypeAnnotator {
         break;
       }
       case'AssignExpr':{
+        if(e.target.type==='IdentifierExpr') this.inReach(e.target);
         if(e.target.type==='IdentifierExpr'&&!this.look(e.target.name)&&!this.globals.has(e.target.name)&&!this.functions.has(e.target.name))
           this.fail("'"+e.target.name+"' is not defined — declare it with let or mut first (for a JS global write window."+e.target.name+')',e.target.loc||e.loc);
         const tt=this.a(e.target);

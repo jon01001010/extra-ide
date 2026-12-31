@@ -80,11 +80,14 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] top level let g: num = 7 / 2 is 3, but a local one is 3.5. dec 31, with the
       exact division below.
   [x] let t: int without a value, in a loop, keeps the value of the last turn. dec 31.
-  [ ] a variable used after its block ended still reads its old value when the program
-      uses js. without js it is an error, as it should be.
+  [x] a variable used after its block ended still reads its old value when the program
+      uses js. dec 31. now an error with the line it was declared on, js or not. so is a
+      local used above its let, or in its own first value.
+  [ ] for (let x of list) compiles, but its body never runs. make it work, for arrays and
+      for js lists.
   [ ] silent today, should be errors: two functions with one name, two parameters with
-      one name, a type that doesn't exist, a local used above its let, break outside a
-      loop, a comment that never ends.
+      one name, a type that doesn't exist, break outside a loop, a comment that
+      never ends.
   [ ] floor, ceil and round of nan or infinity stop the call and try can't catch it.
   [ ] a warning for an index such as grid[(y / 4) * w + x]: the row isn't cut first, so
       it lands in the wrong place, silently. say: write floor(y / 4) * w.

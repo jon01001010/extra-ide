@@ -4,7 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value
+//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -101,6 +101,16 @@ const TESTS = [
   ['void err: compared', 'fn v() { }\nexport fn f(x: int) bool { return v() == v() }', /This returns nothing/],
   ['void err: a builtin', 'export fn f(x: int) { let a = printStr("x") }', /This returns nothing/],
   ['assign err: a name that does not exist', 'export fn f(x: int) {\n zz = 3\n}', /^2:2: 'zz' is not defined — declare it with let or mut first \(for a JS global write window\.zz\)$/],
+  ['reach: the same name in two loops, a global above a local, a js global of a name used in another function', 'let g = 4\nfn other() { let name = 1 }\nexport fn f(x: int) int { let o = {a: x}\n let n: int = o.a\n for (let i = 0; i < 3; i++) { n += i }\n for (let i = 0; i < 3; i++) { n += i }\n let r = g\n let g = 5\n let w = name\n return n * 100 + r * 10 + g }', [[1, 745]]],
+  ['reach err: a loop variable after its loop, with js', 'export fn f(x: int) int { let o = {a: 1}\n let n = o.a\n for (let i = 0; i < 3; i++) { }\n return i\n}', /^4:9: 'i' only exists inside its block \(line 3\) — declare it before the block to use it here \(for the JS global write window\.i\)$/],
+  ['reach err: the same without js', 'export fn f(x: int) int { for (let i = 0; i < 3; i++) { }\n return i\n}', /^2:9: 'i' only exists inside its block \(line 1\) — declare it before the block to use it here$/],
+  ['reach err: assigned after its block', 'export fn f(x: int) { let o = {a: 1}\n { let q = 5 }\n q = 3\n}', /'q' only exists inside its block \(line 2\)/],
+  ['reach err: a property, and a call', 'export fn f(x: int) js { let o = {a: 1}\n { let p = o }\n return p.a\n}', /'p' only exists inside its block/],
+  ['reach err: called after its block', 'export fn f(x: int) js { let o = {a: 1}\n { let p = o }\n return p(1)\n}', /'p' only exists inside its block/],
+  ['reach err: the variable of a catch', 'export fn f(x: int) js { try { throw "x" } catch (err) { }\n return err\n}', /'err' only exists inside its block/],
+  ['reach err: above its let', 'export fn f(x: int) int { let r = q\n let q = 5\n return r\n}', /^1:35: 'q' is used above its let \(line 2\) — move the let up$/],
+  ['reach err: above its let, with js', 'export fn f(x: int) int { let o = {a: 1}\n let r = q\n let q = 5\n return r\n}', /^2:10: 'q' is used above its let \(line 3\)/],
+  ['reach err: in its own first value', 'export fn f(x: int) int { let q = q + 1\n return q\n}', /^1:35: 'q' is used in its own first value$/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],
