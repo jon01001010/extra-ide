@@ -35,10 +35,12 @@ const { execFileSync } = require('child_process');
   // Programs that use `await` get the await shadow stack (see _emitAwaitRoots in the IDE), and a program that
   // did not compile with the base build (it threw, e.g. a non-literal top-level initialiser before rough-edges)
   // cannot be byte-identical: both are listed, not counted as differences.
-  let same = 0, awaitDiff = 0, fresh = 0;
-  A.forEach((x, i) => { if (JSON.stringify(x) === JSON.stringify(B[i])) same++; else if (x.t !== undefined && B[i].t === undefined) { fresh++; console.log('NEW   ' + x.n + ' (the base build did not compile it)'); } else if (/\bawait\b/.test(progs[i][1])) { awaitDiff++; console.log('AWAIT ' + x.n + ' (shadow stack)'); } else console.log('DIFF  ' + x.n); });
+  // 7 / 2 is 3.5 since the exact division (EMIT.md, part 3): these two programs divide outside an int place.
+  const DIVIDES = ['EX.memory', 'interop.js-arithmetic-and-comparison-use-the-number'];
+  let same = 0, awaitDiff = 0, fresh = 0, divided = 0;
+  A.forEach((x, i) => { if (JSON.stringify(x) === JSON.stringify(B[i])) same++; else if (x.t !== undefined && B[i].t === undefined) { fresh++; console.log('NEW   ' + x.n + ' (the base build did not compile it)'); } else if (DIVIDES.includes(x.n)) { divided++; console.log('DIV   ' + x.n + ' (exact division)'); } else if (/\bawait\b/.test(progs[i][1])) { awaitDiff++; console.log('AWAIT ' + x.n + ' (shadow stack)'); } else console.log('DIFF  ' + x.n); });
   await browser.close();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-  console.log('\n' + same + '/' + (A.length - awaitDiff - fresh) + ' programs compile byte-identically to ' + ref + ' (wasm, imports, import props, errors)' + (awaitDiff ? '; ' + awaitDiff + ' with await differ by the shadow stack' : '') + (fresh ? '; ' + fresh + ' did not compile with ' + ref : ''));
-  process.exit(same + awaitDiff + fresh === A.length ? 0 : 1);
+  console.log('\n' + same + '/' + (A.length - awaitDiff - fresh - divided) + ' programs compile byte-identically to ' + ref + ' (wasm, imports, import props, errors)' + (awaitDiff ? '; ' + awaitDiff + ' with await differ by the shadow stack' : '') + (fresh ? '; ' + fresh + ' did not compile with ' + ref : ''));
+  process.exit(same + awaitDiff + fresh + divided === A.length ? 0 : 1);
 })();

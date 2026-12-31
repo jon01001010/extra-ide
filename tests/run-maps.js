@@ -472,7 +472,9 @@ export fn frame() {
     // Programs that use `await` get the await shadow stack (see _emitAwaitRoots): not compared (tests/run-memory.js covers them).
     const srcOf = k => (k.indexOf('interop:') === 0 ? progs[Number(k.slice(8))] : EXsrc[k]) || '';
     const awaits = common.filter(k => now[k] !== before[k] && /\bawait\b/.test(srcOf(k)));
-    common.forEach(k => { if (now[k] !== before[k] && awaits.indexOf(k) < 0 && !/^THROW /.test(before[k])) p.push(k + ' differs'); });
+    // 7 / 2 is 3.5 since the exact division (EMIT.md, part 3): these two programs divide outside an int place.
+    const divides = common.filter(k => k === 'ex:memory' || srcOf(k).includes('print(obj.count / 2)'));
+    common.forEach(k => { if (now[k] !== before[k] && awaits.indexOf(k) < 0 && divides.indexOf(k) < 0 && !/^THROW /.test(before[k])) p.push(k + ' differs'); });
     const added = Object.keys(now).filter(k => !(k in before));
     ctx.note = (common.length - awaits.length) + ' programs (examples + interop) byte-identical to ' + BASE_COMMIT + (awaits.length ? '; ' + awaits.length + ' with await not compared (shadow stack)' : '') + (added.length ? '; not in ' + BASE_COMMIT + ': ' + added.join(', ') : '');
     return p;

@@ -323,7 +323,7 @@ export fn f(a: int, b: int) num { return (a / b) * 1.0 }
 export fn f(a: int, b: int) num { let r = 0.0
  r = a / b
  return r }
-=> 3
+=> 3.5
 
 @@ compare num with int div | 7n,2n
 export fn f(a: int, b: int) bool { return a / b == 3.5 }
@@ -331,7 +331,7 @@ export fn f(a: int, b: int) bool { return a / b == 3.5 }
 
 @@ return -int/int as num | 7n,2n
 export fn f(a: int, b: int) num { return -(a / b) }
-=> -3
+=> -3.5
 
 @@ num arg of call int | 7n,2n
 fn g(a: int, b: int) int { return a / b }
@@ -383,15 +383,15 @@ export fn f() int { return g }
 => 9007199254740992n
 
 @@ global const math
-let g = 7 / 2
-let h = -7 / 2
+let g: int = 7 / 2
+let h: int = -7 / 2
 export fn f() int { return g * 10 + h }
 => 27n
 
-@@ bug global num from int const div
+@@ global num from int const div
 let g: num = 7 / 2
 export fn f() num { return g }
-=> 3
+=> 3.5
 
 @@ hex
 export fn f() int { return 0xFF + 1_000 }
@@ -413,7 +413,7 @@ export fn f() num { return 1. }
 export fn f(a: int, b: int) num { let q = a / b
  let r: num = q
  return r }
-=> 3
+=> 3.5
 
 @@ div ctx: num plus | 7n,2n
 export fn f(a: int, b: int) num { return 1.0 + a / b }
@@ -454,7 +454,7 @@ export fn f(a: int, b: int) num { return g(a / b) }
 export fn f(a: int, b: int) { print(a / b)
  printNum(a / b)
  printStr("" + a / b) }
-=> undefined   printed 3 | 3.5 | 3
+=> undefined   printed 3.5 | 3.5 | 3.5
 
 @@ num ctx: div by zero int | 1n,0n
 export fn f(a: int, b: int) num { let r: num = a / b
@@ -472,7 +472,7 @@ export fn f(a: int, b: int) num { return 0.5 + (a & b) }
 
 @@ num ctx: unary minus | 7n,2n
 export fn f(a: int, b: int) num { return 0.5 + -(a / b) }
-=> -2.5
+=> -3
 
 @@ bug num ctx: int assigned expr | 7n,2n
 export fn f(a: int, b: int) num { let q = 0
@@ -1078,7 +1078,7 @@ export fn f() int { let a = [[1, 2], [3]]
 @@ arr index num
 export fn f() int { let a = [1, 2]
  return a[1.0] }
-=> THROWN 2:11: An array index must be an int, but this is num
+=> THROWN 2:11: An array index must be an int, but this is num — declare it as int (let i: int = a / b) or round it: floor(x)
 
 @@ str arr
 export fn f() str { let a = ["x", "y"]
@@ -1664,3 +1664,145 @@ export fn f() int { return g() * 10 + s }
 @@ num into int parameter of a builtin | 0
 export fn f(z: num) int { return abs(z / z) * 10 + abs(-3.9) }
 => 3n
+
+@@ exact: let | 7n,2n
+export fn f(a: int, b: int) num { let q = a / b
+ return q }
+=> 3.5
+
+@@ exact: equal | 7n,2n;6n,2n
+export fn f(a: int, b: int) bool { return a / b == 3 }
+=> 0 ; 1
+
+@@ exact: minus | 7n,2n
+export fn f(a: int, b: int) num { return -(a / b) }
+=> -3.5
+
+@@ exact: div in int places | -7n,2n
+fn g(x: int) int { return x }
+fn h(a: int, b: int) int { return a / b }
+region r: int[1]
+export fn f(a: int, b: int) { let i: int = a / b
+ let n = 0
+ n = -(a / b)
+ let xs = [0]
+ xs[0] = a / b
+ r[0] = a / b
+ print(i)
+ print(n)
+ print(xs[0])
+ print(r[0])
+ print(g(a / b))
+ print(h(a, b))
+ n = 9
+ n /= 2
+ print(n) }
+=> undefined   printed -3 | 3 | -3 | -3 | -3 | -3 | 4
+
+@@ exact: around it, cut at the end | 7n,2n;-7n,2n
+export fn f(a: int, b: int) int { let i: int = a / b * 2
+ return i }
+=> 7n ; -7n
+
+@@ exact: twice | 7n,2n
+export fn f(a: int, b: int) int { return a / b / b * 4 }
+=> 7n
+
+@@ exact: big ints stay whole | 9223372036854775807n,3n
+export fn f(a: int, b: int) int { return a / b }
+=> 3074457345618258602n
+
+@@ exact: zero in an int place | 1n,0n
+export fn f(a: int, b: int) int { return a / b }
+=> TRAP divide by zero
+
+@@ exact: zero around it | 1n,0n
+export fn f(a: int, b: int) int { return a / b + 1 }
+=> TRAP float unrepresentable in integer range
+
+@@ exact: zero | 1n,0n;-1n,0n;0n,0n
+export fn f(a: int, b: int) num { return a / b }
+=> Infinity ; -Infinity ; NaN
+
+@@ exact: index | 
+export fn f() int { let xs = [5, 6, 7]
+ return xs[xs.length / 2] }
+=> 6n
+
+@@ exact: num index is an error
+export fn f() int { let xs = [5, 6, 7]
+ let m = xs.length / 2
+ return xs[m] }
+=> THROWN 3:12: An array index must be an int, but this is num — declare it as int (let i: int = a / b) or round it: floor(x)
+
+@@ exact: with % | 7n,2n
+export fn f(a: int, b: int) int { return a / b % 2 }
+=> 1n
+
+@@ exact: a real num in an int place stays an error | 7n,2n
+export fn f(a: int, b: int) int { return a / b * 1.5 }
+=> ERRORS 1:35: Return type is int but this returns num — change the return type to num or cast the value
+
+@@ exact: top level
+let a = 7 / 2
+let b: int = 7 / 2
+let c: int = 7 / 2 * 2
+let d = 1 / 0
+let g: int = -(7 / 2)
+export fn f() { print(a)
+ print(b)
+ print(c)
+ print(d)
+ print(g) }
+=> undefined   printed 3.5 | 3 | 7 | Infinity | -3
+
+@@ exact: js
+export fn f() { let o = {x: 7, z: 0}
+ let i: int = o.x / 2
+ print(o.x / 2)
+ print(2 / o.x > 0)
+ print(i)
+ i = 1 / o.z
+ print(i)
+ i = o.nope / 0
+ print(i) }
+=> undefined   printed 3.5 | true | 3 | 9223372036854775807 | 0
+
+@@ exact: to js and text | 7n,2n
+export fn f(a: int, b: int) str { let o = {q: a / b, w: 6 / 2}
+ return "" + JSON.stringify(o) + " " + a / b + " " + 6 / 2 }
+=> "{\"q\":3.5,\"w\":3} 3.5 3"
+
+@@ exact: array | 7n,2n
+export fn f(a: int, b: int) num { let xs = [a / b, 1]
+ return xs[0] }
+=> 3.5
+
+@@ exact: builtins | 7n,2n
+export fn f(a: int, b: int) { print(max(a / b, 0))
+ print(floor(a / b))
+ print(round(a / b))
+ print(sqrt(a / b * 8)) }
+=> undefined   printed 3 | 3 | 4 | 5.291502622129181
+
+@@ exact: region sizes and constant index
+region r: int[7 / 2]
+export fn f() int { r[5 / 2] = 4
+ return r[2] + r.length }
+=> 7n
+
+@@ array of nums without a written decimal | 1.5
+export fn f(x: num) num { let xs = [x, 1]
+ return xs[0] * 10 + xs[1] }
+=> 16
+
+@@ int in a list of ints is cut | 7n,2n
+export fn f(a: int, b: int) int { let xs: arr = [a / b, 1]
+ return xs[0] }
+=> 3n
+
+@@ loop from half | 9n
+export fn f(n: int) int { let s = 0
+ for (let i: int = n / 2; i > 0; i--) { s += i }
+ return s }
+=> 10n

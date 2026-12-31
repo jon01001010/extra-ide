@@ -41,8 +41,8 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   - int is 64 bits and wraps: the largest int + 1 is the smallest int.
   - so abs, written as if (x < 0) { return 0 - x }, returns a NEGATIVE number for the
     smallest int. this is the first bug the prover has to find.
-  - x / 0, x % 0 and smallest / -1 stop the program. -7 / 2 is -3 and -7 % 3 is -1.
-    1 << 64 is 1.
+  - x % 0 stops the program, and so do x / 0 and smallest / -1 where an int is wanted.
+    -7 / 2 is -3.5, cut to -3 where an int is wanted. -7 % 3 is -1. 1 << 64 is 1.
   - an int function with a path that has no return made a module that the browser
     refuses. ensures needs a result on every path. fixed on this branch.
   - regions check every index at run time, except constant ones (_rgCheck, _rgAddr).
@@ -64,15 +64,19 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [ ] ints above 2^53 change in arrays and in top level values. the largest int comes
       back from an array as the smallest.
   [ ] a call that returns nothing used as a value, and 0.5 + (q = a / b): broken modules.
-  [ ] top level let g: num = 7 / 2 is 3, but a local one is 3.5.
+  [x] top level let g: num = 7 / 2 is 3, but a local one is 3.5. dec 31, with the
+      exact division below.
   [ ] let t: int without a value, in a loop, keeps the value of the last turn.
   [ ] silent today, should be errors: two functions with one name, two parameters with
       one name, a type that doesn't exist, a local used above its let, break outside a
       loop, a comment that never ends.
   [ ] floor, ceil and round of nan or infinity stop the call and try can't catch it.
-  TO DECIDE by the owner: a / b of two ints is 3 or 3.5 depending on where it stands
-  (EMIT.md part 3). changing it changes what old programs do. until then it stays, and
-  the prover copies it exactly.
+  [ ] a warning for an index such as grid[(y / 4) * w + x]: the row isn't cut first, so
+      it lands in the wrong place, silently. say: write floor(y / 4) * w.
+  [x] a / b is exact: 7 / 2 is 3.5 wherever it stands, and is cut only where the code
+      says int. the owner decided it. dec 31. also found: a list of nums without a
+      written decimal, [x * 0.5], was empty. fixed. the Memory example worked out a row
+      as (62 + x / 4) * W and needed floor. see EMIT.md part 3.
 
 1. READ IT
   [x] a clear error with its line for a path without a return, in place of the broken

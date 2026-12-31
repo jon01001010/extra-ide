@@ -738,7 +738,7 @@ export fn run() {
   { name: 'diag-struct-element-as-value', diag: ['3:27: r[0] is a whole A — use one of its fields (r[0].x), copy it into another element (… = r[0]) or name it for a block: with r[0] as b { … }'], src: 'struct A { x: num }\nregion r: A[3]\nexport fn run() { let v = r[0] }' },
   { name: 'diag-field-array-as-value', diag: ['3:28: r[0].p is an array of 3 num — index it: r[0].p[0]'], src: 'struct A { p: num[3] }\nregion r: A[2]\nexport fn run() { printNum(r[0].p) }' },
   { name: 'diag-fill-struct-region', diag: ['3:19: fill sets every element to one number, but r holds A structs — use wipe(r) to zero it'], src: 'struct A { x: num }\nregion r: A[3]\nexport fn run() { fill(r, 0) }' },
-  { name: 'diag-index-not-int', diag: ['3:10: An index must be an int, but this is num'], src: 'region r: int[3]\nexport fn run() { let f = 1.5\n print(r[f]) }' },
+  { name: 'diag-index-not-int', diag: ['3:10: An index must be an int, but this is num — declare it as int (let i: int = a / b) or round it: floor(x)'], src: 'region r: int[3]\nexport fn run() { let f = 1.5\n print(r[f]) }' },
   // the alias cannot escape
   { name: 'diag-alias-stored', diag: ['3:44: "b" stands for r[0] inside its with block — it is not a value: use its fields (b.x) or copy the whole element into another one (… = b)'], src: 'struct A { x: num }\nregion r: A[3]\nexport fn run() { with r[0] as b { let c = b } }' },
   { name: 'diag-alias-returned', diag: [/^3:38: "b" stands for r\[0\] inside its with block — it is not a value/], src: 'struct A { x: num }\nregion r: A[3]\nfn f() int { with r[0] as b { return b } return 0 }\nexport fn run() {}' },
@@ -839,7 +839,8 @@ public fn total(r: region Item) int {
     // statement-only spill: they are not compared (tests/run-memory.js covers them).
     const srcOf = k => (k in EXsrc ? EXsrc[k] : progs[Number(k.slice(8))]) || '';
     const awaits = common.filter(k => /\bawait\b/.test(srcOf(k)) && now[k] !== before[k]);
-    common.forEach(k => { if (now[k] !== before[k] && awaits.indexOf(k) < 0 && !/^THROW /.test(before[k])) p.push(k + ' differs'); });
+    const divides = common.filter(k => k === 'ex:memory' || srcOf(k).includes('print(obj.count / 2)')); // exact division (EMIT.md, part 3): these two divide outside an int place
+    common.forEach(k => { if (now[k] !== before[k] && divides.indexOf(k) < 0 && awaits.indexOf(k) < 0 && !/^THROW /.test(before[k])) p.push(k + ' differs'); });
     const added = Object.keys(now).filter(k => !(k in before));
     ctx.note = (common.length - awaits.length) + ' programs (examples + interop) byte-identical to ' + BASE_COMMIT + (awaits.length ? '; ' + awaits.length + ' with await not compared (shadow stack)' : '') + (added.length ? '; not in ' + BASE_COMMIT + ': ' + added.join(', ') : '');
     return p;

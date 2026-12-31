@@ -692,7 +692,8 @@ test('byte-identical-without-things', async (page, ctx) => {
   // Programs that use `await` get the await shadow stack (see _emitAwaitRoots): not compared (tests/run-memory.js covers them).
   const srcOf = k => (k.indexOf('interop:') === 0 ? progs[Number(k.slice(8))] : EXsrc[k]) || '';
   const awaits = common.filter(k => now[k] !== before[k] && /\bawait\b/.test(srcOf(k)));
-  common.forEach(k => { if (now[k] !== before[k] && awaits.indexOf(k) < 0 && !/^THROW /.test(before[k])) p.push(k + ' differs'); });
+  const divides = common.filter(k => k === 'ex:memory' || srcOf(k).includes('print(obj.count / 2)')); // exact division (EMIT.md, part 3): these two divide outside an int place
+  common.forEach(k => { if (now[k] !== before[k] && divides.indexOf(k) < 0 && awaits.indexOf(k) < 0 && !/^THROW /.test(before[k])) p.push(k + ' differs'); });
   const added = Object.keys(now).filter(k => !(k in before));
   ctx.note = (common.length - awaits.length) + ' programs (examples + interop) byte-identical to ' + BASE_COMMIT + (awaits.length ? '; ' + awaits.length + ' with await not compared (shadow stack)' : '') + (added.length ? '; new: ' + added.join(', ') : '');
   return p;

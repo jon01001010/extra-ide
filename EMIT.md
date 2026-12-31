@@ -71,7 +71,6 @@ All of these were run, and have `bug` in their fact name. They are listed as wor
 | Too many arguments: the LAST ones are used, and the first are left on the stack | `a(1, 2)` with `fn a(x: int)`, `100 + a(1, 2)` | 2, 3 |
 | Arrays keep ints as js numbers, so above 2^53 they change | `[9007199254740993][0]`, storing the largest int | …992, the SMALLEST int |
 | A top level int literal above 2^53 changes too | `let g = 9007199254740993` | …992 |
-| A top level `let g: num = 7 / 2` | a local one gives 3.5 | 3 |
 | `let t: int` without a value inside a loop keeps the value from the last turn | *bug let without init in loop* | |
 | Two functions with one name: the last wins, silently. Two parameters with one name too. A function and a variable may share a name | *bug func same name twice* | |
 | `break` outside a loop is ignored | *bug break outside loop* | |
@@ -98,26 +97,28 @@ Also: a parameter type that doesn't exist (`a: foo`) is accepted and becomes a 3
 **int** is a signed 64-bit whole number that wraps.
 
 - largest + 1 = smallest. `smallest * -1`, `-smallest` and `abs(smallest)` are all still smallest. `(a + b) / 2` can overflow in the middle (*sum mid overflow*).
-- `/` cuts toward zero and `%` has the sign of the left side: `-7 / 2 = -3`, `-7 % 3 = -1`, `7 % -3 = 1`.
-- These stop the call: `x / 0` "divide by zero", `x % 0` "remainder by zero", `smallest / -1` "divide result unrepresentable". `try` does **not** catch them (*try trap not caught*).
+- `/` is exact, `-7 / 2 = -3.5`, and in an int place it is cut toward zero, to -3. `%` has the sign of the left side: `-7 % 3 = -1`, `7 % -3 = 1`.
+- These stop the call: `x / 0` in an int place "divide by zero", `x % 0` "remainder by zero", `smallest / -1` in an int place "divide result unrepresentable". `try` does **not** catch them (*try trap not caught*).
 - Shifts use the low 6 bits of the amount: `1 << 64 = 1`, `1 << -1 = smallest`. `>>` keeps the sign.
 
 **num** is a js number. `1 / 0` is Infinity, `0 / 0` is NaN, NaN is not equal to itself, and `!(n < 1)` is true for NaN. `-0` exists. `-x` is made as `x * -1`.
 
-**int and num together. This is the biggest trap in the language.**
+**Division is exact** (since dec 31, the owner's decision). `a / b` of two ints is a num, wherever it stands. It is cut toward zero only where the code says int: a variable, parameter or result declared int, assigning to an int variable, an index, an element of an int array or region, an operand of `% & | ^ << >>`.
 
-Whether `a / b` with two ints is a whole division depends on **where it stands**:
-
-| Written | with a = 7, b = 2 | why |
+| Written | with a = 7, b = 2 | |
 |---|---|---|
-| `let q = a / b` | 3 | an int is wanted |
-| `let r: num = a / b` | 3.5 | a num is wanted, so both sides are turned into nums FIRST |
-| `return a / b` in a num function, `g(a / b)` for a num parameter, `1.0 + a / b`, `floor(a / b)`, `r += a / b`, a num region or numarr | 3.5 | the same |
-| `r = a / b`, where r is a local num | **3** | a plain assignment to a local computes the int first |
-| `return -(a / b)` | **-3** | the minus computes in its own type |
-| `print(a / b)`, `"" + a / b` | 3 | |
+| `let q = a / b`, `print(a / b)`, `"" + a / b`, `-(a / b)` | 3.5, and -3.5 | q is a num |
+| `let i: int = a / b`, `n /= 2` with an int n, `xs[a / b]` | 3 | a real 64-bit division, so no digits are lost |
+| `let i: int = a / b * 2` | 7 | worked out exactly, cut at the end. as nums, so above 2^53 digits are lost |
+| `grid[(y / 4) * w + x]` | | **the trap:** the row isn't cut first. write `floor(y / 4) * w`. nothing warns about it |
+| `let q = a / b` then `xs[q]` | error | q is a num. declare it int |
+| `a / b * 1.5` in an int place | error | a real num, as always. round it |
 
-The same goes for `+ - *`: in a num place they don't wrap (*num ctx: overflow mul*), and `a / 0` gives Infinity in place of stopping (*num ctx: div by zero int*). `% & | ^ << >>` are always done on ints. The rule in the code generator is: `genExpr(e, wanted)`, and `genBinary` computes in the wider of its own type and the wanted type and passes that type down to both sides.
+`x / 0` is Infinity or NaN, and stops the call in an int place: "divide by zero", or "float unrepresentable in integer range" when there is more around it. With js values in it, an int place gets the largest / smallest int or 0 in place of stopping (*exact: js*).
+
+In the compiler this is `EXACT DIVISION`: `whole(e)` is called for each int place and marks the node `e.whole` (an int division) or `e.cut` (nums, then cut).
+
+**`+ - *` still depend on where they stand.** `genExpr(e, wanted)` passes the wanted type down, and `genBinary` computes in the wider of its own type and the wanted one. So with ints, `let r: num = a * b` doesn't wrap (*num ctx: overflow mul*), but `let p = a * b` does. `% & | ^ << >>` are always done on ints.
 
 **Comparing** an int with a num turns the int into a num, so above 2^53 different numbers can be equal (*int eq num big*).
 
@@ -132,7 +133,7 @@ The same goes for `+ - *`: in a num place they don't wrap (*num ctx: overflow mu
 - **Parameters can be changed** in the body. A contract that talks about the entry value has to save it.
 - **str** is a pointer to text in memory. `==` compares the text, `<` is an error. `length` counts as js does, so an emoji is 2. `s[9]` past the end is "". A str is never null; unset it is "".
 - **arr / numarr** are an id, so two variables can be one array, and a function changes the caller's array. Reading outside gives 0. Writing past the end makes it longer. `a[-1] = 5` works and is kept outside the length (*arr write neg*). `==` compares ids. js gets a copy.
-- **js** is an int that names a js value (2^48 and up), 0 for null. js with an int is computed as int and drops the decimals: `o.a * 2` with 2.5 is 4. js with js is always num, so two js strings with `+` give 0 (*js plus js strings*). A missing property, a property of null, or a js call that fails outside `try` is null and the program carries on.
+- **js** is an int that names a js value (2^48 and up), 0 for null. js with an int is computed as int and drops the decimals: `o.a * 2` with 2.5 is 4. Only `/` is exact there too. js with js is always num, so two js strings with `+` give 0 (*js plus js strings*). A missing property, a property of null, or a js call that fails outside `try` is null and the program carries on.
 - **regions** are checked memory. A bad index stops the call and `try` does catch it. Narrow types wrap when stored. The place is checked before the new value is computed. Two region parameters can be the same region (*region alias two params*).
 - **try** catches throws, failing js and region errors, but no wasm traps. `finally` runs on return, break and continue as well, and its own return wins. If a `try` is the last statement and it falls through, the function returns 0 (*try falls through as last*).
 - **top level values** that aren't plain literals are set in order before anything runs. A function called too early sees 0.
@@ -217,7 +218,7 @@ Found by running step 1 on headers with clauses in them:
 ## 8. What the prover must get right
 
 - ints are 64-bit wrapping numbers, in the solver too.
-- the type an operation is done in comes from the **wanted type** (part 3), not only from the node. `exprType` alone is wrong for `let r: num = a / b`.
+- the type an operation is done in comes from the **wanted type** (part 3), not only from the node: `exprType` alone is wrong for `let r: num = a * b`. `/` is marked with `div`, `whole` and `cut`.
 - scopes as the compiler does them, or fix part 2 first. A prover with correct scopes would "prove" things that the program doesn't do. Fix first is the plan.
 - `/` and `%` can stop the call. Those paths return nothing, so no promise is broken on them.
 - the entry value of a parameter is not its value at the return.
@@ -235,5 +236,5 @@ node tests/run-bytes.js emit-ide-1_32.html 1bb7dcb     old programs give the sam
 ```
 
 - they need playwright. `run-examples.js`, `run-registry.js`, `run-memory.js` and the offline part of `run-export.js` also need the packages in `tests/package.json`. `run-live.js` needs the real CDNs.
-- `run-export.js` needs more than 4 minutes. Give it 10. The others take less; run them side by side.
+- `run-export.js` takes about 10 minutes in one go. Give it the html path and a few program names, and run four parts side by side: under 3 minutes.
 - to run a function by hand in the page: `compile(src)`, look at both kinds of errors, `buildImportObject(r.imports, [])`, instantiate, set `_wasmMem` and `window._wi`, call `_emitInitRun(inst)`, then `inst.exports.f(5n)`. ints are BigInt.
