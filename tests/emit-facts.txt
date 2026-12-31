@@ -1871,9 +1871,9 @@ export fn f() bool { let s: str? = "a"
  return s == "a" }
 => 1
 
-@@ bug for of: the body never runs
+@@ for of
 export fn f() int { let o = [1, 2]
  let t = 0
  for (let x of o) { t += 1 }
  return t }
-=> 0n
+=> 2n

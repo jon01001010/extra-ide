@@ -4,7 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach
+//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -111,6 +111,16 @@ const TESTS = [
   ['reach err: above its let', 'export fn f(x: int) int { let r = q\n let q = 5\n return r\n}', /^1:35: 'q' is used above its let \(line 2\) — move the let up$/],
   ['reach err: above its let, with js', 'export fn f(x: int) int { let o = {a: 1}\n let r = q\n let q = 5\n return r\n}', /^2:10: 'q' is used above its let \(line 3\)/],
   ['reach err: in its own first value', 'export fn f(x: int) int { let q = q + 1\n return q\n}', /^1:35: 'q' is used in its own first value$/],
+  ['for of: ints, nums, a string, no let, a typed value', 'export fn f(x: int) int { let t = 0\n for (let v of [1, 2, x]) { t = t * 10 + v }\n let n = 0.0\n for (let v of [1.5, 2.25]) { n += v }\n let s = ""\n for (let c of "abc") { s = c + s }\n let last = 0\n for (last of [7, 8]) { }\n let h = 0.0\n for (let v: num of [4, 5]) { h += v / 2 }\n if (n == 3.75 && s == "cba" && last == 8 && h == 4.5) { return t }\n return 0 }', [[4, 124]]],
+  ['for of: js lists, a Set, objects', 'export fn f(x: int) int { let o = {a: [1, x], l: [{n: 10}, {n: 20}]}\n let t = 0\n for (let v of o.a) { t += v }\n for (let v of new Set([100, 100, 200])) { t += v }\n for (let v of o.l) { t += v.n }\n return t }', [[2, 333]]],
+  ['for in: the keys of an object and of an array', 'export fn f(x: int) int { let o = {a: 1, b: 2}\n let t = ""\n for (let k in o) { t = t + k + o[k] }\n for (let k in [7, 8]) { t = t + k }\n if (t == "a1b201") { return 1 }\n return 0 }', [[1, 1]]],
+  ['for of: a list in a list, break, continue, return, growing', 'fn first(l: arr) int { for (let v of l) { if (v > 2) { return v } }\n return 0 }\nexport fn f(x: int) int { let t = 0\n for (let r: arr of [[1, 2], [3]]) { for (let v of r) { t = t * 10 + v } }\n for (let v of [1, 2, 3, 4]) { if (v == 2) { continue }\n if (v == 4) { break }\n t = t * 10 + v }\n let g = [1, 2, 3]\n let n = 0\n for (let v of g) { if (v < 3) { push(g, v + 10) }\n n += 1 }\n return t * 100 + n * 10 + first([1, 5]) }', [[1, 1231355]]],
+  ['for of: a region, a region parameter, a variable named of, the list and the value with one name', 'region r: int[4]\nfn sum(q: region int) int { let t = 0\n for (let v of q) { t += v }\n return t }\nexport fn f(x: int) int { for (let i = 0; i < 4; i++) { r[i] = i * x }\n let t = 0\n for (let v of r) { t += v }\n for (let of = 0; of < 3; of++) { t += of }\n let y = [1, 2]\n for (let y of y) { t += y }\n return t * 100 + sum(r) }', [[2, 1812]]],
+  ['for of err: a list in a list without its type', 'export fn f(x: int) { for (let r of [[1], [2]]) { for (let v of r) { } } }', /for \(let row: arr of grid\)/],
+  ['for of err: a num', 'export fn f(x: int) { for (let v of 2.5) { } }', /^1:37: for \(… of …\) needs a list or a string, but this is num$/],
+  ['for of err: nothing', 'fn v() { }\nexport fn f(x: int) { for (let a of v()) { } }', /needs a list or a string, but this call returns nothing/],
+  ['for in err: a string', 'export fn f(x: int) { for (let a in "ab") { } }', /goes over the keys of a js object, but this is str/],
+  ['for of err: the value after the loop', 'export fn f(x: int) int { for (let v of [1]) { }\n return v }', /'v' only exists inside its block/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],

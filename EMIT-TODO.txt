@@ -83,8 +83,11 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] a variable used after its block ended still reads its old value when the program
       uses js. dec 31. now an error with the line it was declared on, js or not. so is a
       local used above its let, or in its own first value.
-  [ ] for (let x of list) compiles, but its body never runs. make it work, for arrays and
-      for js lists.
+  [x] for (let x of list) compiles, but its body never runs. dec 31. works for arrays,
+      regions, strings and js lists, and so does for (let k in obj). the parser writes it
+      out as a counting loop.
+  [ ] strings in an emit array read back as ints: for (let w of ["a", "b"]) gives numbers.
+      a list of strings should know it holds strings.
   [ ] silent today, should be errors: two functions with one name, two parameters with
       one name, a type that doesn't exist, break outside a loop, a comment that
       never ends.

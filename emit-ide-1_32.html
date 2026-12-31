@@ -401,6 +401,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>if (x &gt; 0) { } else { }</code> &mdash; conditionals</p>
 <p><code>while (cond) { }</code> &mdash; loops</p>
 <p><code>for (let i = 0; i &lt; 10; i++) { }</code> &mdash; C-style for</p>
+<p><code>for (let x of list) { }</code> &mdash; each value of an array, a region, a string or a JS list; <code>for (let k in obj) { }</code> &mdash; each key of a JS object; a list inside a list needs its type: <code>for (let row: arr of grid) { }</code></p>
 <p><code>break</code> / <code>continue</code> &mdash; leave the loop / go to its next round (in a <code>for</code> the update still runs)</p>
 <p><code>let r = await promise</code> &mdash; wait for a promise. <code>try { } catch (e) { } finally { }</code>, <code>throw "message"</code> &mdash; errors. See <em>await</em> and <em>try / catch</em> below.</p>
 
@@ -3639,6 +3640,11 @@ function _rgLower(ast){
     switch(n.type){
       case'VarDecl':
         if(_rgParamElem(n.varType))fail('A variable cannot hold a region — a region is not a value. Use it by name, or take it as a parameter: fn f(r: region '+_rgParamElem(n.varType)+')',n.loc);
+        if(n.forOf&&isRoot(n.init)){ /* for (let x of region): a region is not a value, so the loop uses its name */
+          if(n.forOf.keys)fail('for (… in …) goes over the keys of a js object, but this is a region',n.init.loc);
+          n.forOf.len.object=n.init;n.forOf.item.object=new IdentifierExpr(n.init.name,n.init.loc);
+          n.init=new IntLiteral('0',n.loc);n.forOf=null;
+        }
         n.init=X(n.init);def(n.name,{k:'local'});return;
       case'BlockStmt':scopes.push(new Map());for(var i=0;i<n.statements.length;i++)S(n.statements[i]);scopes.pop();return;
       case'ForStmt':scopes.push(new Map());S(n.init);n.condition=X(n.condition);n.update=X(n.update);S(n.body);scopes.pop();return;
@@ -9720,6 +9726,56 @@ function _emitInitErrHtml(msg){
   var m=/^(\d+):\d+: /.exec(msg);
   return m?'<span class="err clickable-err" onclick="jumpToLine('+m[1]+')">'+h('✗ '+msg)+'</span>\n':sp('err','✗ '+msg)+'\n';
 }
+// ═══ for (let x of list) ═══
+// The parser writes it out as the counting loop it stands for, so every later stage only sees a loop it knows:
+//   { let $list = list
+//     for (let $at = 0; $at < $list.length; $at++) { let x = $list[$at]  { …the body… } } }
+// `$` cannot be part of a name in a program. A js value goes through Array.from first (a Set or a Map has no
+// length), and `in` goes over Object.keys. A region cannot be stored, so its name is used directly.
+// Before this, `for (let x of list)` was read as `for (let x; of; list)`: the body never ran.
+(function(){
+  const P=Parser.prototype,for0=P.parseFor;
+  const word=(t,v)=>t&&t.type===TT.IDENTIFIER&&t.value===v;
+  P.parseFor=function(){
+    const t=this.t,p=this.p,decl=t[p+2]&&t[p+2].type===TT.KEYWORD&&(t[p+2].value==='let'||t[p+2].value==='mut');
+    let k=p+(decl?3:2);
+    if(!t[k]||t[k].type!==TT.IDENTIFIER)return for0.call(this);
+    k++;
+    if(decl&&t[k]&&t[k].type===TT.COLON){k+=2;if(t[k]&&t[k].value==='?')k++}
+    if(!word(t[k],'of')&&t[k]?.value!=='in')return for0.call(this);
+    const l=this.loc();
+    this.adv();this.expect(TT.LPAREN);
+    const mut=decl&&this.adv().value==='mut',nl=this.loc(),name=this.expect(TT.IDENTIFIER).value;
+    const type=decl&&this.match(TT.COLON)?this.parseType():null;
+    const keys=this.adv().value==='in',el=this.loc(),list=this.parseExpr();
+    this.expect(TT.RPAREN);
+    const body=this.parseBlock(),id=n=>new IdentifierExpr(n,el),L='$list'+p,I='$at'+p;
+    const len=new MemberExpr(id(L),'length',el),item=new IndexExpr(id(L),id(I),el);
+    const src=new VarDecl(L,null,list,false,el);
+    src.forOf={keys,len,item,name,mut};
+    const step=new AssignExpr(id(I),new BinaryExpr('+',id(I),new IntLiteral('1',el),el),el);
+    const x=decl?new VarDecl(name,type,item,mut,nl):new ExprStmt(new AssignExpr(new IdentifierExpr(name,nl),item,nl),nl);
+    return new BlockStmt([src,new ForStmt(new VarDecl(I,'int',new IntLiteral('0',el),true,el),new BinaryExpr('<',id(I),len,el),step,new BlockStmt([x,body],l),l)],l);
+  };
+  const walk0=TypeAnnotator.prototype.walk;
+  TypeAnnotator.prototype.walk=function(n){
+    const f=n&&n.type==='VarDecl'&&n.forOf;
+    if(f&&!f.done){
+      f.done=true;
+      const t=this.a(n.init),loc=n.init.loc||n.loc,w=f.keys?'in':'of';
+      const js=(obj,fn)=>{n.init=new CallExpr(new MemberExpr(new IdentifierExpr(obj,loc),fn,loc),[n.init],loc)};
+      if(f.keys){
+        if(t!=='js'&&!isArr(t))this.fail('for (… in …) goes over the keys of a js object, but this is '+t,loc);
+        js('Object','keys');
+      }else if(t==='js')js('Array','from');
+      else if(t==='int')this.fail('for (… of …) needs a list or a string, but this is int. A list inside another list comes out as an int: give it its type, for (let row: arr of grid) or let row: arr = grid[i] (numarr for nums)',loc);
+      else if(!isArr(t)&&t!=='str')this.fail('for (… of …) needs a list or a string, but this '+(t==='void'?'call returns nothing':'is '+t),loc);
+    }
+    return walk0.call(this,n);
+  };
+  function isArr(t){return t==='arr'||t==='numarr'}
+})();
+
 // ═══ BLOCK SCOPES ═══
 // A variable declared in a block, a for loop, a catch or a with body hides the outer one of that name (a local, a
 // parameter or a global) only until the block ends. The code generator finds locals by name in one map

@@ -43,6 +43,7 @@ export fn f(n: int) int {
 | `.5`, `1.` | `0.5`, `1.0` |
 | `a < b < c` | `a < b && b < c` |
 | `len(s)` | `s.length`, for strings and arrays |
+| `for (let row of grid)` for a list of lists | `for (let row: arr of grid)`: a list inside a list reads back as an int until it gets its type |
 | `min(1.5, 2.5)`, `abs(-2.7)` | these are for ints and cut the decimals off, giving 1 and 2. use `minNum`, `maxNum`, `absNum` |
 | `let r: num = null` | null only fits js, and by assignment int, str and arrays |
 | `words[0]` as text | needs a declared type: a string in an Emit array reads back as an int (*str arr* is an error) |
@@ -64,12 +65,11 @@ All of these were run, and have `bug` in their fact name. They are listed as wor
 | What | Example | Gives |
 |---|---|---|
 | Two functions with one name: the last wins, silently. Two parameters with one name too. A function and a variable may share a name | *bug func same name twice* | |
-| `for (let x of list)` compiles, but its body never runs | *bug for of* | `for (let i = 0; i < list.length; i++)` |
 | `break` outside a loop is ignored | *bug break outside loop* | |
 
 **A module that the browser refuses** ("Compiling function #0 failed…", with no line) is always a bug in the compiler. None is known at the moment. If you find one, add it to `tests/emit-facts.txt`.
 
-**Fixed on this branch:** a variable can't be used after its block or above its `let`, with or without js. Also, a call that returns nothing can't be used as a value, and `0.5 + (q = a)` works: an assignment has the type of its variable. Also, arrays keep all 64 bits of an int (js still gets a js number, so it sees the rounded one). Also, `-9223372036854775808` can be written, a number too big for an int is an error with its line (as a num it is fine), and constant ints at top level keep all 64 bits; `/ 0` and `% 0` in them are errors. Also, a `str?` can be compared with a str, a `str?` or a js value (null is not ""), and `~x` works on ints. Errors about `!`, `-` and `~` name the right place. Also, a condition, and each side of `&&` and `||`, has to be a bool or js; for the rest the error says what to write (`while (1)` is fine). Also, the number of arguments has to be right, for Emit functions, builtins and declared imports (js functions take any number). Also, `a ?? b` works (section `a ?? b` in the compiler). Also, an inner variable no longer touches the outer one of the same name (`BLOCK SCOPES` in the compiler), and `let t: int` starts at 0 on every turn of a loop. Also, a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
+**Fixed on this branch:** `for (let x of list)` and `for (let k in obj)` work (the body never ran). A js list is copied when the loop starts. Also, a variable can't be used after its block or above its `let`, with or without js. Also, a call that returns nothing can't be used as a value, and `0.5 + (q = a)` works: an assignment has the type of its variable. Also, arrays keep all 64 bits of an int (js still gets a js number, so it sees the rounded one). Also, `-9223372036854775808` can be written, a number too big for an int is an error with its line (as a num it is fine), and constant ints at top level keep all 64 bits; `/ 0` and `% 0` in them are errors. Also, a `str?` can be compared with a str, a `str?` or a js value (null is not ""), and `~x` works on ints. Errors about `!`, `-` and `~` name the right place. Also, a condition, and each side of `&&` and `||`, has to be a bool or js; for the rest the error says what to write (`while (1)` is fine). Also, the number of arguments has to be right, for Emit functions, builtins and declared imports (js functions take any number). Also, `a ?? b` works (section `a ?? b` in the compiler). Also, an inner variable no longer touches the outer one of the same name (`BLOCK SCOPES` in the compiler), and `let t: int` starts at 0 on every turn of a loop. Also, a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
 
 Also: a parameter type that doesn't exist (`a: foo`) is accepted and becomes a 32-bit number, and an unclosed `/*` is accepted.
 
