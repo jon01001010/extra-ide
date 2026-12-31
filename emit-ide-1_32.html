@@ -488,6 +488,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>lib.load("x").then(fnRef(onDone)).catch(fnRef(onErr))</code></p>
 <p>A rejected promise with no <code>.catch</code> shows a red <code>&#10007; unhandled promise rejection: message</code> line in the output.</p>
 <p><strong>Null.</strong> JS <code>null</code> and <code>undefined</code> both come back as handle 0: <code>if (isNull(el)) { }</code> or <code>if (el == null) { }</code>. <code>typeOf(h)</code> gives <code>"object"</code>, <code>"array"</code>, <code>"string"</code>, <code>"number"</code>, <code>"boolean"</code>, <code>"function"</code> or <code>"null"</code>.</p>
+<p><strong>A value instead of null.</strong> <code>o.count ?? 5</code> is <code>o.count</code>, or 5 when that is null or missing. The right side only runs when it is needed. An <code>int</code>, <code>num</code>, <code>str</code> or <code>bool</code> is never null, so there <code>a ?? b</code> is always <code>a</code>.</p>
 <p><strong>Constructors.</strong> <code>let d = new Date(2024, 0, 15)</code>, <code>let v = new BABYLON.Vector3(0.0, 1.0, 0.0)</code>. Write <code>new</code> when you mean it. A call <em>without</em> <code>new</code> is a plain function call &mdash; <code>Math.max(1, 2)</code>, <code>String(5)</code>, <code>Phaser.Math.Distance.Between(0.0, 0.0, 3.0, 4.0)</code> &mdash; unless the function is recognisably a constructor, in which case it is constructed for you (<code>THREE.Scene()</code>, <code>Date(2024, 0, 15)</code>): it is written with <code>class</code>, or its <code>prototype</code> has members of its own or inherits from another class, or its name is capitalised and its body assigns to <code>this</code>. A plain call that fails with &ldquo;cannot be invoked without 'new'&rdquo; is retried with <code>new</code>.</p>
 <p><strong>Typed values from JS.</strong> See <em>The js type</em> above: <code>let s: str = obj.name</code>, <code>if (obj.visible) { }</code>, <code>obj.count + 1</code>. <code>toStr</code> / <code>toNum</code> / <code>toInt</code> convert explicitly.</p>
 <p><strong>Loops over JS arrays.</strong> <code>for (let i = 0; i &lt; jsLen(arr); i++) { let item = arr[i] }</code></p>
@@ -1084,7 +1085,8 @@ class TypeAnnotator {
         let lt=this.a(e.left), rt=this.a(e.right);
         if(['%','&','|','^','<<','>>'].includes(e.op)){ lt=this.whole(e.left); rt=this.whole(e.right); }
         const lj=lt==='js', rj=rt==='js';
-        if(e.op==='&&'||e.op==='||'){ this.want(e.left,'bool'); this.want(e.right,'bool'); t='bool'; }
+        if(e.op==='??') t=this.orElse(e,lt,rt);
+        else if(e.op==='&&'||e.op==='||'){ this.want(e.left,'bool'); this.want(e.right,'bool'); t='bool'; }
         else if(e.op==='=='||e.op==='!='){
           if(lj||rj){
             const o=lj?rt:lt, j=lj?e.left:e.right, other=lj?e.right:e.left;
@@ -9695,6 +9697,60 @@ function _emitInitErrHtml(msg){
     var mine=this.localMap.get(c.name);
     put(this,c.name,c.old);
     try{return expr0.apply(this,arguments)}finally{this.localMap.set(c.name,mine)}
+  };
+})();
+// ═══ a ?? b ═══
+// a, unless a is null; b only runs when it is needed. What can be null: a js value (null and undefined are
+// handle 0) and a str?. For a js value the answer is js, so an int, num, str or bool on the right becomes the
+// JS value: o.count ?? 0 is the number 0, not null. Every other type is never null: a ?? b is then a itself,
+// and b is left out of the program.
+(function(){
+  var P=TypeAnnotator.prototype,G=WasmCodegen.prototype,bin0=G.genBinary,inf0=TypeChecker.prototype.inf;
+  function become(e,x){ // the node e is x from now on
+    Object.keys(e).forEach(function(k){delete e[k]});
+    Object.keys(x).forEach(function(k){e[k]=x[k]});
+    return e.exprType;
+  }
+  P.orElse=function(e,lt,rt){
+    if(lt==='void'||rt==='void')this.fail("This call returns nothing, so it can't be used with ??",(lt==='void'?e.left:e.right).loc||e.loc);
+    if(lt==='null')return become(e,e.right);
+    if(lt==='js'){
+      this.want(e.right,'js');
+      e.orInt=this.isI(e.right.exprType); /* an int is a js value as it stands, but 0 would be null */
+      if(e.orInt)this.need('__jsFromNum');
+      e.orJs=true; /* e.exprType may become the type it is converted to */
+      return'js';
+    }
+    if(lt==='str?'){
+      if(rt==='js')this.want(e.right,'str');
+      else if(rt!=='str'&&rt!=='str?'&&rt!=='null')this.fail('The left side of ?? is a '+lt+', so the right side must be a str, but this is '+rt,e.right.loc||e.loc);
+      return rt==='str?'||rt==='null'?'str?':'str';
+    }
+    if(/\?$/.test(lt))this.fail("?? can't tell null from "+(lt==='bool?'?'false':'0')+' in the type '+lt+' — declare it as js',e.left.loc||e.loc);
+    return become(e,e.left);
+  };
+  G.genBinary=function(e,exp){
+    if(e.op!=='??')return bin0.apply(this,arguments);
+    var js=e.orJs,v=js?VT.i64:this.ptrType,li=this.addLocal('_or$'+this.currentLocals.length,js?'int':'str');
+    this.genExpr(e.left,js?'int':'str');
+    this.emit(Op.local_tee,...eu32(li));
+    this.emit(v===VT.i64?0x50:Op.i32_eqz); /* 0x50: i64.eqz */
+    this.emit(Op.if,v);
+    this.genExpr(e.right,js?'int':'str');
+    if(js&&e.orInt){
+      this.emit(Op.local_tee,...eu32(li));
+      this.emit(0x50,Op.if,VT.i64,Op.f64_const,...ef64(0));
+      this.jsImportCall('__jsFromNum');
+      this.emit(Op.else,Op.local_get,...eu32(li),Op.end);
+    }
+    this.emit(Op.else);
+    this.emit(Op.local_get,...eu32(li));
+    this.emit(Op.end);
+  };
+  TypeChecker.prototype.inf=function(e){
+    if(!e||e.type!=='BinaryExpr'||e.op!=='??')return inf0.apply(this,arguments);
+    this.inf(e.left);this.inf(e.right);
+    return e.exprType;
   };
 })();
 // ═══ EXACT DIVISION ═══

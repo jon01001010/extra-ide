@@ -2,6 +2,7 @@
 // requires / ensures and what they need (EMIT-TODO.txt). Headless Chromium, offline.
 //   1. paths without a return: a clear error, and no broken module for a function that returns on every path
 //   2. block scopes: an inner variable does not touch the outer one of the same name
+//   3. a ?? b
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -44,6 +45,19 @@ const TESTS = [
   ['scope: a region parameter', 'region r: int[2]\nfn g(a: region int) int { { let a = 5 }\n a[1] = 8\n return a[1] + a.length }\nexport fn f(x: int) int { return g(r) }', [[0, 10]]],
   ['scope: with a js value', 'export fn f(x: int) int { let o = {a: 5}\n { let o = [1, 2]\n x += o.length }\n return x + o.a }', [[0, 7]]],
   ['scope: a declared variable without a value starts again on each turn', 'export fn f(x: int) int { let s = 0\n for (let i = 0; i < 3; i++) { let t: int\n let u: num\n t++\n u += 0.5\n s += t\n if (u > 0.6) { s += 100 } }\n return s }', [[0, 3]]],
+  ['??: an int is never null', 'export fn f(x: int) int { return x ?? 3 }', [[5, 5], [0, 0]]],
+  ['??: in an expression, and chained', 'export fn f(x: int) int { let y = 1 + (x ?? 3)\n return y * 10 + (x ?? 1 ?? 2) }', [[5, 65]]],
+  ['??: the right side only runs when needed', 'mut s = 0\nfn g() int { s++\n return 9 }\nexport fn f(x: int) int { let o = {a: 5}\n let p: int = o.a ?? g()\n let q: int = o.zz ?? g()\n let r = x ?? g()\n return p * 100 + q * 10 + s }', [[1, 591]]],
+  ['??: js values that count as false are kept', 'export fn f(x: int) int { let o = {z: 0, b: false, s: "", n: 2.5}\n let r: str = "" + (o.z ?? 7) + "," + (o.b ?? 7) + "," + (o.s ?? 7) + "," + (o.n ?? 7)\n if (r == "0,false,,2.5") { return 1 }\n return 0 }', [[1, 1]]],
+  ['??: the right side as a js value, 0 and false included', 'export fn f(x: int) int { let o = {a: 1}\n let r: str = JSON.stringify([o.z ?? 0, o.z ?? 2.5, o.z ?? "t", o.z ?? false, o.z ?? null, o.z ?? [1, 2], o.z ?? x, o.y ?? o.z ?? o.a])\n if (r == "[0,2.5,\\"t\\",false,null,[1,2],7,1]") { return 1 }\n return 0 }', [[7, 1]]],
+  ['??: null on the left', 'export fn f(x: int) int { return null ?? x }', [[4, 4]]],
+  ['??: into int, num, str and bool', 'export fn f(x: int) int { let o = {a: 1}\n let i: int = o.z ?? 3\n let n: num = o.z ?? 1.5\n let s: str = o.z ?? "s"\n let b: bool = o.z ?? true\n if (o.z ?? true) { i++ }\n let r: str = s + i + n + b\n if (r == "s41.5true") { return 1 }\n return 0 }', [[1, 1]]],
+  ['??: a division on the left', 'export fn f(x: int) num { let i: int = x / 2 ?? 9\n return (x / 2 ?? 9) + i }', [[7, 6.5]]],
+  ['??: str?', 'fn g(s: str?) str { return s ?? "none" }\nexport fn f(x: int) int { let e = substr("abc", 1, 0)\n return strLen(g(null)) * 100 + strLen(g("a")) * 10 + strLen(g(e)) }', [[1, 410]]],
+  ['??: after x +=, and in a loop condition', 'export fn f(x: int) int { let o = {a: 3}\n x += o.a ?? 10\n for (let i = 0; i < (o.z ?? 2); i++) { x += 100 }\n return x }', [[1, 204]]],
+  ['??: a throw on the right', 'fn g() int { throw "no"\n return 1 }\nexport fn f(x: int) int { let o = {a: 3}\n try { let q: int = o.a ?? g()\n let r: int = o.z ?? g()\n return q } catch (e) { return -1 } }', [[1, -1]]],
+  ['?? err: a call that returns nothing', 'fn g() { print(1) }\nexport fn f(x: int) int { return x ?? g() }', /returns nothing, so it can't be used with \?\?/],
+  ['?? err: int?', 'export fn f(x: int?) int { return x ?? 3 }', /can't tell null from 0 in the type int\?/],
   ['ret err: if without else', '\nexport fn f(x: int) int {\n  if (x > 0) { return 1 }\n}', /^2:\d+: 'f' must return int, but nothing is returned when the if on line 3 is false/],
   ['ret err: else if without else', 'export fn f(x: int) int {\n if (x > 0) { return 1 }\n else if (x < 0) { return 2 }\n}', /if on line 3 is false/],
   ['ret err: one branch falls through', 'export fn f(x: int) int { if (x > 0) { print(1) } else { return 2 } }', /'f' must return int, but it can reach its end/],

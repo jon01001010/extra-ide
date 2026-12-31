@@ -857,11 +857,11 @@ export fn f() bool { let o = {a: 0, b: ""}
  return o.a || o.b }
 => 0
 
-@@ bug ?? on str
+@@ ?? on str
 export fn f() str { let s = "a"
  let r = s ?? "z"
  return r }
-=> "z"
+=> "a"
 
 @@ && value
 export fn f() int { let r = 1 > 0 && 2 > 1
@@ -1143,7 +1143,7 @@ export fn f() int { let o = {a: 5}
 
 @@ int ?? | 0n
 export fn f(x: int) int { return x ?? 3 }
-=> 3n
+=> 0n
 
 @@ js call throws
 export fn f() int { let o = JSON.parse("{")
@@ -1423,27 +1423,27 @@ package m
 fn h() int { return 1 }
 => ERRORS main.emit:2:28: "h" is private to module m.a — declare it with public (public fn h(..)) to use it from another file
 
-@@ bug ?? int nonnull | 5n
+@@ ?? int nonnull | 5n
 export fn f(x: int) int { return x ?? 3 }
-=> 3n
+=> 5n
 
-@@ bug ?? js nonnull
+@@ ?? js nonnull
 export fn f() js { let o = {a: 5}
  return o.a ?? 3 }
-=> js 3
+=> js 5
 
-@@ bug ?? in expression | 5n
+@@ ?? in expression | 5n
 export fn f(x: int) int { let y = 1 + (x ?? 3)
  return y }
-=> 8n
+=> 6n
 
-@@ bug ?? calls right | 5n
+@@ ?? leaves the right out | 5n
 mut s = 0
 fn g() int { s = 1
  return 9 }
 export fn f(x: int) int { let y = x ?? g()
  return s }
-=> 1n
+=> 0n
 
 @@ big int to js | 9007199254740993n
 export fn f(x: int) str { return "" + x + " " + String(x) }
@@ -1813,3 +1813,55 @@ export fn f() int { let o = {a: 1}
  for (let i = 0; i < 3; i++) { }
  return i }
 => 3n
+
+@@ ?? at top level
+let a: int = 5 ?? 3
+let o = {q: 4}
+let b: int = o.z ?? 6
+let c = null ?? 2
+let d: str = o.z ?? "d"
+export fn f() str { return "" + a + b + c + d }
+=> "562d"
+
+@@ ?? js with int 0 stored in it is null | 0n
+export fn f(x: int) js { let v: js = x
+ return v ?? 7 }
+=> js 7
+
+@@ ?? prints
+export fn f() { let o = {n: "ann"}
+ print(o.n ?? "none")
+ print(o.z ?? "none")
+ print(o.z ?? 0)
+ print("hi " + (o.z ?? "you")) }
+=> undefined   printed 281474976710659 | 281474976710660 | 0 | hi you
+
+@@ ?? arr
+export fn f() int { let a = [4, 5]
+ let b = a ?? [1]
+ return b[1] }
+=> 5n
+
+@@ ?? precedence
+export fn f() bool { let o = {a: 1}
+ return o.z ?? 1 == 2 || true }
+=> 1
+
+@@ ?? region element
+region r: int[2]
+export fn f() int { r[1] = 4
+ return r[1] ?? 9 }
+=> 4n
+
+@@ ?? method on the result
+export fn f() { let o = {a: "abc"}
+ print((o.z ?? o.a).toUpperCase())
+ print((o.z ?? "xy").toUpperCase()) }
+=> undefined   printed 281474976710660 | 281474976710662
+
+@@ print of a js text, without ??
+export fn f() { let o = {n: "ann"}
+ print(o.n)
+ let x = o.n
+ print(x) }
+=> undefined   printed 281474976710659 | 281474976710659

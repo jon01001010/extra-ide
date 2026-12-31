@@ -63,7 +63,6 @@ All of these were run, and have `bug` in their fact name. They are listed as wor
 
 | What | Example | Gives |
 |---|---|---|
-| `??` has no code at all: the answer is always the right side, and the left value is left lying on the stack | `5 ?? 3`, `1 + (5 ?? 3)` | 3, 8 |
 | Too many arguments: the LAST ones are used, and the first are left on the stack | `a(1, 2)` with `fn a(x: int)`, `100 + a(1, 2)` | 2, 3 |
 | Arrays keep ints as js numbers, so above 2^53 they change | `[9007199254740993][0]`, storing the largest int | …992, the SMALLEST int |
 | A top level int literal above 2^53 changes too | `let g = 9007199254740993` | …992 |
@@ -83,7 +82,7 @@ All of these were run, and have `bug` in their fact name. They are listed as wor
 | A call that returns nothing, used as a value | `let a = v()` |
 | An assignment to an int inside num maths | `0.5 + (q = a / b)` |
 
-**Fixed on this branch:** an inner variable no longer touches the outer one of the same name (`BLOCK SCOPES` in the compiler), and `let t: int` starts at 0 on every turn of a loop. Also, a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
+**Fixed on this branch:** `a ?? b` works (section `a ?? b` in the compiler). Also, an inner variable no longer touches the outer one of the same name (`BLOCK SCOPES` in the compiler), and `let t: int` starts at 0 on every turn of a loop. Also, a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
 
 Also: a parameter type that doesn't exist (`a: foo`) is accepted and becomes a 32-bit number, and an unclosed `/*` is accepted.
 
@@ -129,6 +128,7 @@ In the compiler this is `EXACT DIVISION`: `whole(e)` is called for each int plac
 - **str** is a pointer to text in memory. `==` compares the text, `<` is an error. `length` counts as js does, so an emoji is 2. `s[9]` past the end is "". A str is never null; unset it is "".
 - **arr / numarr** are an id, so two variables can be one array, and a function changes the caller's array. Reading outside gives 0. Writing past the end makes it longer. `a[-1] = 5` works and is kept outside the length (*arr write neg*). `==` compares ids. js gets a copy.
 - **js** is an int that names a js value (2^48 and up), 0 for null. js with an int is computed as int and drops the decimals: `o.a * 2` with 2.5 is 4. Only `/` is exact there too. js with js is always num, so two js strings with `+` give 0 (*js plus js strings*). A missing property, a property of null, or a js call that fails outside `try` is null and the program carries on.
+- **`a ?? b`** is `a`, or `b` when `a` is null. Only a js value and a `str?` can be null. With a js value the answer is js, and the right side becomes a real JS value, so `o.count ?? 0` is the number 0. For an int, num, bool, str or array it is always `a`, and `b` is left out of the program. The left of `int?`, `num?` and `bool?` is an error, because null is stored as 0 there. An int 0 stored in a js variable reads as null (*?? js with int 0 stored in it is null*).
 - **regions** are checked memory. A bad index stops the call and `try` does catch it. Narrow types wrap when stored. The place is checked before the new value is computed. Two region parameters can be the same region (*region alias two params*).
 - **try** catches throws, failing js and region errors, but no wasm traps. `finally` runs on return, break and continue as well, and its own return wins. If a `try` is the last statement and it falls through, the function returns 0 (*try falls through as last*).
 - **top level values** that aren't plain literals are set in order before anything runs. A function called too early sees 0.

@@ -56,7 +56,9 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       dec 31. each let now writes down what its name meant, and the end of the block
       puts it back. a finally that runs on return, break or continue needed the same.
       no existing program changed its bytes.
-  [ ] a ?? b always gives b.
+  [x] a ?? b always gives b. dec 31. only js values and str? can be null, so any other
+      left side is the answer and the right side is left out. the right side runs only
+      when it is needed. int? on the left is an error: null is stored as 0 there.
   [ ] too many arguments: the last ones are used. too few: a broken module. both should
       be an error with its line, for emit functions and builtins.
   [ ] an int or num as a condition, in if, while, && and ||: a broken module. a string
