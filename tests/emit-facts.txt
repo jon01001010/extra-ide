@@ -1034,16 +1034,16 @@ export fn f() num { let a = [1, 2.5]
  return a[0] + a[1] }
 => 3.5
 
-@@ bug arr big int
+@@ arr big int
 export fn f() int { let a = [9007199254740993]
  return a[0] }
-=> 9007199254740992n
+=> 9007199254740993n
 
-@@ bug arr wrap value | 9223372036854775807n
+@@ arr wrap value | 9223372036854775807n
 export fn f(x: int) int { let a = [0]
  a[0] = x
  return a[0] }
-=> -9223372036854775808n
+=> 9223372036854775807n
 
 @@ arr of num assign int elem
 export fn f() int { let a = [1]
@@ -1449,17 +1449,17 @@ export fn f(x: int) int { let y = x ?? g()
 export fn f(x: int) str { return "" + x + " " + String(x) }
 => "9007199254740993 9007199254740992"
 
-@@ bug big int push/get | 9007199254740993n
+@@ big int push/get | 9007199254740993n
 export fn f(x: int) int { let a = [0]
  a.push(x)
  return a[1] }
-=> 9007199254740992n
+=> 9007199254740993n
 
-@@ bug big int setItem | 9007199254740993n
+@@ big int setItem | 9007199254740993n
 export fn f(x: int) int { let a = newArray(2)
  setItem(a, 0, x)
  return getItem(a, 0) }
-=> 9007199254740992n
+=> 9007199254740993n
 
 @@ bug floor nan caught
 export fn f() int { let z = 0.0

@@ -63,7 +63,6 @@ All of these were run, and have `bug` in their fact name. They are listed as wor
 
 | What | Example | Gives |
 |---|---|---|
-| Arrays keep ints as js numbers, so above 2^53 they change | `[9007199254740993][0]`, storing the largest int | …992, the SMALLEST int |
 | Two functions with one name: the last wins, silently. Two parameters with one name too. A function and a variable may share a name | *bug func same name twice* | |
 | A variable used after its block ended is an error, but not when the program uses js: then it still reads the old value | *bug loop variable after its loop, with js in the program* | |
 | `break` outside a loop is ignored | *bug break outside loop* | |
@@ -76,7 +75,7 @@ All of these were run, and have `bug` in their fact name. They are listed as wor
 | A call that returns nothing, used as a value | `let a = v()` |
 | An assignment to an int inside num maths | `0.5 + (q = a / b)` |
 
-**Fixed on this branch:** `-9223372036854775808` can be written, a number too big for an int is an error with its line (as a num it is fine), and constant ints at top level keep all 64 bits; `/ 0` and `% 0` in them are errors. Also, a `str?` can be compared with a str, a `str?` or a js value (null is not ""), and `~x` works on ints. Errors about `!`, `-` and `~` name the right place. Also, a condition, and each side of `&&` and `||`, has to be a bool or js; for the rest the error says what to write (`while (1)` is fine). Also, the number of arguments has to be right, for Emit functions, builtins and declared imports (js functions take any number). Also, `a ?? b` works (section `a ?? b` in the compiler). Also, an inner variable no longer touches the outer one of the same name (`BLOCK SCOPES` in the compiler), and `let t: int` starts at 0 on every turn of a loop. Also, a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
+**Fixed on this branch:** arrays keep all 64 bits of an int (js still gets a js number, so it sees the rounded one). Also, `-9223372036854775808` can be written, a number too big for an int is an error with its line (as a num it is fine), and constant ints at top level keep all 64 bits; `/ 0` and `% 0` in them are errors. Also, a `str?` can be compared with a str, a `str?` or a js value (null is not ""), and `~x` works on ints. Errors about `!`, `-` and `~` name the right place. Also, a condition, and each side of `&&` and `||`, has to be a bool or js; for the rest the error says what to write (`while (1)` is fine). Also, the number of arguments has to be right, for Emit functions, builtins and declared imports (js functions take any number). Also, `a ?? b` works (section `a ?? b` in the compiler). Also, an inner variable no longer touches the outer one of the same name (`BLOCK SCOPES` in the compiler), and `let t: int` starts at 0 on every turn of a loop. Also, a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
 
 Also: a parameter type that doesn't exist (`a: foo`) is accepted and becomes a 32-bit number, and an unclosed `/*` is accepted.
 

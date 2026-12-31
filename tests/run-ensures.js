@@ -88,6 +88,8 @@ const TESTS = [
   ['big ints err: too big at top level', 'let g = 0xFFFFFFFFFFFFFFFF\nexport fn f(x: int) int { return g }', /^1:9: This number is too big for an int \(the largest is 9223372036854775807\)$/],
   ['big ints err: / 0 at top level', 'let g: int = 1 / 0\nexport fn f(x: int) int { return g }', /^1:14: Divide by zero$/],
   ['big ints err: % 0 at top level', 'let g = 5 % 0\nexport fn f(x: int) int { return g }', /^1:9: % by zero$/],
+  ['big ints: in an array, every way in and out', 'export fn f(x: int) int { let m = 9223372036854775807\n let a = [9007199254740993, -9223372036854775808, 0]\n a.push(m)\n push(a, m - 1)\n a[2] = m\n setItem(a, 0, a[0] + 2)\n a[1] += 1\n if (a.pop() == m - 1 && pop(a) == m && a[2] == m && getItem(a, 0) == 9007199254740995 && a[1] == -m && a.length == 3) { return 1 }\n return 0 }', [[1, 1]]],
+  ['big ints: an array of them given to js, as a num, and next to other values', 'export fn f(x: int) int { let o = {t: "hi"}\n let b = [x, 9007199254740993]\n let a = [o, b]\n let j: js = a[0]\n let s = "" + JSON.stringify(b)\n if (j.t == "hi" && getItem(a[1], 1) == 9007199254740993 && getNumItem(b, 1) == 9007199254740992.0 && s == "[5,9007199254740992]") { return 1 }\n return 0 }', [[5, 1]]],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],

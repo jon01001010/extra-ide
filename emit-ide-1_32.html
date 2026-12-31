@@ -6847,6 +6847,7 @@ function _arrNew(size){
   return BigInt(_aBase+k);
 }
 // The array behind an id (undefined if there is none, or it has been released).
+function _aInt(v){var n=Number(v);return Math.abs(n)<9e15?n:v}
 function _arrGet(id){var n=Number(id),k=n-_aBase;return k>=0?_arrMap.get(k):_arrays[n]}
 // A plain number is about to be handed to JS. If it is the id of an Emit array, JS may hand it back later.
 function _arrEscape(n){if(n>=_aBase&&_arrMap.has(n-_aBase))_arrEsc.add(n-_aBase)}
@@ -7439,10 +7440,10 @@ function buildImportObject(imports,outputLog){
         // Arrays — JS arrays stored by id (see _arrNew / _arrGet)
         case'newArray':s.newArray=function(size){return _arrNew(size)};break;
         case'getItem':s.getItem=function(arr,idx){var a=_arrGet(arr);if(!a)return 0n;return BigInt(a[Number(idx)]||0)};break;
-        case'setItem':s.setItem=function(arr,idx,val){var a=_arrGet(arr);if(a)a[Number(idx)]=Number(val)};break;
-        case'getNumItem':s.getNumItem=function(arr,idx){var a=_arrGet(arr);if(!a)return 0;return a[Number(idx)]||0};break;
+        case'setItem':s.setItem=function(arr,idx,val){var a=_arrGet(arr);if(a)a[Number(idx)]=_aInt(val)};break;
+        case'getNumItem':s.getNumItem=function(arr,idx){var a=_arrGet(arr);return a?Number(a[Number(idx)])||0:0};break;
         case'setNumItem':s.setNumItem=function(arr,idx,val){var a=_arrGet(arr);if(a)a[Number(idx)]=val};break;
-        case'push':s.push=function(arr,val){var a=_arrGet(arr);if(a)a.push(Number(val))};break;
+        case'push':s.push=function(arr,val){var a=_arrGet(arr);if(a)a.push(_aInt(val))};break;
         case'pop':s.pop=function(arr){var a=_arrGet(arr);if(!a||!a.length)return 0n;return BigInt(a.pop())};break;
         case'arrayLen':s.arrayLen=function(arr){var a=_arrGet(arr);return BigInt(a?a.length:0)};break;
         // 3D (Three.js — loaded from CDN on first use)
@@ -8225,10 +8226,10 @@ function _emitExtraImport(name){
     case'__throwJs':return function(h){_emitThrow(_handleVal(h))};
     case'__arrGet':return function(a,i){var x=_arrGet(a);return x?_arrInt(x[Number(i)]||0):0n};
     case'__arrGetN':return function(a,i){var x=_arrGet(a);return x?(Number(x[Number(i)])||0):0};
-    case'__arrSet':return function(a,i,v){var x=_arrGet(a);if(x)x[Number(i)]=Number(v)};
+    case'__arrSet':return function(a,i,v){var x=_arrGet(a);if(x)x[Number(i)]=_aInt(v)};
     case'__arrSetN':return function(a,i,v){var x=_arrGet(a);if(x)x[Number(i)]=v};
     case'__arrLen':return function(a){var x=_arrGet(a);return BigInt(x?x.length:0)};
-    case'__arrPush':return function(a,v){var x=_arrGet(a);if(x)x.push(Number(v))};
+    case'__arrPush':return function(a,v){var x=_arrGet(a);if(x)x.push(_aInt(v))};
     case'__arrPushN':return function(a,v){var x=_arrGet(a);if(x)x.push(v)};
     case'__arrPop':return function(a){var x=_arrGet(a);return(x&&x.length)?_arrInt(x.pop()):0n};
     case'__arrPopN':return function(a){var x=_arrGet(a);return(x&&x.length)?(Number(x.pop())||0):0};
