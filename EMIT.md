@@ -1,0 +1,239 @@
+# Emit: how it really works
+
+Written on dec 31 for the work on `requires` / `ensures` (EMIT-TODO.txt), from reading the compiler in
+`emit-ide-1_32.html` and running small programs.
+
+- Behaviour marked with a fact name in *italics* was run. The programs and their results are in
+  `tests/emit-facts.txt`; `node tests/run-facts.js` runs them all again. If this page and that test disagree, the test is right.
+- Things marked **read** were only read in the source, not run.
+- The user's guide is the HELP inside the IDE. This page is about what HELP doesn't say.
+
+**Read this before writing any Emit:** sections 1 and 2. **Before changing the compiler:** 6 and 7.
+**Before writing the prover:** 2, 3 and 8.
+
+---
+
+## 1. Writing it without mistakes
+
+```
+mut count = 0                                  // top level: let, mut, fn, import, use, struct, region, blocks
+let sizes = [1, 2, 3]
+
+fn clamp(x: int, lo: int, hi: int) int {       // the type comes after ")". "-> int" also works. none = void
+  if (x < lo) { return lo }                    // ( ) and { } are always needed
+  if (x > hi) { return hi }
+  return x
+}
+
+export fn f(n: int) int {
+  let s = 0                                    // a local let CAN be changed. a top level let can't
+  for (let i = 0; i < n; i++) { s += clamp(i, 2, 5) }
+  while (s > 100) { s -= 10 }
+  return s
+}
+```
+
+| You might write | In Emit |
+|---|---|
+| `fn f(x) {` | every parameter needs a type: `x: int` |
+| `if (a) return 1` | `if (a) { return 1 }` |
+| `return` before `}` | `return;` since a bare `return` tries to read an expression |
+| `const a = 1` | `let a = 1`. const is reserved but does nothing |
+| `a ? b : c`, `===`, `a %= b`, `fn(x) {…}` as a value | not there. if / else, `==`, `a = a % b`, `fnRef(name)` |
+| `.5`, `1.` | `0.5`, `1.0` |
+| `a < b < c` | `a < b && b < c` |
+| `len(s)` | `s.length`, for strings and arrays |
+| `min(1.5, 2.5)`, `abs(-2.7)` | these are for ints and cut the decimals off, giving 1 and 2. use `minNum`, `maxNum`, `absNum` |
+| `let r: num = null` | null only fits js, and by assignment int, str and arrays |
+| `words[0]` as text | needs a declared type: a string in an Emit array reads back as an int (*str arr* is an error) |
+
+- `;` is optional and two statements may share a line (*two statements a line*).
+- **A line that starts with `(` or `-` continues the line before it.** `let a = 1` then `(a = 5)` reads as the call `1(a = 5)`. End the first line with `;` (*newline call hazard*, *newline minus hazard*). `[` is safe: it only indexes on the same line.
+- `{` where a value goes is a js object. At the start of a statement it is a block.
+- Names ignore case: `Hero` and `hero` are one name. Names are `a-z A-Z 0-9 _` only.
+- `requires`, `ensures`, `result` and `old` are ordinary names today (*ident as ensures var*).
+- **A typo compiles.** An unknown name becomes the js global `window.name`, and null if there is none (*unknown name without any js*). You get "is not defined" only for a name that is declared somewhere else in the function, out of reach (*name of another scope*).
+- Precedence, loosest first: `= += -= *= /=`, `??`, `||`, `&&`, `|`, `^`, `&`, `== !=`, `< > <= >=`, `<< >>`, `+ -`, `* / %`, `- ! ~ await`, then calls, `.`, `[ ]`, `++ --`. As in C, `a & 2 == 2` means `a & (2 == 2)`; here it is an error.
+
+## 2. Wrong today
+
+All of these were run, and have `bug` in their fact name. They are listed as work in EMIT-TODO.txt, part 0.
+
+**It runs and gives a wrong answer**
+
+| What | Example | Gives |
+|---|---|---|
+| An inner variable overwrites the outer one of the same name. Scopes exist in the type checker but not in the code generator | `let y = 1  { let y = 2  y = 9 }  return y` | 9 |
+| …also in loops: an inner `for (let i…)` changes the outer `i`, so nested loops that share a name can run forever | *bug nested loops same i* | never ends |
+| …also parameters, and the `e` of `catch (e)` | *bug shadow param in block*, *bug catch e clobbers param* | |
+| …and once a block has a local `g`, a later `g = 9` misses the global `g` | *bug shadow global then other fn* | 1 |
+| `??` has no code at all: the answer is always the right side, and the left value is left lying on the stack | `5 ?? 3`, `1 + (5 ?? 3)` | 3, 8 |
+| Too many arguments: the LAST ones are used, and the first are left on the stack | `a(1, 2)` with `fn a(x: int)`, `100 + a(1, 2)` | 2, 3 |
+| Arrays keep ints as js numbers, so above 2^53 they change | `[9007199254740993][0]`, storing the largest int | …992, the SMALLEST int |
+| A top level int literal above 2^53 changes too | `let g = 9007199254740993` | …992 |
+| A top level `let g: num = 7 / 2` | a local one gives 3.5 | 3 |
+| `let t: int` without a value inside a loop keeps the value from the last turn | *bug let without init in loop* | |
+| Two functions with one name: the last wins, silently. Two parameters with one name too. A function and a variable may share a name | *bug func same name twice* | |
+| `break` outside a loop is ignored | *bug break outside loop* | |
+| A local used above its own `let` reads 0 | *bug use before declare* | 0 |
+
+**It compiles to a module that the browser refuses** ("Compiling function #0 failed…", with no line)
+
+| What | Example |
+|---|---|
+| Too few arguments, for your own functions and for builtins | `a(1)`, `pow(2.0)` |
+| An int or num as a condition. A string is accepted, and is always true | `if (n) {`, `while (n) {`, `n && m` |
+| `~x` | write `x ^ -1` |
+| The smallest int as a literal, and anything too big | `-9223372036854775808`. write `-9223372036854775807 - 1` |
+| An inner variable of another type than the outer one of that name | `let y = 1  { let y = 2.5 }  return y` |
+| A call that returns nothing, used as a value | `let a = v()` |
+| An assignment to an int inside num maths | `0.5 + (q = a / b)` |
+
+**Fixed on this branch:** a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
+
+Also: a parameter type that doesn't exist (`a: foo`) is accepted and becomes a 32-bit number, and an unclosed `/*` is accepted.
+
+## 3. Numbers
+
+**int** is a signed 64-bit whole number that wraps.
+
+- largest + 1 = smallest. `smallest * -1`, `-smallest` and `abs(smallest)` are all still smallest. `(a + b) / 2` can overflow in the middle (*sum mid overflow*).
+- `/` cuts toward zero and `%` has the sign of the left side: `-7 / 2 = -3`, `-7 % 3 = -1`, `7 % -3 = 1`.
+- These stop the call: `x / 0` "divide by zero", `x % 0` "remainder by zero", `smallest / -1` "divide result unrepresentable". `try` does **not** catch them (*try trap not caught*).
+- Shifts use the low 6 bits of the amount: `1 << 64 = 1`, `1 << -1 = smallest`. `>>` keeps the sign.
+
+**num** is a js number. `1 / 0` is Infinity, `0 / 0` is NaN, NaN is not equal to itself, and `!(n < 1)` is true for NaN. `-0` exists. `-x` is made as `x * -1`.
+
+**int and num together. This is the biggest trap in the language.**
+
+Whether `a / b` with two ints is a whole division depends on **where it stands**:
+
+| Written | with a = 7, b = 2 | why |
+|---|---|---|
+| `let q = a / b` | 3 | an int is wanted |
+| `let r: num = a / b` | 3.5 | a num is wanted, so both sides are turned into nums FIRST |
+| `return a / b` in a num function, `g(a / b)` for a num parameter, `1.0 + a / b`, `floor(a / b)`, `r += a / b`, a num region or numarr | 3.5 | the same |
+| `r = a / b`, where r is a local num | **3** | a plain assignment to a local computes the int first |
+| `return -(a / b)` | **-3** | the minus computes in its own type |
+| `print(a / b)`, `"" + a / b` | 3 | |
+
+The same goes for `+ - *`: in a num place they don't wrap (*num ctx: overflow mul*), and `a / 0` gives Infinity in place of stopping (*num ctx: div by zero int*). `% & | ^ << >>` are always done on ints. The rule in the code generator is: `genExpr(e, wanted)`, and `genBinary` computes in the wider of its own type and the wanted type and passes that type down to both sides.
+
+**Comparing** an int with a num turns the int into a num, so above 2^53 different numbers can be equal (*int eq num big*).
+
+**Turning num into int:** `floor`, `ceil`, `round` (halves go up, so `round(-2.5) = -2`). NaN and Infinity stop the call with a js error that `try` does not catch (*bug floor nan caught*), and numbers beyond 64 bits wrap (*floor nan, inf, huge*). A num passed to an int parameter of a **builtin** is cut toward zero, with NaN as 0. For your own functions it is an error.
+
+**bool** is separate. It becomes 0 / 1 only for a num variable or parameter, or an int parameter of a builtin.
+
+## 4. Everything else about values
+
+- **Order:** left to right, arguments too. `&&` and `||` skip the right side when they can. An assignment is a value: `(a = 5) + 1`. `a++` gives the NEW value, unlike js (*postfix ++ value*).
+- `xs[t()] += 1` calls `t` twice for arrays and js values, but once for regions.
+- **Parameters can be changed** in the body. A contract that talks about the entry value has to save it.
+- **str** is a pointer to text in memory. `==` compares the text, `<` is an error. `length` counts as js does, so an emoji is 2. `s[9]` past the end is "". A str is never null; unset it is "".
+- **arr / numarr** are an id, so two variables can be one array, and a function changes the caller's array. Reading outside gives 0. Writing past the end makes it longer. `a[-1] = 5` works and is kept outside the length (*arr write neg*). `==` compares ids. js gets a copy.
+- **js** is an int that names a js value (2^48 and up), 0 for null. js with an int is computed as int and drops the decimals: `o.a * 2` with 2.5 is 4. js with js is always num, so two js strings with `+` give 0 (*js plus js strings*). A missing property, a property of null, or a js call that fails outside `try` is null and the program carries on.
+- **regions** are checked memory. A bad index stops the call and `try` does catch it. Narrow types wrap when stored. The place is checked before the new value is computed. Two region parameters can be the same region (*region alias two params*).
+- **try** catches throws, failing js and region errors, but no wasm traps. `finally` runs on return, break and continue as well, and its own return wins. If a `try` is the last statement and it falls through, the function returns 0 (*try falls through as last*).
+- **top level values** that aren't plain literals are set in order before anything runs. A function called too early sees 0.
+- **await** only works when the call came in through the runtime (`_emitCallExport`), not by calling the export directly.
+
+**Who can change a variable behind your back**
+
+- a local: nobody. There are no closures and no pointers to locals.
+- a global: any function called, and any js called, since js can call back in through `fnRef` or an export (*fnRef changes global*).
+- an array or region: the same, and any other name for the same array or region.
+- during an `await`: every button, timer and frame can run.
+
+## 5. Who calls a function
+
+A `requires` has to hold for all of these, not only for calls in the source:
+
+1. other Emit functions
+2. js, through `fnRef(f)`: a table, so f need not be exported
+3. the page: `frame`, `onclick_N`, `ontimer_N`, `onhttp_N`
+4. **RUN itself. It calls every exported function by itself with made up arguments:** 1, 5 and 10 for one int, (2, 1.0) and (10, 5.0) style pairs for two, one round of 2 / 1.0 / 3 for more. A function with `requires x > 100` would look broken on every Run. Those calls should be skipped with a note, not blamed on anyone.
+5. "Tap to call", with what the person types
+6. exported pages (**read**)
+
+## 6. The compiler
+
+One file holds it all. `compile(source)` does, in this order:
+
+| Step | What | Note |
+|---|---|---|
+| 1 | `_ncCanon(text)` | rewrites names to the case of their declaration, working on the TEXT, before the lexer |
+| 2 | `_emitModFront` | splits the files, then lexer and parser for each |
+| 3 | `_emitModLink` | finds what every name means, renames things of other files to `module.name`, makes one tree |
+| 4 | `injectBuiltins`, after `_rgLower`, `_sprLower`, `_stLower` | regions, sprites and maps become plain nodes. used builtins become imports |
+| 5 | `TypeAnnotator.annotate` | sets `exprType` and the conversions on every node. **throws** its first error |
+| 6 | `TypeChecker.check` | **collects** its errors into `r.errors` |
+| 7 | `WasmCodegen.generate` | `genFunc`, `genStmt`, `genExpr(e, wanted)`, `encodeBinary` |
+
+It returns `{wasm, ast, tokens, errors, warnings, imports, functions, …}`. So errors come in two ways, thrown or in the list. Look at both. When there are errors in the list the wasm is still made, but RUN doesn't start it.
+
+**Adding to it.** Every later feature keeps the old method and wraps it:
+
+```js
+(function(){var P=TypeChecker.prototype,cn0=P.cn;
+P.cn=function(n){ /* new part */ return cn0.apply(this,arguments); }})();
+```
+
+The last wrapper in the file runs first. Find the parts by their headings, since line numbers move: `BUILTINS`, `await · try`, `MODULES`, `MEMORY REGIONS & STRUCTS`, `THINGS & RULES`, `TOP-LEVEL VALUES`, `PATHS WITHOUT A RETURN`, `CALL ARGUMENTS`, `DECLARED TYPES AND OPERATORS`, `CASE-INSENSITIVE NAMES`.
+
+**The tree**
+
+- FunctionDecl `{name, params[{name,type}], returnType, body, exported}`, also `modName` (the name as written, in other files), `isAsync`, `tryAware`.
+- Statements: VarDecl `{name, varType, init, mutable, declType}`, ReturnStmt `.value`, IfStmt `{condition, consequent, alternate}`, WhileStmt, ForStmt `{init, condition, update, body}`, ExprStmt `.expression`, BlockStmt `.statements`, BreakStmt, ContinueStmt, TryStmt `{body, handler, finalizer}`, ThrowStmt `.value`, WithStmt.
+- Expressions: BinaryExpr `{op, left, right}`, UnaryExpr `{op, operand}`, CallExpr `{callee, args}`, AssignExpr `{target, value}`, IdentifierExpr, MemberExpr, IndexExpr, NewExpr, AwaitExpr, ArrayLiteral, ObjectLiteral, the literals, Region nodes.
+- `x += 1` becomes `x = x + 1` and **shares the node** `x`. Annotating must work twice on one node.
+- `loc` is `{line, col}`, plus `file` when there is more than one file. For a unary `!a` or `-a` it points at what comes AFTER it (*unary loc*), so use the operand's loc.
+
+**The generated code**
+
+- a parameter is a wasm local, and every `let` adds one. `addLocal(name, type)` and `getLocal(name)` look up by name only, which is the scope bug of part 2. For a temporary use a name with `$` in it.
+- types: int, js and arrays are i64. num is f64. bool, str and region parameters are i32.
+- `return` inside a `try` first unwinds it and runs the `finally`. A check of the result has to sit where the value is known, before that unwinding, or after it when `finally` may change what the clause reads.
+- every `emit()` call must pass exactly one instruction with its opcode first, because blocks are counted there.
+
+**An import for the runtime** needs three things: a line in `_JS_CONV_IMPORTS`, `this.need('__name')` in the annotator, and the function in `_emitExtraImport`. The runtime half must sit between `//#emit-runtime-begin` and `//#emit-runtime-end`, or exported pages won't have it.
+
+**The pattern to copy for failed checks** is `__regionFail`: the code passes a small number, the module carries a table of positions and texts (`imports.regionMeta`), and the runtime makes the message. In a `try` the error is recorded and the code jumps to the catch (`genAfterThrow`); elsewhere it throws and Run shows the red line.
+
+## 7. What `requires` / `ensures` will run into
+
+Found by running step 1 on headers with clauses in them:
+
+1. **Case rewriting doesn't know that a header can hold expressions.** With a global `X` and `fn f(x: int) int requires x > 0`, the clause is rewritten to `X > 0`: **the wrong variable**. Parameters must be declared for the header too.
+2. A string in a clause (`requires name != ""`) makes it stop looking for the body, so the parameters aren't known in the body either.
+3. A clause that ends in an operator before `{` makes the body look like an object.
+4. A global called `Result` takes over `result`. `Requires` and `ENSURES` aren't put in lower case.
+5. `_emitModLink` and the scan for js names only walk `body`. Clauses must be walked too, or names from other files and builtins used only in a clause won't be found.
+6. The clause ends where the next clause or the `{` begins, and `{` may also start an object. Read `{` in a clause as the body, always.
+7. `async` and `try` marks are worked out from the calls in the body. A clause with a call has to count as well.
+8. The editor's list of coloured words is separate (`_emitKw`), and so is HELP.
+9. A program without clauses must give the same bytes (`tests/run-bytes.js`).
+
+## 8. What the prover must get right
+
+- ints are 64-bit wrapping numbers, in the solver too.
+- the type an operation is done in comes from the **wanted type** (part 3), not only from the node. `exprType` alone is wrong for `let r: num = a / b`.
+- scopes as the compiler does them, or fix part 2 first. A prover with correct scopes would "prove" things that the program doesn't do. Fix first is the plan.
+- `/` and `%` can stop the call. Those paths return nothing, so no promise is broken on them.
+- the entry value of a parameter is not its value at the return.
+- anything from js, from arrays or from a call without a promise: any value of its type.
+- builtins with a fixed meaning that can be described: `abs min max` on ints, `floor ceil round sign` on nums, `absNum minNum maxNum lerp clamp`, `sqrt`. `clamp` is for nums. `sin`, `pow` and the like: any num. `random`, `now`, `randInt`, input, load and mouse: any value, each time.
+
+**A better source for the formula (an idea, not tried):** make it from the wasm that the compiler gives, not from the tree. Then scopes, wanted types and conversions are exactly what runs, and a compiler bug shows up as a broken promise in place of a false proof. The price is mapping lines and names back.
+
+## 9. Tests
+
+```
+node tests/run-facts.js              every fact on this page          (--write records new results)
+node tests/run-ensures.js            the work of EMIT-TODO.txt
+node tests/run-bytes.js emit-ide-1_32.html 1bb7dcb     old programs give the same bytes
+```
+
+- they need playwright. `run-examples.js`, `run-registry.js`, `run-memory.js` and the offline part of `run-export.js` also need the packages in `tests/package.json`. `run-live.js` needs the real CDNs.
+- `run-export.js` needs more than 4 minutes. Give it 10. The others take less; run them side by side.
+- to run a function by hand in the page: `compile(src)`, look at both kinds of errors, `buildImportObject(r.imports, [])`, instantiate, set `_wasmMem` and `window._wi`, call `_emitInitRun(inst)`, then `inst.exports.f(5n)`. ints are BigInt.

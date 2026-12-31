@@ -27,6 +27,10 @@ THE RULE FOR JS
     unprovable   it depends on code that emit can't see into, such as js.
   these are plain facts about the function. they are not errors, and stop nothing.
 
+READ FIRST
+  EMIT.md: how the language and the compiler really work, checked by running them
+  (tests/run-facts.js). part 7 of it lists what requires / ensures will run into.
+
 WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run on dec 31)
   - compile() goes: Lexer, Parser, injectBuiltins, TypeAnnotator, TypeChecker,
     WasmCodegen. later features are added by wrapping prototype methods. ensures can
@@ -39,18 +43,50 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
     smallest int. this is the first bug the prover has to find.
   - x / 0, x % 0 and smallest / -1 stop the program. -7 / 2 is -3 and -7 % 3 is -1.
     1 << 64 is 1.
-  - an int function with a path that has no return makes a module that the browser
-    refuses. ensures needs a result on every path, so this is fixed first.
+  - an int function with a path that has no return made a module that the browser
+    refuses. ensures needs a result on every path. fixed on this branch.
   - regions check every index at run time, except constant ones (_rgCheck, _rgAddr).
 
-1. READ IT
-  [ ] a clear error with its line for a path without a return, in place of the broken
+0. FIX FIRST: wrong today, found on dec 31 while writing EMIT.md
+  a promise on top of these would be checked, or proved, against the wrong program. each
+  one is in tests/emit-facts.txt with "bug" in its name. when it is fixed, its expected
+  line and EMIT.md change too. programs that don't have the problem keep the same bytes.
+  [ ] an inner variable overwrites the outer one of the same name: blocks, for loops,
+      catch (e), parameters, globals. nested loops that share i can run forever.
+  [ ] a ?? b always gives b.
+  [ ] too many arguments: the last ones are used. too few: a broken module. both should
+      be an error with its line, for emit functions and builtins.
+  [ ] an int or num as a condition, in if, while, && and ||: a broken module. a string
+      there is always true. make it an error that says: write x != 0.
+  [ ] ~x is a broken module.
+  [ ] the smallest int can't be written, and a literal that is too big is a broken
       module.
+  [ ] ints above 2^53 change in arrays and in top level values. the largest int comes
+      back from an array as the smallest.
+  [ ] a call that returns nothing used as a value, and 0.5 + (q = a / b): broken modules.
+  [ ] top level let g: num = 7 / 2 is 3, but a local one is 3.5.
+  [ ] let t: int without a value, in a loop, keeps the value of the last turn.
+  [ ] silent today, should be errors: two functions with one name, two parameters with
+      one name, a type that doesn't exist, a local used above its let, break outside a
+      loop, a comment that never ends.
+  [ ] floor, ceil and round of nan or infinity stop the call and try can't catch it.
+  TO DECIDE by the owner: a / b of two ints is 3 or 3.5 depending on where it stands
+  (EMIT.md part 3). changing it changes what old programs do. until then it stays, and
+  the prover copies it exactly.
+
+1. READ IT
+  [x] a clear error with its line for a path without a return, in place of the broken
+      module. dec 31. also found: an if and else that both return, and while (true),
+      gave broken modules too. they work now. a try as the last statement still gives 0
+      when it falls through, as before.
   [ ] parse requires and ensures between the return type and the block. any number of
       each, in any order. store them on FunctionDecl.
   [ ] they are words only in that place, so old programs that use them as names work.
   [ ] result means the returned value, only inside ensures. an error if the function
       returns nothing, or if a parameter is called result.
+  [ ] names in a clause: the parameters come first, also when a global has the same name
+      in another case. strings in a clause, names of other files, and result / requires /
+      ensures in any case. (EMIT.md part 7: today the case pass would pick the global.)
   [ ] each clause must be a bool. errors point at the clause.
   [ ] a clause may use any emit expression that gives a bool, js calls too. what the
       prover can read: parameters, constants, literals, + - * / %, comparisons, && ||
@@ -67,6 +103,8 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [ ] a failure says the function, the clause, its line, and the values:
         clamp broke its promise at 3: result >= lo, with x = 5, lo = 9, hi = 2
   [ ] blame the right side: a broken requires points at the caller.
+  [ ] RUN calls every exported function by itself, with 1, 5 and 10. when requires says
+      no to those, skip the call and say so. nobody is to blame.
   [ ] exports: the checks stay in unless the person turns them off. say the choice.
   [ ] try random and edge inputs (0, 1, -1, smallest, largest) and shrink a failure to
       a small one. this is called TESTED, not proved.
@@ -74,6 +112,8 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
 3. PROVE IT: whole numbers, no loops
   [ ] turn each path through the function into a formula: requires, the ifs taken, the
       result. ask if any input makes ensures false.
+  [ ] first compare two ways to get the formula: from the tree, or from the wasm the
+      compiler makes. from the wasm, scopes and int / num rules are what really runs.
   [ ] use 64-bit wrapping numbers in the formula, the same as the wasm. never plain
       maths integers, or abs would be "proved" and wrong.
   [ ] the parts that stop the program (/ 0, % 0, smallest / -1) are shown too: "can
@@ -147,7 +187,7 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   these can't go away: whether every program ends, what js does inside, what was meant.
 
 ORDER
-  1, 2, then the tests for them, and that is useful alone. then 3 and the rest of 4.
+  0, 1, 2, then the tests for them, and that is useful alone. then 3 and the rest of 4.
   then 5, from the top.
 
 HOW IT IS WORKED ON
