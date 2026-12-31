@@ -65,8 +65,9 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] an int or num as a condition, in if, while, && and ||: a broken module. a string
       there is always true. make it an error that says: write x != 0. dec 31. s == null
       with a str? was a broken module too. fixed.
-  [ ] a str? compared with a str, s == "a", is a broken module.
-  [ ] ~x is a broken module.
+  [x] a str? compared with a str, s == "a", is a broken module. dec 31. with a js value
+      and print(s) too. null is not "".
+  [x] ~x is a broken module. dec 31. it is -x - 1 on all 64 bits. a num is an error.
   [ ] the smallest int can't be written, and a literal that is too big is a broken
       module.
   [ ] ints above 2^53 change in arrays and in top level values. the largest int comes

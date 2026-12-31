@@ -529,9 +529,9 @@ export fn f(a: num, b: num) num { return min(a, b) }
 export fn f(a: int) int { return -a }
 => -9223372036854775808n
 
-@@ bug bitnot | 5n
+@@ bitnot | 5n
 export fn f(a: int) int { return ~a }
-=> BROKEN
+=> -6n
 
 @@ shift big, negative | 1n,63n;1n,64n;1n,-1n
 export fn f(a: int, b: int) int { return a << b }
@@ -563,7 +563,7 @@ export fn f(a: int, b: int) int { return a % b }
 
 @@ not on int | 1n
 export fn f(a: int) bool { return !a }
-=> THROWN 1:38: ! needs a bool, but this is an int — write x == 0
+=> THROWN 1:35: ! needs a bool, but this is an int — write x == 0
 
 @@ if on int | 5n
 export fn f(a: int) int { if (a) { return 1 }
@@ -1502,7 +1502,7 @@ export fn f() num { return PI() }
 export fn f(a: int) bool { let q = 1
  return    !a
  }
-=> THROWN 3:2: ! needs a bool, but this is an int — write x == 0
+=> THROWN 2:12: ! needs a bool, but this is an int — write x == 0
 
 @@ binary loc | 1n
 export fn f(a: int) int { return a + 2 * (a - "x") }
@@ -1866,7 +1866,7 @@ export fn f() { let o = {n: "ann"}
  print(x) }
 => undefined   printed 281474976710659 | 281474976710659
 
-@@ bug str? == str
+@@ str? == str
 export fn f() bool { let s: str? = "a"
  return s == "a" }
-=> BROKEN
+=> 1

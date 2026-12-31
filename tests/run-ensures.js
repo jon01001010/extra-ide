@@ -4,7 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   5. conditions
+//   5. conditions, comparing a str?, ~x
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -74,6 +74,13 @@ const TESTS = [
   ['cond: bool and js', 'export fn f(x: int) int { let o = {a: 0, b: "x"}\n let n = 0\n if (o.a || o.b && x > 1) { n += 1 }\n if (o.a) { n += 10 }\n while (o.b) { n += 100\n break }\n return n }', [[5, 101]]],
   ['cond: while (1)', 'export fn f(x: int) int { while (1) { x++\n if (x > 9) { return x } } }', [[1, 10]]],
   ['cond: a str? is compared with null', 'fn g(s: str?) int { if (s == null) { return 1 }\n if (null != s && s != null) { return 2 }\n return 3 }\nexport fn f(x: int) int { return g(null) * 10 + g("") }', [[1, 12]]],
+  ['str?: compared with str? and str, null is not ""', 'fn g(a: str?, b: str?) int { if (a == b) { return 1 }\n if (a != b) { return 0 }\n return 9 }\nfn h(a: str?, b: str) int { if (a == b && b == a) { return 1 }\n return 0 }\nexport fn f(x: int) int { return g("a", "a") * 100000 + g("a", "b") * 10000 + g(null, "") * 1000 + g(null, null) * 100 + h("a", "a") * 10 + h(null, "") }', [[1, 100110]]],
+  ['str?: compared with js', 'export fn f(x: int) int { let o = {a: "a", e: "", n: 5}\n let s: str? = "a"\n let z: str? = null\n let r = 0\n if (s == o.a) { r += 1 }\n if (z == o.zz) { r += 10 }\n if (z == o.e || o.n == s) { r += 100 }\n if (o.zz != s) { r += 1000 }\n return r }', [[1, 1011]]],
+  ['~: the bits of an int', 'export fn f(x: int) int { return ~~x * 1000 + (~x & 7) * 100 + ~(x / 2) }', [[5, 5197]]],
+  ['~: in a num, a string and an argument', 'let g = ~4\nfn h(s: str) int { return strLen(s) }\nexport fn f(x: int) num { let o = {a: x}\n let j: int = ~o.a\n return ~x + 0.5 + h("" + ~x) * 100 + abs(~x) * 1000 + j }', [[9, 10280.5]]],
+  ['~ err: a num', 'export fn f(x: num) num { return ~x }', /^1:34: ~ works on whole numbers \(int\), but this is a num — round it first, e\.g\. ~floor\(x\)$/],
+  ['~ err: a bool', 'export fn f(x: int) bool { return ~(x > 1) }', /but this is a bool — write ! for a bool/],
+  ['! and - err: the place is the sign, not what follows it', 'export fn f(x: int) bool {\n return !x\n}', /^2:9: ! needs a bool/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],

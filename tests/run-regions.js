@@ -713,7 +713,7 @@ export fn run() {
   { name: 'diag-duplicate-names', diag: ['2:8: "r" is already declared at line 1 of this file — every top-level name (fn, let, mut, struct, region) is declared once', '4:8: "S" is already declared at line 3 of this file — every top-level name (fn, let, mut, struct, region) is declared once', '5:1: "r" is already declared at line 1 of this file — every top-level name (fn, let, mut, struct, region) is declared once'], src: 'region r: int[3]\nregion r: u8[3]\nstruct S { a: int }\nstruct S { b: int }\nfn r() {}\nexport fn run() {}' },
   { name: 'diag-duplicate-field', diag: ['1:20: Field "a" is declared twice in struct S'], src: 'struct S { a: int, a: num }\nexport fn run() {}' },
   { name: 'diag-constant-index-out-of-range', diag: ['2:21: r[3]: index out of range (length 3)'], src: 'region r: int[3]\nexport fn run() { r[3] = 1 }' },
-  { name: 'diag-negative-constant-index', diag: ['2:29: r[-1]: index out of range (length 3)'], src: 'region r: int[3]\nexport fn run() { print(r[-1]) }' },
+  { name: 'diag-negative-constant-index', diag: ['2:27: r[-1]: index out of range (length 3)'], src: 'region r: int[3]\nexport fn run() { print(r[-1]) }' },
   { name: 'diag-constant-field-index', diag: ['3:26: r[0].p[3]: index out of range (length 3)'], src: 'struct A { p: num[3] }\nregion r: A[2]\nexport fn run() { r[0].p[3] = 1.0 }' },
   { name: 'diag-store-str', diag: ['2:26: Cannot store a str in r[0] (int) — it holds whole numbers'], src: 'region r: int[3]\nexport fn run() { r[0] = "x" }' },
   { name: 'diag-store-num-in-int', diag: ['2:26: Cannot store a num in r[0] (u8) — it holds whole numbers: round the value first, e.g. floor(x) or round(x)'], src: 'region r: u8[3]\nexport fn run() { r[0] = 1.5 }' },
