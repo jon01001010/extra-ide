@@ -63,16 +63,12 @@ All of these were run, and have `bug` in their fact name. They are listed as wor
 
 | What | Example | Gives |
 |---|---|---|
-| An inner variable overwrites the outer one of the same name. Scopes exist in the type checker but not in the code generator | `let y = 1  { let y = 2  y = 9 }  return y` | 9 |
-| …also in loops: an inner `for (let i…)` changes the outer `i`, so nested loops that share a name can run forever | *bug nested loops same i* | never ends |
-| …also parameters, and the `e` of `catch (e)` | *bug shadow param in block*, *bug catch e clobbers param* | |
-| …and once a block has a local `g`, a later `g = 9` misses the global `g` | *bug shadow global then other fn* | 1 |
 | `??` has no code at all: the answer is always the right side, and the left value is left lying on the stack | `5 ?? 3`, `1 + (5 ?? 3)` | 3, 8 |
 | Too many arguments: the LAST ones are used, and the first are left on the stack | `a(1, 2)` with `fn a(x: int)`, `100 + a(1, 2)` | 2, 3 |
 | Arrays keep ints as js numbers, so above 2^53 they change | `[9007199254740993][0]`, storing the largest int | …992, the SMALLEST int |
 | A top level int literal above 2^53 changes too | `let g = 9007199254740993` | …992 |
-| `let t: int` without a value inside a loop keeps the value from the last turn | *bug let without init in loop* | |
 | Two functions with one name: the last wins, silently. Two parameters with one name too. A function and a variable may share a name | *bug func same name twice* | |
+| A variable used after its block ended is an error, but not when the program uses js: then it still reads the old value | *bug loop variable after its loop, with js in the program* | |
 | `break` outside a loop is ignored | *bug break outside loop* | |
 | A local used above its own `let` reads 0 | *bug use before declare* | 0 |
 
@@ -84,11 +80,10 @@ All of these were run, and have `bug` in their fact name. They are listed as wor
 | An int or num as a condition. A string is accepted, and is always true | `if (n) {`, `while (n) {`, `n && m` |
 | `~x` | write `x ^ -1` |
 | The smallest int as a literal, and anything too big | `-9223372036854775808`. write `-9223372036854775807 - 1` |
-| An inner variable of another type than the outer one of that name | `let y = 1  { let y = 2.5 }  return y` |
 | A call that returns nothing, used as a value | `let a = v()` |
 | An assignment to an int inside num maths | `0.5 + (q = a / b)` |
 
-**Fixed on this branch:** a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
+**Fixed on this branch:** an inner variable no longer touches the outer one of the same name (`BLOCK SCOPES` in the compiler), and `let t: int` starts at 0 on every turn of a loop. Also, a function where some path has no return is now an error with its line, and functions that return on both sides of an `if`, or inside `while (true)`, now work.
 
 Also: a parameter type that doesn't exist (`a: foo`) is accepted and becomes a 32-bit number, and an unclosed `/*` is accepted.
 
@@ -192,7 +187,7 @@ The last wrapper in the file runs first. Find the parts by their headings, since
 
 **The generated code**
 
-- a parameter is a wasm local, and every `let` adds one. `addLocal(name, type)` and `getLocal(name)` look up by name only, which is the scope bug of part 2. For a temporary use a name with `$` in it.
+- a parameter is a wasm local, and every `let` adds one. `addLocal(name, type)` and `getLocal(name)` look up by name; `BLOCK SCOPES` puts a name's old meaning back when its block ends. For a temporary use a name with `$` in it.
 - types: int, js and arrays are i64. num is f64. bool, str and region parameters are i32.
 - `return` inside a `try` first unwinds it and runs the `finally`. A check of the result has to sit where the value is known, before that unwinding, or after it when `finally` may change what the clause reads.
 - every `emit()` call must pass exactly one instruction with its opcode first, because blocks are counted there.
@@ -219,7 +214,7 @@ Found by running step 1 on headers with clauses in them:
 
 - ints are 64-bit wrapping numbers, in the solver too.
 - the type an operation is done in comes from the **wanted type** (part 3), not only from the node: `exprType` alone is wrong for `let r: num = a * b`. `/` is marked with `div`, `whole` and `cut`.
-- scopes as the compiler does them, or fix part 2 first. A prover with correct scopes would "prove" things that the program doesn't do. Fix first is the plan.
+- scopes are the usual ones now: an inner name hides the outer one until its block ends, and its first value still sees the outer one.
 - `/` and `%` can stop the call. Those paths return nothing, so no promise is broken on them.
 - the entry value of a parameter is not its value at the return.
 - anything from js, from arrays or from a call without a promise: any value of its type.

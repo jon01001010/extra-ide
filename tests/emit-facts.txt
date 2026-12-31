@@ -17,34 +17,34 @@ export fn f(x: int) int { let y = x
  return y }
 => 6n
 
-@@ bug shadow in block, outer keeps | 5n
+@@ shadow in block, outer keeps | 5n
 export fn f(x: int) int { let y = 1
  { let y = 2
  y = 9 }
  return y }
-=> 9n
+=> 1n
 
 @@ shadow param in body | 5n
 export fn f(x: int) int { let x = 2
  return x }
 => 2n
 
-@@ bug shadow param in block | 5n
+@@ shadow param in block | 5n
 export fn f(x: int) int { if (x > 0) { let x = 2 }
  return x }
-=> 2n
+=> 5n
 
-@@ bug inner init uses outer | 5n
+@@ inner init uses outer | 5n
 export fn f(x: int) int { let y = 1
  { let y = y + 10
  return y } }
-=> 10n
+=> 11n
 
-@@ bug after block with inner other type | 5n
+@@ after block with inner other type | 5n
 export fn f(x: int) int { let y = 1
  { let y = 2.5 }
  return y }
-=> BROKEN
+=> 1n
 
 @@ same name twice same scope | 5n
 export fn f(x: int) int { let y = 1
@@ -72,13 +72,13 @@ export fn f(x: int) int { let s = 0
  return s }
 => 3n
 
-@@ bug let without init in loop | 5n
+@@ let without init in loop | 5n
 export fn f(x: int) int { let s = 0
  for (let i = 0; i < 3; i++) { let t: int
  t++
  s += t }
  return s }
-=> 6n
+=> 3n
 
 @@ let no init
 export fn f() int { let t: int
@@ -683,23 +683,23 @@ export fn f() str { try { JSON.parse("{") } catch (e) { return "c" }
  return "n" }
 => "c"
 
-@@ bug outer i clobbered by for
+@@ outer i kept by for
 export fn f() int { let i = 100
  for (let i = 0; i < 3; i++) { }
  return i }
-=> 3n
+=> 100n
 
-@@ bug nested loops same i
+@@ nested loops same i
 export fn f() int { let n = 0
  for (let i = 0; i < 3; i++) { for (let i = 0; i < 2; i++) { n++
  if (n > 50) { return -1 } } }
  return n }
-=> -1n
+=> 6n
 
-@@ bug catch e clobbers param | 7n
+@@ catch e keeps param | 7n
 export fn f(e: int) int { try { throw "x" } catch (e) { }
  return e }
-=> 281474976710658n
+=> 7n
 
 @@ sibling scopes diff types
 export fn f() num { let r = 0.0
@@ -710,20 +710,20 @@ export fn f() num { let r = 0.0
  return r }
 => 3.5
 
-@@ bug shadow global then global again
+@@ shadow global then global again
 mut g = 1
 export fn f() int { { let g = 5 }
  g = 9
  return g }
 => 9n
 
-@@ bug shadow global then other fn
+@@ shadow global then other fn
 mut g = 1
 fn h() int { return g }
 export fn f() int { { let g = 5 }
  g = 9
  return h() }
-=> 1n
+=> 9n
 
 @@ compound arr index evaluated
 mut s = 0
@@ -1806,3 +1806,10 @@ export fn f(n: int) int { let s = 0
  for (let i: int = n / 2; i > 0; i--) { s += i }
  return s }
 => 10n
+
+@@ bug loop variable after its loop, with js in the program
+export fn f() int { let o = {a: 1}
+ let n = o.a
+ for (let i = 0; i < 3; i++) { }
+ return i }
+=> 3n

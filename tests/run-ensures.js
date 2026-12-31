@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // requires / ensures and what they need (EMIT-TODO.txt). Headless Chromium, offline.
 //   1. paths without a return: a clear error, and no broken module for a function that returns on every path
+//   2. block scopes: an inner variable does not touch the outer one of the same name
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -28,6 +29,21 @@ const TESTS = [
   ['ret: try as the last statement works as before', 'export fn f(x: int) int { try { return x } catch (e) { print(1) } }', [[3, 3]]],
   ['ret: with', 'struct P { x: int }\nregion ps: P[4]\nexport fn f(x: int) int { with ps[0] as q { q.x = x\n return q.x } }', [[4, 4]]],
   ['ret: no result type needs no return', 'export fn f(x: int) { if (x > 0) { return; } }', [[1, undefined]]],
+  ['scope: a block', 'export fn f(x: int) int { let y = 1\n { let y = 2\n y = 9 }\n return y }', [[0, 1]]],
+  ['scope: a parameter, in an if', 'export fn f(x: int) int { if (x > 0) { let x = 2 } else { let x = 3 }\n return x }', [[5, 5], [-5, -5]]],
+  ['scope: another type inside', 'export fn f(x: int) int { let y = 1\n { let y = 2.5\n y += 1 }\n { let y = "a" }\n return y }', [[0, 1]]],
+  ['scope: the initial value sees the outer one', 'export fn f(x: int) int { let y = 1\n { let y = y + 10\n { let y = y * 2\n x += y }\n x += y }\n return x * 100 + y }', [[0, 3301]]],
+  ['scope: nested loops with one name', 'export fn f(x: int) int { let n = 0\n for (let i = 0; i < 3; i++) { for (let i = 0; i < 2; i++) { n++ }\n n += i * 10 }\n return n }', [[0, 36]]],
+  ['scope: a loop, then the outer one', 'export fn f(x: int) int { let i = 100\n for (let i = i - 98; i < 5; i++) { x += i }\n return i + x }', [[0, 109]]],
+  ['scope: while, break and continue', 'export fn f(x: int) int { let n = 0\n while (n < 5) { n++\n let x = n\n if (x == 2) { continue }\n if (x == 4) { break } }\n return x * 10 + n }', [[7, 74]]],
+  ['scope: catch (e)', 'export fn f(e: int) int { try { throw "x" } catch (e) { }\n return e }', [[7, 7]]],
+  ['scope: a global', 'mut g = 1\nfn h() int { return g }\nexport fn f(x: int) int { { let g = g + 4\n x = g }\n g = 9\n return h() * 10 + x }', [[0, 95]]],
+  ['scope: finally on return', 'mut s = 0\nfn g(y: int) int { try { let y = 50\n if (y > 9) { let y = 60\n return y }\n return y } finally { s = y } }\nexport fn f(x: int) int { return g(x) * 100 + s }', [[3, 6003]]],
+  ['scope: finally on break and continue', 'export fn f(x: int) int { let s = 0\n for (let i = 0; i < 4; i++) { let y = i\n try { let y = 50\n if (i == 1) { continue }\n if (i == 3) { break }\n s += y } finally { s += y } }\n return s }', [[0, 106]]],
+  ['scope: finally with its own variable, in a nested try', 'export fn f(x: int) int { let y = 1\n try { let y = 2\n try { let y = 3\n return y } finally { let z = y\n x += z } } finally { x += y * 10\n return x } }', [[0, 12]]],
+  ['scope: a region parameter', 'region r: int[2]\nfn g(a: region int) int { { let a = 5 }\n a[1] = 8\n return a[1] + a.length }\nexport fn f(x: int) int { return g(r) }', [[0, 10]]],
+  ['scope: with a js value', 'export fn f(x: int) int { let o = {a: 5}\n { let o = [1, 2]\n x += o.length }\n return x + o.a }', [[0, 7]]],
+  ['scope: a declared variable without a value starts again on each turn', 'export fn f(x: int) int { let s = 0\n for (let i = 0; i < 3; i++) { let t: int\n let u: num\n t++\n u += 0.5\n s += t\n if (u > 0.6) { s += 100 } }\n return s }', [[0, 3]]],
   ['ret err: if without else', '\nexport fn f(x: int) int {\n  if (x > 0) { return 1 }\n}', /^2:\d+: 'f' must return int, but nothing is returned when the if on line 3 is false/],
   ['ret err: else if without else', 'export fn f(x: int) int {\n if (x > 0) { return 1 }\n else if (x < 0) { return 2 }\n}', /if on line 3 is false/],
   ['ret err: one branch falls through', 'export fn f(x: int) int { if (x > 0) { print(1) } else { return 2 } }', /'f' must return int, but it can reach its end/],

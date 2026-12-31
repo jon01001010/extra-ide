@@ -2260,7 +2260,7 @@ _jsConvFn=(function(f){return function(c){
       if(ent.fin){
         var ts=this.tryStack,ls=this.loopStack;
         this.tryStack=ts.slice(0,i);this.loopStack=ls.filter(function(l){return l.tryLen<=i});
-        this.genBlock(ent.fin);
+        if(this.genOuter)this.genOuter(ent.scope,ent.fin);else this.genBlock(ent.fin); /* see BLOCK SCOPES */
         this.tryStack=ts;this.loopStack=ls;
       }
     }
@@ -2296,7 +2296,7 @@ _jsConvFn=(function(f){return function(c){
     var sv=this.tryEnter();
     this.emit(Op.block,0x40);var done=this.blk;
     this.emit(Op.block,0x40);var ct=this.blk;
-    this.tryStack.push({saved:sv,label:ct,fin:s.finalizer});
+    this.tryStack.push({saved:sv,label:ct,fin:s.finalizer,scope:this.scLog&&this.scLog.length});
     if(s.handler)this.genTryCatch(s.body,s.handler);else this.genBlock(s.body);
     this.tryStack.pop();
     this.tryRestore(sv);
@@ -9646,6 +9646,57 @@ function _emitInitErrHtml(msg){
   var m=/^(\d+):\d+: /.exec(msg);
   return m?'<span class="err clickable-err" onclick="jumpToLine('+m[1]+')">'+h('✗ '+msg)+'</span>\n':sp('err','✗ '+msg)+'\n';
 }
+// ═══ BLOCK SCOPES ═══
+// A variable declared in a block, a for loop, a catch or a with body hides the outer one of that name (a local, a
+// parameter or a global) only until the block ends. The code generator finds locals by name in one map
+// (localMap), so every `let` writes down what its name meant before (scLog) and the end of the block puts it
+// back. The initial value still sees the outer one: let y = y + 1. A name that meant nothing before keeps its
+// entry, marked stale: programs without a name used twice compile to the same bytes.
+// Also here: `let t: int` without a value starts at zero on every turn of a loop.
+(function(){
+  var G=WasmCodegen.prototype,func0=G.genFunc,block0=G.genBlock,stmt0=G.genStmt,expr0=G.genExpr;
+  function put(g,name,v){if(v===undefined)g.localMap.delete(name);else g.localMap.set(name,v)}
+  // undo the declarations made since the log was `len` long; returns what undoes that
+  function close(g,len){
+    var redo=[];
+    for(var i=g.scLog.length-1;i>=len;i--){
+      var d=g.scLog[i];
+      redo.unshift([d.name,g.localMap.get(d.name)]);
+      if(d.old===undefined&&!g.globalMap.has(d.name))g.scStale.add(d.name);
+      else put(g,d.name,d.old);
+    }
+    return redo;
+  }
+  function scoped(g,run){var len=g.scLog.length;run();close(g,len);g.scLog.length=len}
+  G.genFunc=function(){this.scLog=[];this.scStale=new Set();return func0.apply(this,arguments)};
+  G.genBlock=function(b){var g=this;scoped(g,function(){block0.call(g,b)})};
+  // A finally block run by return / break / continue: the names mean what they mean at the try.
+  G.genOuter=function(len,b){
+    var log=this.scLog,stale=new Set(this.scStale),redo=close(this,len);
+    this.scLog=log.slice(0,len);
+    this.genBlock(b);
+    this.scLog=log;this.scStale=stale;
+    for(var i=0;i<redo.length;i++)put(this,redo[i][0],redo[i][1]);
+  };
+  G.genStmt=function(s){
+    var g=this;
+    if(s.type==='ForStmt'){scoped(g,function(){stmt0.call(g,s)});return}
+    if(s.type!=='VarDecl')return stmt0.apply(this,arguments);
+    var old=g.scStale.has(s.name)?undefined:g.localMap.get(s.name),outer=old!==undefined||g.globalMap.has(s.name);
+    g.scLog.push({name:s.name,old:old});g.scStale.delete(s.name);
+    g.scInit=s.init&&outer?{e:s.init,name:s.name,old:old}:null;
+    stmt0.call(g,s);
+    if(!s.init&&g.loopStack.length){g.genZero(s.declType||s.varType||'int');g.emit(Op.local_set,...eu32(g.getLocal(s.name)))}
+  };
+  G.genExpr=function(e){
+    var c=this.scInit;
+    if(!c||c.e!==e)return expr0.apply(this,arguments);
+    this.scInit=null;
+    var mine=this.localMap.get(c.name);
+    put(this,c.name,c.old);
+    try{return expr0.apply(this,arguments)}finally{this.localMap.set(c.name,mine)}
+  };
+})();
 // ═══ EXACT DIVISION ═══
 // a / b of two ints (or js values) is a num: 7 / 2 is 3.5 wherever it stands. Only where the code says int is
 // it cut toward zero: a variable, parameter or result declared int, an int variable that is assigned, an index,
