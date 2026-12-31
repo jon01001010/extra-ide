@@ -18,6 +18,15 @@ THE AIM
   input, where that is possible. the page never says "proved" when it only tested.
   a program without these words compiles to the same bytes as before.
 
+THE RULE FOR JS
+  emit can import all of js, and that is the main part of emit. so ensures NEVER refuses
+  a function because it uses js, a library, the canvas or anything else. it compiles and
+  runs as always, its promises are checked while it runs, and the page says what it
+  knows:
+    unproven     no proof yet: out of time, no invariant, or a part not built yet.
+    unprovable   it depends on code that emit can't see into, such as js.
+  these are plain facts about the function. they are not errors, and stop nothing.
+
 WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run on dec 31)
   - compile() goes: Lexer, Parser, injectBuiltins, TypeAnnotator, TypeChecker,
     WasmCodegen. later features are added by wrapping prototype methods. ensures can
@@ -43,9 +52,12 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [ ] result means the returned value, only inside ensures. an error if the function
       returns nothing, or if a parameter is called result.
   [ ] each clause must be a bool. errors point at the clause.
-  [ ] a clause may use the parameters, constants, literals, + - * / %, comparisons,
-      && || and !. calls, js, regions and globals are refused for now, with a message
-      that says so. a clause must never change anything.
+  [ ] a clause may use any emit expression that gives a bool, js calls too. what the
+      prover can read: parameters, constants, literals, + - * / %, comparisons, && ||
+      and !. anything else is still checked at run time, and marked unprovable or
+      unproven.
+  [ ] a clause should only look. an assignment in one is an error. a js call in one may
+      change things that emit can't see, so say that in HELP.
   [ ] old programs give the same bytes as before (tests/run-bytes.js).
 
 2. CHECK IT WHILE IT RUNS
@@ -72,8 +84,14 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [ ] four answers and no others:
         proved     for every input that meets requires
         broken     with an input, which is then RUN to confirm it
-        not known  with the reason. the run time check stays
-        not tried  the function uses something from the list in 5
+        unproven   with the reason. the run time check stays
+        unprovable with the js it depends on, by name and line. the run time check stays
+  [ ] js inside a function doesn't end the proof. what js gives back is taken as ANY
+      value of its type, and the rest is proved around it. so this can still be proved:
+        fn roll() int ensures result >= 0 && result <= 9 { return clamp(jsRoll(), 0, 9) }
+      (once calls are done, see 5). it is unprovable only if the promise really hangs
+      on what the js does. a "broken" that needs a made up js value is not confirmed by
+      a run, so it is shown as unprovable, with that value.
   [ ] a requires that no input can meet proves anything. warn about it.
   [ ] show the answer beside the function. it goes away when the code changes.
 
@@ -90,27 +108,49 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   DONE WHEN clamp says proved, abs says broken with its input, every planted fault is
   found, and all the old tests pass.
 
-5. THE LIMITS: go over these together, after 1 to 4
-  for each: leave it, test it only, or prove it. nothing here is decided yet.
-  [ ] calls. use the promise of the called function and not its body. recursion also
-      needs a reason that it ends.
-  [ ] loops. the person writes an invariant: true before, kept by each turn. what does
-      the page show when it is missing?
-  [ ] ending. "proved" means: IF it returns, the promise holds. prove that it ends
-      too, or only say this clearly?
-  [ ] num. decimals round, 0.1 + 0.2 is not 0.3, and nan is not equal to itself.
-      proofs are slow. test only?
-  [ ] big multiplication and division of two unknown ints. may run out of time.
-  [ ] regions and arrays. prove that an index is inside. then its check can be left
-      out, which makes loops faster. a wrong proof here would touch wrong memory, so
-      this comes last and needs the most tests.
-  [ ] globals. what may a function change, and how does it say so?
-  [ ] strings, js, libraries, canvas, async, script blocks. outside: trusted or refused?
+5. THE LIMITS, one at a time, after 1 to 4
+  why there are limits: some questions can't be answered for every program by any tool,
+  and a proof only covers what emit can see and describe exactly.
+  in all of these the function still runs and its promise is still checked.
+  [ ] calls. why: going into every body makes the formula explode, and recursion has no
+      bottom. do: use the promise of the called function: prove its requires at the
+      call, then rely on its ensures. without a promise its result can be anything.
+  [ ] js, libraries, canvas, async, script blocks. why: emit can't see inside. do: any
+      value of its type comes back. js can also call back into emit, so globals and
+      regions can be anything after it. it may throw: then nothing is returned.
+  [ ] trusted promises for js. the person may write requires / ensures on an import. it
+      is checked at every call while it runs, and a proof that uses it says "proved, if
+      NAME keeps its promise". never just "proved".
+  [ ] globals. why: any function might change them between two lines. do: work out which
+      globals each function changes, and forget only those after a call.
+  [ ] loops. why: a loop runs any number of times. do: the person writes an invariant:
+      true before, kept by each turn. without one: unproven, "this loop needs an
+      invariant", with the line. later: guess the easy ones, such as 0 <= i <= n.
+  [ ] recursion and ending. why: no tool can say for every program if it stops. do: say
+      "if it returns, the promise holds", on the page and in HELP. later, maybe: a
+      number that gets smaller each turn, as proof that it ends.
+  [ ] multiplying or dividing two unknown ints. why: too many 64-bit cases. do: the time
+      limit, then unproven, "ran out of time".
+  [ ] num. why: decimals round, 0.1 + 0.2 is not 0.3, and nan is not equal to itself.
+      do: tested first. then try the solver's floats on small functions, and measure.
+  [ ] strings. do: tested first. then only length and equal, if that is worth it.
+  [ ] regions and arrays. why: the proof must follow memory, and two names can mean one
+      place. do: first only prove that an index is inside, and show it.
+  [ ] leaving out the check of a proved index, which makes loops faster. a wrong proof
+      here touches wrong memory, so: last, off unless asked for, and only with every
+      planted fault found.
+  [ ] useless promises. why: the page can't know what was meant. do: warn when a promise
+      is always true whatever the body does (ensures true), or never says result.
   [ ] what we trust: the parser, the formula maker, the solver, WasmCodegen and the
-      browser. the proof is about the emit source, not the wasm bytes. rattle proves
-      its bytes as well, and is far bigger for it. say this in HELP.
-  [ ] a promise can be true and useless (ensures true). can the page point these out?
+      browser. the proof is about the emit source, not the wasm bytes. say it in HELP.
+
+  these can't go away: whether every program ends, what js does inside, what was meant.
 
 ORDER
   1, 2, then the tests for them, and that is useful alone. then 3 and the rest of 4.
-  then we talk about 5.
+  then 5, from the top.
+
+HOW IT IS WORKED ON
+  once an hour, one [ ] from the top, unless one is still being worked on. it is marked
+  [x] with the date and what was found, only when its tests pass. if it can't be
+  finished it stays [ ] with a note of why. work is pushed to the branch emit only.
