@@ -91,9 +91,11 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] a list of plain ints given to js can turn into strings: [1024] became ["hello"].
       dec 31. the runtime no longer guesses. the compiler tells it where the strings are,
       and only when the program keeps strings in an arr. print(list) prints the list.
-  [ ] silent today, should be errors: two functions with one name, two parameters with
-      one name, a type that doesn't exist, break outside a loop, a comment that
-      never ends.
+  [x] silent today, should be errors: two functions with one name, two parameters with
+      one name, a type that doesn't exist, break outside a loop, a comment that never
+      ends. dec 31. all errors now, with a hint for names such as string and number.
+  [ ] the ? types: null in an int? or num? is a broken module, js? and num? can't be
+      returned as js and num, and an int? of 0 equals null.
   [ ] floor, ceil and round of nan or infinity stop the call and try can't catch it.
   [ ] a warning for an index such as grid[(y / 4) * w + x]: the row isn't cut first, so
       it lands in the wrong place, silently. say: write floor(y / 4) * w.

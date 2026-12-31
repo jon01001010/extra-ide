@@ -772,7 +772,7 @@ const TT={INTEGER:'INTEGER',FLOAT:'FLOAT',STRING:'STRING',BOOLEAN:'BOOLEAN',NULL
 const KW=new Set(['fn','let','mut','const','return','if','else','while','for','class','interface','implements','new','this','export','import','from','as','break','continue','use']);
 const TY=new Set(['i32','i64','f32','f64','bool','void','int','num','str','js']);
 class Token{constructor(t,v,l,c){this.type=t;this.value=v;this.line=l;this.col=c}toString(){return this.type+'('+this.value+') @'+this.line+':'+this.col}}
-class Lexer{constructor(s){this.s=s;this.p=0;this.line=1;this.col=1;this.tokens=[]}peek(){return this.p<this.s.length?this.s[this.p]:'\0'}adv(){const c=this.s[this.p++];if(c==='\n'){this.line++;this.col=1}else this.col++;return c}la(n=1){return this.p+n<this.s.length?this.s[this.p+n]:'\0'}skip(){while(this.p<this.s.length){const c=this.peek();if(' \t\r\n'.includes(c)){this.adv();continue}if(c==='/'&&this.la()==='/'){while(this.p<this.s.length&&this.peek()!=='\n')this.adv();continue}if(c==='/'&&this.la()==='*'){this.adv();this.adv();while(this.p<this.s.length){if(this.peek()==='*'&&this.la()==='/'){this.adv();this.adv();break}this.adv()}continue}break}}num(){const sl=this.line,sc=this.col;let n='',f=false;if(this.peek()==='0'&&'xX'.includes(this.la())){n+=this.adv();n+=this.adv();while(/[0-9a-fA-F_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}return new Token(TT.INTEGER,n,sl,sc)}while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}if(this.peek()==='.'&&/[0-9]/.test(this.la())){f=true;n+=this.adv();while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}}if('eE'.includes(this.peek())){f=true;n+=this.adv();if('+-'.includes(this.peek()))n+=this.adv();while(/[0-9]/.test(this.peek()))n+=this.adv()}return new Token(f?TT.FLOAT:TT.INTEGER,n,sl,sc)}str(){const sl=this.line,sc=this.col,q=this.adv();let s='';while(this.p<this.s.length&&this.peek()!==q){if(this.peek()==='\\'){this.adv();const e=this.adv();s+=({n:'\n',t:'\t',r:'\r','\\':'\\','0':'\0'}[e]||e)}else s+=this.adv()}if(this.p<this.s.length)this.adv();return new Token(TT.STRING,s,sl,sc)}id(){const sl=this.line,sc=this.col;let i='';while(/[a-zA-Z0-9_]/.test(this.peek()))i+=this.adv();if(i==='true'||i==='false')return new Token(TT.BOOLEAN,i,sl,sc);if(i==='null')return new Token(TT.NULL,i,sl,sc);if(TY.has(i))return new Token(TT.TYPE,i,sl,sc);if(KW.has(i))return new Token(TT.KEYWORD,i,sl,sc);return new Token(TT.IDENTIFIER,i,sl,sc)}tokenize(){while(this.p<this.s.length){this.skip();if(this.p>=this.s.length)break;const c=this.peek(),sl=this.line,sc=this.col;if(/[0-9]/.test(c)){this.tokens.push(this.num());continue}if(c==='"'||c==="'"){this.tokens.push(this.str());continue}if(/[a-zA-Z_]/.test(c)){this.tokens.push(this.id());continue}const tw=c+this.la();const tm={'->':TT.ARROW,'==':TT.EQ,'!=':TT.NEQ,'<=':TT.LTE,'>=':TT.GTE,'&&':TT.AND,'||':TT.OR,'<<':TT.SHL,'>>':TT.SHR,'??':TT.NULLCOALESCE,'++':TT.PLUSPLUS,'--':TT.MINUSMINUS,'+=':TT.PLUSEQ,'-=':TT.MINUSEQ,'*=':TT.STAREQ,'/=':TT.SLASHEQ};if(tm[tw]){this.adv();this.adv();this.tokens.push(new Token(tm[tw],tw,sl,sc));continue}this.adv();const om={'+':TT.PLUS,'-':TT.MINUS,'*':TT.STAR,'/':TT.SLASH,'%':TT.PERCENT,'&':TT.AMP,'|':TT.PIPE,'^':TT.CARET,'~':TT.TILDE,'!':TT.NOT,'<':TT.LT,'>':TT.GT,'=':TT.ASSIGN,'?':TT.QUESTION,'.':TT.DOT,'(':TT.LPAREN,')':TT.RPAREN,'{':TT.LBRACE,'}':TT.RBRACE,'[':TT.LBRACKET,']':TT.RBRACKET,';':TT.SEMICOLON,':':TT.COLON,',':TT.COMMA};if(om[c])this.tokens.push(new Token(om[c],c,sl,sc));else throw new Error("Unexpected '"+c+"' at "+sl+":"+sc)}this.tokens.push(new Token(TT.EOF,'',this.line,this.col));return this.tokens}}
+class Lexer{constructor(s){this.s=s;this.p=0;this.line=1;this.col=1;this.tokens=[]}peek(){return this.p<this.s.length?this.s[this.p]:'\0'}adv(){const c=this.s[this.p++];if(c==='\n'){this.line++;this.col=1}else this.col++;return c}la(n=1){return this.p+n<this.s.length?this.s[this.p+n]:'\0'}skip(){while(this.p<this.s.length){const c=this.peek();if(' \t\r\n'.includes(c)){this.adv();continue}if(c==='/'&&this.la()==='/'){while(this.p<this.s.length&&this.peek()!=='\n')this.adv();continue}if(c==='/'&&this.la()==='*'){const cl=this.line,cc=this.col;this.adv();this.adv();let end=false;while(this.p<this.s.length){if(this.peek()==='*'&&this.la()==='/'){this.adv();this.adv();end=true;break}this.adv()}if(!end)throw new Error('This comment never ends — close it with */ at '+cl+':'+cc);continue}break}}num(){const sl=this.line,sc=this.col;let n='',f=false;if(this.peek()==='0'&&'xX'.includes(this.la())){n+=this.adv();n+=this.adv();while(/[0-9a-fA-F_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}return new Token(TT.INTEGER,n,sl,sc)}while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}if(this.peek()==='.'&&/[0-9]/.test(this.la())){f=true;n+=this.adv();while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}}if('eE'.includes(this.peek())){f=true;n+=this.adv();if('+-'.includes(this.peek()))n+=this.adv();while(/[0-9]/.test(this.peek()))n+=this.adv()}return new Token(f?TT.FLOAT:TT.INTEGER,n,sl,sc)}str(){const sl=this.line,sc=this.col,q=this.adv();let s='';while(this.p<this.s.length&&this.peek()!==q){if(this.peek()==='\\'){this.adv();const e=this.adv();s+=({n:'\n',t:'\t',r:'\r','\\':'\\','0':'\0'}[e]||e)}else s+=this.adv()}if(this.p<this.s.length)this.adv();else throw new Error('This string never ends — close it with '+q+' at '+sl+':'+sc);return new Token(TT.STRING,s,sl,sc)}id(){const sl=this.line,sc=this.col;let i='';while(/[a-zA-Z0-9_]/.test(this.peek()))i+=this.adv();if(i==='true'||i==='false')return new Token(TT.BOOLEAN,i,sl,sc);if(i==='null')return new Token(TT.NULL,i,sl,sc);if(TY.has(i))return new Token(TT.TYPE,i,sl,sc);if(KW.has(i))return new Token(TT.KEYWORD,i,sl,sc);return new Token(TT.IDENTIFIER,i,sl,sc)}tokenize(){while(this.p<this.s.length){this.skip();if(this.p>=this.s.length)break;const c=this.peek(),sl=this.line,sc=this.col;if(/[0-9]/.test(c)){this.tokens.push(this.num());continue}if(c==='"'||c==="'"){this.tokens.push(this.str());continue}if(/[a-zA-Z_]/.test(c)){this.tokens.push(this.id());continue}const tw=c+this.la();const tm={'->':TT.ARROW,'==':TT.EQ,'!=':TT.NEQ,'<=':TT.LTE,'>=':TT.GTE,'&&':TT.AND,'||':TT.OR,'<<':TT.SHL,'>>':TT.SHR,'??':TT.NULLCOALESCE,'++':TT.PLUSPLUS,'--':TT.MINUSMINUS,'+=':TT.PLUSEQ,'-=':TT.MINUSEQ,'*=':TT.STAREQ,'/=':TT.SLASHEQ};if(tm[tw]){this.adv();this.adv();this.tokens.push(new Token(tm[tw],tw,sl,sc));continue}this.adv();const om={'+':TT.PLUS,'-':TT.MINUS,'*':TT.STAR,'/':TT.SLASH,'%':TT.PERCENT,'&':TT.AMP,'|':TT.PIPE,'^':TT.CARET,'~':TT.TILDE,'!':TT.NOT,'<':TT.LT,'>':TT.GT,'=':TT.ASSIGN,'?':TT.QUESTION,'.':TT.DOT,'(':TT.LPAREN,')':TT.RPAREN,'{':TT.LBRACE,'}':TT.RBRACE,'[':TT.LBRACKET,']':TT.RBRACKET,';':TT.SEMICOLON,':':TT.COLON,',':TT.COMMA};if(om[c])this.tokens.push(new Token(om[c],c,sl,sc));else throw new Error("Unexpected '"+c+"' at "+sl+":"+sc)}this.tokens.push(new Token(TT.EOF,'',this.line,this.col));return this.tokens}}
 // `js` is a type word only where a type can stand (after `:`, `)` or `->`); anywhere else it stays an
 // ordinary identifier, so programs with a variable or library global called `js` keep compiling.
 (function(){
@@ -2803,7 +2803,7 @@ function _emitModLink(fr){
       }
       first=false;
       var kind=n.type==='FunctionDecl'?'fn':n.type==='VarDecl'?'var':n.type==='ImportDecl'?'raw':n.type==='StructDecl'?'struct':n.type==='RegionDecl'?'region':null;
-      if(kind&&m.decls.has(n.name)&&(kind==='struct'||kind==='region'||m.decls.get(n.name).kind==='struct'||m.decls.get(n.name).kind==='region')){var dup=m.decls.get(n.name);E(m,(n.nameRef&&n.nameRef.loc)||n.loc,'"'+n.name+'" is already declared at '+where(dup)+' of this file — every top-level name (fn, let, mut, struct, region) is declared once');return}
+      if(kind&&kind!=='raw'&&m.decls.has(n.name)&&m.decls.get(n.name).kind!=='raw'){var dup=m.decls.get(n.name);E(m,(n.nameRef&&n.nameRef.loc)||n.loc,'"'+n.name+'" is already declared at '+where(dup)+' of this file — every top-level name (fn, let, mut, struct, region) is declared once');return}
       if(!kind||m.decls.has(n.name))return;
       m.decls.set(n.name,{name:n.name,kind:kind,node:n,mod:m,pub:kind==='fn'?!!(n.isPublic||n.exported):(kind==='var'||kind==='struct'||kind==='region')?!!n.isPublic:false,exported:kind==='fn'&&!!n.exported,leak:false,internal:n.name});
     });
@@ -3357,7 +3357,10 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
   // As the original, plus the position of a `region T` parameter (for its error messages).
   P.parseParams=function(){
     const p=[];if(this.check(TT.RPAREN))return p;
-    do{const n=this.expect(TT.IDENTIFIER).value;this.expect(TT.COLON);const l=this.loc(),prm={name:n,type:this.parseType()};if(/^region</.test(prm.type))prm.loc=l;p.push(prm)}while(this.match(TT.COMMA));
+    do{
+      if(this.check(TT.IDENTIFIER)&&p.some(x=>x.name===this.cur().value))throw this.err('Two parameters are called "'+this.cur().value+'" — every parameter needs its own name');
+      const n=this.expect(TT.IDENTIFIER).value;this.expect(TT.COLON);const l=this.loc(),prm={name:n,type:this.parseType()};if(/^region</.test(prm.type)||!_knownType(prm.type))prm.loc=l;p.push(prm)
+    }while(this.match(TT.COMMA));
     return p;
   };
 })();
@@ -9747,6 +9750,61 @@ function _emitInitErrHtml(msg){
   var m=/^(\d+):\d+: /.exec(msg);
   return m?'<span class="err clickable-err" onclick="jumpToLine('+m[1]+')">'+h('✗ '+msg)+'</span>\n':sp('err','✗ '+msg)+'\n';
 }
+// ═══ MISTAKES THAT USED TO PASS ═══
+// A type that does not exist (it became a 32-bit number) and break / continue outside a loop (they did nothing).
+function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|str)?arr$/.test(t)||/^[iu](8|16|32)$/.test(t)||/^region</.test(t)}
+(function(){
+  const LIKE={string:'str',String:'str',text:'str',char:'str',number:'num',Number:'num',float:'num',double:'num',real:'num',integer:'int',long:'int',uint:'int',boolean:'bool',Boolean:'bool',any:'js',object:'js',Object:'js',array:'arr',Array:'arr',list:'arr'};
+  // `fn f() foo {`: read foo as the result type, so that the message is about the type.
+  const tokenize0=Lexer.prototype.tokenize;
+  Lexer.prototype.tokenize=function(){
+    const ts=tokenize0.call(this);
+    for(let i=4;i+1<ts.length;i++){
+      if(ts[i].type!==TT.IDENTIFIER||ts[i-1].type!==TT.RPAREN||ts[i+1].type!==TT.LBRACE)continue;
+      let k=i-2;
+      while(k>1&&ts[k].type!==TT.LPAREN&&ts[k].type!==TT.RPAREN&&ts[k].type!==TT.LBRACE)k--;
+      if(ts[k].type===TT.LPAREN&&k>1&&ts[k-2].type===TT.KEYWORD&&ts[k-2].value==='fn')ts[i].type=TT.TYPE;
+    }
+    return ts;
+  };
+  const annotate0=TypeAnnotator.prototype.annotate;
+  // The structs of the program, noted before the regions are lowered: after that they are gone.
+  const inject0=injectBuiltins;
+  injectBuiltins=function(ast){
+    ast.structNames=new Set(ast.body.filter(n=>n.type==='StructDecl').map(n=>n.name));
+    return inject0.apply(this,arguments);
+  };
+  TypeAnnotator.prototype.annotate=function(prog){
+    const type=(t,what,loc)=>{
+      if(!t||_knownType(t))return;
+      const n=String(t).replace(/\?$/,'');
+      if(prog.structNames&&prog.structNames.has(n))this.fail(what+' has the type '+n+', a struct — a struct only lives in a region: region r: '+n+'[10], and a function takes the region: r: region '+n,loc);
+      this.fail(what+' has the type '+n+', which does not exist'+(Object.hasOwn(LIKE,n)?' — did you mean '+LIKE[n]+'?':' — the types are int, num, str, bool, js, arr, numarr and strarr'),loc);
+    };
+    const scan=(x,loop)=>{
+      if(!x||typeof x!=='object')return;
+      if(Array.isArray(x)){for(const y of x)scan(y,loop);return}
+      switch(x.type){
+        case'StructDecl':case'RegionDecl':case'ImportDecl':return;
+        case'FunctionDecl':
+          for(const p of x.params||[])type(p.type,"Parameter '"+p.name+"' of "+(x.modName||x.name)+'()',p.loc||x.loc);
+          type(x.returnType,'The result of '+(x.modName||x.name)+'()',x.loc);
+          break;
+        case'VarDecl':type(x.varType,"'"+(x.modName||x.name)+"'",x.loc);break;
+        case'BreakStmt':case'ContinueStmt':{
+          const w=x.type==='BreakStmt'?'break':'continue';
+          if(!loop)this.fail(w+' only works inside a loop'+(w==='break'?' — to leave the function write return':''),x.loc);
+          return;
+        }
+        case'WhileStmt':case'ForStmt':loop=true;break;
+      }
+      for(const k in x)if(k!=='loc'&&x[k]&&typeof x[k]==='object')scan(x[k],loop);
+    };
+    scan(prog.body,false);
+    return annotate0.apply(this,arguments);
+  };
+})();
+
 // ═══ for (let x of list) ═══
 // The parser writes it out as the counting loop it stands for, so every later stage only sees a loop it knows:
 //   { let $list = list

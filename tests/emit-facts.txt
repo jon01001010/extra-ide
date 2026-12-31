@@ -110,17 +110,17 @@ export fn f() int { g++
  return g }
 => 8n ; 9n
 
-@@ bug func same name twice
+@@ func same name twice
 fn a() int { return 1 }
 fn a() int { return 2 }
 export fn f() int { return a() }
-=> 2n
+=> ERRORS 2:1: "a" is already declared at line 1 of this file — every top-level name (fn, let, mut, struct, region) is declared once
 
-@@ bug fn and global same name
+@@ fn and global same name
 mut a = 5
 fn a() int { return 1 }
 export fn f() int { return a() + a }
-=> 6n
+=> ERRORS 2:1: "a" is already declared at line 1 of this file — every top-level name (fn, let, mut, struct, region) is declared once
 
 @@ call too few args
 fn a(x: int, y: int) int { return x + y }
@@ -150,17 +150,17 @@ export fn f(x: int) int { return f(x + 1) + 1 }
 export fn f() int { return nope }
 => 0n
 
-@@ bug dup params | 1n,2n
+@@ dup params | 1n,2n
 export fn f(a: int, a: int) int { return a }
-=> 2n
+=> THROWN 1:21: Two parameters are called "a" — every parameter needs its own name
 
-@@ bug unknown param type | 1n
+@@ unknown param type | 1n
 export fn f(a: foo) int { return 1 }
-=> TRAP Cannot convert a BigInt value to a number
+=> THROWN 1:16: Parameter 'a' of f() has the type foo, which does not exist — the types are int, num, str, bool, js, arr, numarr and strarr
 
 @@ unknown return type | 1n
 export fn f(a: int) foo { return 1 }
-=> THROWN 1:21: Expected LBRACE, got IDENTIFIER(foo)
+=> THROWN 1:1: The result of f() has the type foo, which does not exist — the types are int, num, str, bool, js, arr, numarr and strarr
 
 @@ builtin shadowed by fn | -3n
 fn abs(x: int) int { return 77 }
@@ -941,13 +941,13 @@ export fn f() int { let s = "abcd"
 }
 => 2n
 
-@@ bug unterminated comment
+@@ unterminated comment
 export fn f() int { return 1 } /* oops
-=> 1n
+=> THROWN This comment never ends — close it with */ at 1:32
 
 @@ unterminated str
 export fn f() str { return "abc }
-=> THROWN 1:34: Expected RBRACE, got EOF()
+=> THROWN This string never ends — close it with " at 1:28
 
 @@ unicode ident
 export fn f() int { let é = 1
@@ -1316,10 +1316,10 @@ fn g() int { return b }
 export fn f() int { return a }
 => 0n
 
-@@ bug break outside loop
+@@ break outside loop
 export fn f() int { break
  return 1 }
-=> 1n
+=> THROWN 1:21: break only works inside a loop — to leave the function write return
 
 @@ continue in while
 export fn f() int { let i = 0
@@ -1877,3 +1877,8 @@ export fn f() int { let o = [1, 2]
  for (let x of o) { t += 1 }
  return t }
 => 2n
+
+@@ bug int? null
+export fn f() int { let q: int? = null
+ return 1 }
+=> BROKEN

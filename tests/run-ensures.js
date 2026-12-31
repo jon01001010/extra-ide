@@ -4,7 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr
+//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -131,6 +131,20 @@ const TESTS = [
   ['lists to js: plain ints stay ints, whatever text the program has', 'export fn f(x: int) int { let s = "hello"\n let l = [1024, 1030, 2000, 48000]\n let a = "" + JSON.stringify(l)\n let b = "" + l\n let c = "" + JSON.stringify(toJsArray(l))\n let d = "" + l.join("-")\n if (a == "[1024,1030,2000,48000]" && b == "1024,1030,2000,48000" && c == a && d == "1024-1030-2000-48000") { return 1 }\n return 0 }', [[1, 1]]],
   ['lists to js: ints and strings in one list, and strings through arr and int', 'fn g(a: arr) str { return "" + a }\nfn h() arr { return ["r" + 1] }\nexport fn f(x: int) int { let l = [x, "s"]\n l.push("t" + x)\n l[0] = "q"\n let e = []\n e.push("u" + x)\n let i: int = ["v", "w" + x]\n let a = "" + JSON.stringify(l) + JSON.stringify(e) + JSON.stringify(toJsArray(i)) + g(["y" + x]) + h()\n if (a == "[\\"q\\",\\"s\\",\\"t5\\"][\\"u5\\"][\\"v\\",\\"w5\\"]y5r1") { return 1 }\n return 0 }', [[5, 1]]],
   ['strarr err: a mixed list', 'export fn f(x: int) { let w: strarr = ["a", 5] }', /^1:39: A strarr holds strings, but this list also has other values/],
+  ['mistakes: what still passes', '/* a */ fn two(a: i64, b: f64, c: str?) int { return 2 } /**/\n// /* a line\nexport fn f(x: int) int { let n = 0\n while (n < 9) { n++\n if (n == 3) { continue }\n if (n == 5) { break } }\n for (let v of [1, 2]) { if (v == 1) { continue }\n n += v }\n let s = "/* no"\n let a = 3\n let a = n\n return a * 10 + two(1, 2.0, s) }', [[1, 72]]],
+  ['mistake err: two functions with one name', 'fn a() int { return 1 }\nfn a() int { return 2 }\nexport fn f(x: int) int { return a() }', /^2:1: "a" is already declared at line 1 of this file/],
+  ['mistake err: a function and a variable with one name', 'let a = 3\nfn a() int { return 2 }\nexport fn f(x: int) int { return a }', /^2:1: "a" is already declared at line 1/],
+  ['mistake err: two top-level variables with one name', 'let a = 3\nlet a = 4\nexport fn f(x: int) int { return a }', /^2:1: "a" is already declared at line 1/],
+  ['mistake err: two parameters with one name', 'export fn f(x: int, x: int) int { return x }', /^1:21: Two parameters are called "x"/],
+  ['mistake err: a parameter of a type that does not exist', 'export fn f(a: number) int { return 1 }', /^1:16: Parameter 'a' of f\(\) has the type number, which does not exist — did you mean num\?$/],
+  ['mistake err: a variable of a type that does not exist', 'export fn f(x: int) int {\n let a: foo? = null\n return 1 }', /^2:2: 'a' has the type foo, which does not exist — the types are/],
+  ['mistake err: a result of a type that does not exist', 'export fn f(x: int) foo { return 1 }', /The result of f\(\) has the type foo, which does not exist/],
+  ['mistake err: the same with an arrow', 'export fn f(x: int) -> string { return "a" }', /which does not exist — did you mean str\?$/],
+  ['mistake err: a struct as a type', 'struct P { x: int }\nexport fn f(a: P) int { return 1 }', /^2:16: Parameter 'a' of f\(\) has the type P, a struct — a struct only lives in a region/],
+  ['mistake err: break outside a loop', 'export fn f(x: int) int {\n if (x > 1) { break }\n return 1 }', /^2:15: break only works inside a loop — to leave the function write return$/],
+  ['mistake err: continue outside a loop', 'export fn f(x: int) int { for (let i = 0; i < 3; i++) { }\n continue\n return 1 }', /^2:2: continue only works inside a loop$/],
+  ['mistake err: a comment that never ends', 'export fn f(x: int) int { return 1 }\n/* never', /^This comment never ends — close it with \*\/ at 2:1$/],
+  ['mistake err: a string that never ends', 'export fn f(x: int) str { return "abc }', /^This string never ends — close it with " at 1:34$/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],
