@@ -144,7 +144,6 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] a parameter in ensures means its value on ENTRY, also if the body changed it.
   [x] a failure says the function, the clause, its line, and the values:
         clamp broke its promise: result >= lo (line 3), with result = 5, x = 5, lo = 9
-      values of int, num, bool and str are shown. js, lists and regions are not, yet.
   [x] blame the right side: a broken requires points at the caller. jan 1. clamp was called
       wrongly on line 9: it requires lo <= hi (line 2), with ... a call from js, a button
       or RUN has no line, so none is given.
@@ -158,9 +157,12 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       output of RUN. it found abs(smallest int) and Math.abs of it. each call gets a fresh
       program, loops have a step limit, and nothing outside really happens: a call that
       gets to the canvas, sound, network or page ends there, and the result says so.
-  [ ] test functions that take a list, a region or a js value, and those that await.
-      today the result says that they aren't tested.
-  [ ] show js values, lists and regions in the message of a broken promise.
+  [x] test functions that take a list or a js value, and those that await. jan 1. lists
+      and js values are made up too, sleep doesn't wait. Run and Stop end a test.
+  [x] show js values and lists in the message of a broken promise. jan 1.
+  [ ] test functions that take a region. they can't be called from outside: the test needs
+      a small function that fills the region and calls them. today the result says that
+      they aren't tested.
 
 3. PROVE IT: whole numbers, no loops
   [ ] turn each path through the function into a formula: requires, the ifs taken, the

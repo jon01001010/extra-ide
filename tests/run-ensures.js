@@ -202,7 +202,7 @@ const TESTS = [
   ['check: names of the body stay out of it', 'let limit = 9\nexport fn f(x: int) int ensures result == x && x < limit { let limit = 2\n let result = x\n if (x > 1) { let x = 1\n return result }\n return x }', [[5, 5]]],
   ['check: the value is worked out once', 'mut m = 0\nfn tick() int { m = m + 1\n return m }\nexport fn f(x: int) int ensures result > 0 ensures result < 9 { return tick() }', [[5, 1], [5, 2]]],
   ['check: str, num, bool', says('fn g(s: str, n: num) bool ensures result { return s == "a" }', 'g("b", 1.5)'), [[5, 'g broke its promise: result (line 1), with result = false, s = "b", n = 1.5']]],
-  ['check: js and lists', says('fn a(o: js) js ensures result == o { return o }\nfn g(l: numarr) numarr ensures result.length == 2 { return l }', 'g([1.5])'), [[5, 'g broke its promise: result.length == 2 (line 2)']]],
+  ['check: js and lists', says('fn a(o: js) js ensures result == o { return o }\nfn g(l: numarr) numarr ensures result.length == 2 { return l }', 'g([1.5])'), [[5, 'g broke its promise: result.length == 2 (line 2), with result = [1.5], l = [1.5]']]],
   ['check: a region parameter', says('region q: int[9]\nfn g(r: region int, i: int) int ensures r[i] == result { r[i] = 4\n i = i + 1\n return 3 }', 'g(q, x)'), [[5, 'g broke its promise: r[i] == result (line 2), with result = 3, i = 5']]],
   ['check: a callback from js, a throw of its own', 'fn g(x: int) int requires x < 2 { return x }\nfn h(x: int) int ensures result > 9 { throw "mine" }\nexport fn f(x: int) str { try { if (x == 1) { h(1) }\n [1, 2].map(fnRef(g)) } catch (e) { return e.message }\n return "fine" }', [[1, 'mine'], [5, 'g was called wrongly: it requires x < 2 (line 1), with x = 2']]],
   ['check err: ?? in a clause', 'export fn f(x: int) requires x ?? 0 == 5 { }', /What requires says must be a bool, but this is an int/],
@@ -322,15 +322,38 @@ const TESTS = [
     ['the page is not touched', 'fn g(x: int) int ensures result == x { if (x > 50) { document.title = "x" }\n print(x)\n return x }', /^✓ g — kept its promises with \d+ inputs; \d+ got as far as document and ended there$/],
     ['js that changes nothing runs', 'fn g(x: int) int ensures result >= 0 { return Math.abs(x % 100) }', /^✓ g — kept/],
     ['each call starts afresh', 'mut m = 0\nfn g(x: int) int ensures result == 1 { m = m + 1\n return m }', /^✓ g — kept/],
-    ['js values and await', 'fn g(o: js) int ensures result > 0 { return 1 }\nfn h(x: int) int ensures result > 0 { await sleepMs(1)\n return 1 }', /^– g — not tested: no values can be made up yet for o, which is a js value\n– h — not tested: it waits \(await\)$/],
+    ['a list', 'fn g(l: arr) int ensures result >= 0 { let t = 0\n for (let x of l) { t = t + x }\n return t }', /^✗ g\(\[-1\]\) — g broke its promise: result >= 0 \(line 1\), with result = -1, l = \[-1\]$/],
+    ['a list of strings is made short', 'fn g(l: strarr) str ensures result != "b" { if (l.length > 2) { return l[2] }\n return "" }', /^✗ g\(\["", "", "b"\]\) — .*l = \["","","b"\]$/],
+    ['a list of nums', 'fn g(l: numarr) num requires l.length > 0 ensures result < 50.0 { return l[0] }', /^✗ g\(\[5\d(\.\d+)?\]\) — /],
+    ['a js value', 'fn g(o: js) bool ensures result { return o.x != 1 }', /^✗ g\({"x":1}\) — .*o = {"x":1}$/],
+    ['a list changed by the function is fresh each time', 'fn g(l: arr) arr requires l.length < 3 ensures result.length < 4 { l.push(1)\n return l }', /^✓ g — kept/],
+    ['null for a str?', 'fn g(s: str?) str ensures result != "none" { return s ?? "none" }', /^✗ g\(null\) — .*s = null$/],
+    ['await', 'fn g(x: int) int ensures result > 0 { await sleep(5000)\n return x }', /^✗ g\(0\) — /],
+    ['await, promises that hold', 'fn g(x: int) int ensures result == x { await sleep(5000)\n return x }', /^✓ g — kept its promises with 1000 inputs$/],
+    ['a region', 'fn g(r: region int) ensures r[0] == 0 { }', /^– g — not tested: no values can be made up yet for r, which is a region of int$/],
     ['other files', '//// file: main.emit\nimport lib\nexport fn run() { lib.g(1) }\n//// file: lib.emit\npublic fn g(x: int) int ensures result > 0 { return x }', /^✗ (lib\.)?g\(0\) — g broke its promise: result > 0 \(lib\.emit, line 1\)/],
   ];
   for (const [label, src, want] of TESTED) {
     if (FILTER && ('tested: ' + label).indexOf(FILTER) < 0) continue;
-    const go = () => page.evaluate(s => { const t = _promiseTest(s); try { return t.fns.map(f => t.one(f)).map(x => x.mark + ' ' + x.text).join('\n'); } finally { t.done(); } }, src);
+    const go = () => page.evaluate(async s => { const t = _promiseTest(s), o = []; try { for (const f of t.fns) { const x = await t.one(f); o.push(x.mark + ' ' + x.text); } return o.join('\n'); } finally { t.done(); } }, src);
     const out = await go(), again = await go();
     if (want.test(out.split(label === 'a wrong call further in' ? /^.*\n(?=✗)/ : '\0').pop()) && out === again && !/prove/i.test(out)) { passed++; console.log('PASS  tested: ' + label); }
     else { failed++; console.log('FAIL  tested: ' + label + '\n      ' + out + (out === again ? '' : '\n      then ' + again)); }
+  }
+  if (!FILTER || 'tested: Run in the middle of it'.includes(FILTER)) {
+    const out = await page.evaluate(async () => {
+      _projLoad('fn g(x: int) int ensures result == x { for (let i = 0; i < 2000; i++) { x = x + 0 }\n await sleep(1)\n return x }\nexport fn run() { print(4) }');
+      await compileAndRun();
+      const test = _testRun();
+      await new Promise(r => setTimeout(r, 30));
+      const was = !!_tpNow;
+      await compileAndRun(); await test;
+      const a = document.getElementById('tab-output').innerText, n = document.querySelectorAll('#tab-output').length;
+      const t2 = _testRun(); await new Promise(r => setTimeout(r, 30)); stopProgram(); await t2;
+      return { was, a, n, n2: document.querySelectorAll('#tab-output').length, now: _tpNow, b: document.getElementById('tab-output').innerText };
+    });
+    const ok = out.was && /✓ run\(\) = /.test(out.a) && !/Promises, tested/.test(out.a) && out.n === 1 && out.n2 === 1 && out.now === null && /Ended before all were tested/.test(out.b);
+    if (ok) { passed++; console.log('PASS  tested: Run in the middle of it'); } else { failed++; console.log('FAIL  tested: Run in the middle of it\n      ' + JSON.stringify(out)); }
   }
   if (!FILTER || 'tested: in the page'.includes(FILTER)) {
     const out = await page.evaluate(async () => {

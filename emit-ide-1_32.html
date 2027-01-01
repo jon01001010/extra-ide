@@ -412,7 +412,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>ensures</code> is checked at every <code>return</code>. <code>result</code> is the returned value, and a parameter means the value it had when the function was called. A function that throws gives no result, so nothing is checked then.</p>
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
-<p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there. Functions that take a list, a region or a JS value, or that <code>await</code>, are not tested yet.</p>
+<p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there. Functions that take a region are not tested yet.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code> and <code>result</code> are ordinary names.</p>
 
@@ -895,6 +895,7 @@ _JS_CONV_IMPORTS.__jsCallV=[[['f','js'],['label','str'],['n','int']],'js'];     
 _JS_CONV_IMPORTS.__jsArr=[[['h','js'],['n','int']],'js'];                       // h=0: new [] ; push n arg slots; returns the array
 _JS_CONV_IMPORTS.__jsObj=[[['h','js'],['n','int']],'js'];                       // h=0: new {} ; set n (key,value) slot pairs; returns the object
 _JS_CONV_IMPORTS.__jsGlobal=[[['namePtr','str']],'js'];                         // window[name] (normally injected by injectBuiltins)
+_JS_CONV_IMPORTS.__jsShow=[[['h','js']],'str'];
 _JS_CONV_IMPORTS.__strCat=[[['a','str'],['b','str']],'str'];
 _JS_CONV_IMPORTS.__strOfInt=[[['x','int']],'str'];
 _JS_CONV_IMPORTS.__strOfNum=[[['x','num']],'str'];
@@ -7160,6 +7161,12 @@ function _jsCallImport(name,outputLog){
       for(var i=0;i<n;i++)o[_readArg(i*2)]=_readArg(i*2+1);
       return(h===0n)?_handleFor(o):h;
     };
+    case'__jsShow':return function(h){ /* a value in the message of a broken promise */
+      var v=_handleVal(h),t;
+      try{t=JSON.stringify(v,function(k,x){return typeof x==='number'&&!isFinite(x)?String(x):x})}catch(e){}
+      t=String(t===undefined||typeof v==='number'?v:t);
+      return _writeStr(t.length>80?t.slice(0,77)+'...':t);
+    };
     case'__strCat':return function(a,b){return _writeStr(_readStr(a)+_readStr(b))};
     case'__strOfInt':return function(x){var v=_handleLive(Number(x));return _writeStr(v===undefined?x.toString():String(v))};
     case'__strOfNum':return function(x){return _writeStr(String(x))};
@@ -9861,7 +9868,10 @@ function _clauseIf(fn,c,shown){
   const pre=c.kind==='requires',text=new StringLiteral((pre?': it requires ':fn.name+' broke its promise: ')+c.text+' (line '+L.line+')',L);
   if(pre)c.from=new StringLiteral('',L); /* becomes the line of the call: see annotate */
   let m=pre?add(add(new StringLiteral(fn.name+' was called wrongly',L),c.from),text):text;
-  shown.filter(p=>/^(int|num|bool|str)$/.test(p.type)).forEach((p,i)=>{const q=p.type==='str'?'"':'';m=add(add(m,new StringLiteral((i?', ':', with ')+p.name+' = '+q,L)),id(p.name));if(q)m=add(m,new StringLiteral(q,L))});
+  shown.filter(p=>/^(int|num|bool|str\??|js\??|(num|str)?arr)$/.test(p.type)).forEach((p,i)=>{
+    const q=p.type==='str'?'"':'',v=id(p.name),x=/^(int|num|bool|str)$/.test(p.type)?v:p.type==='str?'?new BinaryExpr('??',v,new StringLiteral('null',L),L):Object.assign(new Z('ShowExpr',L),{operand:v});
+    m=add(add(m,new StringLiteral((i?', ':', with ')+p.name+' = '+q,L)),x);if(q)m=add(m,new StringLiteral(q,L));
+  });
   c.message=text;
   const no=new UnaryExpr('!',c.expr,L);
   c.expr.clause=c.kind;
@@ -9944,6 +9954,10 @@ function _clauseInto(fn,list){
   };
   const A=TypeAnnotator.prototype,a0=A.a,annotate0=A.annotate,C=TypeChecker.prototype,cn0=C.cn;
   A.a=function(e){
+    if(e&&e.type==='ShowExpr'){ /* a js value or a list, as text for the message */
+      this.a(e.operand);this.want(e.operand,'js');this.need('__jsShow');
+      return e.exprType='str';
+    }
     const c=e&&e.clause,t=a0.apply(this,arguments); /* ?? may turn e into another node */
     if(!c)return t;
     this.clauseWord=c;
@@ -9979,6 +9993,7 @@ function _clauseInto(fn,list){
   G.genFunc=function(){this.promise=null;this.calls=[];return func0.apply(this,arguments)};
   // $at is set after the arguments are worked out (they may hold such calls themselves), just before the call.
   G.genExpr=function(e){
+    if(e&&e.type==='ShowExpr'){this.genExpr(e.operand,'int');this.jsImportCall('__jsShow');return}
     const f=e&&e.type==='CallExpr'&&!e.jsCall&&!e.arrOp&&e.callee.type==='IdentifierExpr'&&this.lookupFuncNode(e.callee.name),cs=this.calls;
     if(!f||!f.asks||!e.loc||cs.some(c=>c.e===e))return expr0.apply(this,arguments);
     const n=cs.length;
@@ -11014,13 +11029,14 @@ const isInt=t=>t==='int'||t==='i64'||t==='js'||t==='arr'||t==='numarr'||t==='str
 // there, and the result says so. The program on the screen is stopped first: both use the same runtime.
 var _TP_STD=/^(print|printNum|printStr|log|abs|min|max|sqrt|sin|cos|tan|asin|acos|atan|ln|exp|pow|floor|ceil|round|sign|absNum|minNum|maxNum|lerp|clamp|dist|collides|random|randInt|now|PI|TAU|E|toJsArray|fnRef|toStr|toNum|toInt|isNull|typeOf|jsLen|jsAt|jsGet|jsKeys|emptyObj|newArray|getItem|setItem|getNumItem|setNumItem|push|pop|arrayLen|intToStr|numToStr|strLen|strConcat|substr|strEq|charAt)$/;
 var _TP_JS=/^(Math|Number|String|Boolean|Object|Array|JSON|BigInt|Map|Set|Date|RegExp|Symbol|Intl|parseInt|parseFloat|isNaN|isFinite|NaN|Infinity|undefined|encodeURIComponent|decodeURIComponent)$/;
+var _TP_OFF={off:true},_tpNow=null; /* _tpNow: the test that is running. Run and Stop end it */
 function _tpOutside(name){var e=new Error(name);e.outside=name;throw e}
 function _tpImports(r){
   const o=buildImportObject(r.imports,[]);
   for(const i of r.imports){
     const m=o[i.module];if(!m||!m[i.name])continue;
     if(i.module==='std'){
-      if(/^(print|printNum|printStr|log)$/.test(i.name))m[i.name]=()=>{};
+      if(/^(print|printNum|printStr|log)$/.test(i.name)||i.name==='sleep')m[i.name]=()=>i.name==='sleep'?_js_returnWrap(Promise.resolve()):undefined;
       else if(!i.name.startsWith('__')&&!_TP_STD.test(i.name))m[i.name]=()=>_tpOutside(i.name+'()');
     }else if(i.module==='js'){if(!_TP_JS.test(i.name))m[i.name]=()=>_tpOutside(i.name+'()')}
     else if(i.name==='__jsGlobal'){
@@ -11030,17 +11046,45 @@ function _tpImports(r){
   }
   return o;
 }
-function _tpShow(v,t){return t==='str'?JSON.stringify(v):t==='bool'?(v?'true':'false'):Object.is(v,-0)?'-0':String(v)}
+var _TP_ELEM={arr:'int',numarr:'num',strarr:'str'};
+function _tpShow(v,t){
+  if(_TP_ELEM[t])return'['+v.map(x=>_tpShow(x,_TP_ELEM[t])).join(', ')+']';
+  if(t==='js')return typeof v==='object'&&v?JSON.stringify(v):typeof v==='string'?JSON.stringify(v):String(v);
+  if(v===null)return'null';
+  t=t.replace('?','');
+  return t==='str'?JSON.stringify(v):t==='bool'?(v?'true':'false'):Object.is(v,-0)?'-0':String(v)}
 // One call. → {kind: 'ok' | 'no' (requires turned it down) | 'broken' | 'stop' | 'outside', msg}
-function _tpCall(t,f,args){
+function _tpArg(v,t){
+  if(t==='js')return _handleFor(v&&typeof v==='object'?structuredClone(v):v);
+  if(t==='str'||t==='str?')return v===null?0:_writeStr(v);
+  if(t==='bool')return+v;
+  if(!_TP_ELEM[t])return v;
+  const id=_arrNew(v.length),a=_arrGet(id);
+  v.forEach((x,i)=>{a[i]=t==='numarr'?x:_aInt(t==='arr'?x:BigInt(_writeStr(x)))});
+  return id;
+}
+async function _tpCall(t,f,args){
+  if(performance.now()-t.breath>40){ /* let the page breathe: buttons work during a test */
+    await new Promise(go=>setTimeout(go,0));
+    if(t.off)throw _TP_OFF;
+    t.breath=performance.now();
+  }
   try{
     const inst=new WebAssembly.Instance(t.mod,_tpImports(t.r));
     _wasmMem=inst.exports.memory;
     const bad=_emitInitRun(inst);
     if(bad)return{kind:'stop',msg:bad};
-    _emitCallExport(inst,f.name,args.map((v,i)=>f.params[i].type==='str'?_writeStr(v):f.params[i].type==='bool'?+v:v));
+    const sent=args.map((v,i)=>_tpArg(v,f.params[i].type.replace('js?','js')));
+    if(!f.isAsync)_emitCallExport(inst,f.name,sent);
+    else{
+      const sc=_scopeEnter(true);let timer;
+      try{await Promise.race([_emitEnter(inst.exports[_ncExport(inst,f.name)],sent,true),new Promise((_,no)=>{timer=setTimeout(()=>no(new Error('it waits and waits')),300)})])}
+      finally{clearTimeout(timer);if(!t.off)_scopeExit(sc)}
+      if(t.off)throw _TP_OFF;
+    }
     return{kind:'ok'};
   }catch(e){
+    if(t.off)throw _TP_OFF;
     if(e&&e.outside)return{kind:'outside',msg:e.outside};
     const m=_errMsg(e);
     if(m.startsWith((f.modName||f.name)+' was called wrongly: '))return{kind:'no'};
@@ -11065,10 +11109,14 @@ function _tpPools(prog,f){
     for(const k in x)if(k!=='loc'&&x[k]&&typeof x[k]==='object')scan(x[k]);
   };
   scan(f.body);(f.clauses||[]).forEach(c=>scan(c.expr));scan(prog.body.filter(x=>x!==f));
-  return{int:[...I],num:[...N],str:[...T],bool:[false,true]};
+  const int=[...I],num=[...N],str=[...T],list=(p,more)=>[[],...p.slice(0,12).map(v=>[v]),[p[0],p[0]],[p[1],p[2],p[3]],[p[3],p[2],p[1]],...more];
+  return{int,num,str,bool:[false,true],'str?':[null,...str],arr:list(int,[[1n,2n,3n,4n,5n],[max,1n],[-max-1n,-1n]]),numarr:list(num,[[1.5,2.5],[1e300,1e300]]),strarr:list(str,[]),
+    js:[null,undefined,0,1,-1,1.5,NaN,'','a','abc','12',true,false,[],[1],[1,2,3],['a','b'],{},{x:1},{x:1,y:2},{name:'a'},[{x:1}]]};
 }
 function _tpRandom(rnd,t,pool){
-  if(rnd()<0.35)return pool[Math.floor(rnd()*pool.length)];
+  const any=p=>p[Math.floor(rnd()*p.length)];
+  if(t==='js'||rnd()<0.35)return any(pool[t]);
+  if(_TP_ELEM[t]){const l=[];for(let i=Math.floor(rnd()**1.5*9);i>0;i--)l.push(_tpRandom(rnd,_TP_ELEM[t],pool));return l}
   if(t==='bool')return rnd()<0.5;
   if(t==='int'){ /* small ones as often as large ones */
     const bits=1+Math.floor(rnd()**1.5*63);let v=0n;
@@ -11080,6 +11128,13 @@ function _tpRandom(rnd,t,pool){
   return s;
 }
 function* _tpSmaller(v,t){
+  if(t==='js'){for(const x of [null,0,'',false,[],{}]){if(JSON.stringify(x)===JSON.stringify(v)&&typeof x===typeof v)return;yield x}return}
+  if(t==='str?'){if(v===null)return;yield null;t='str'}
+  if(_TP_ELEM[t]){
+    for(let n=v.length;n>0;n>>=1)for(let i=0;i<v.length;i+=n)yield v.slice(0,i).concat(v.slice(i+n));
+    for(let i=0;i<v.length;i++)for(const x of _tpSmaller(v[i],_TP_ELEM[t])){const w=v.slice();w[i]=x;yield w}
+    return;
+  }
   if(t==='bool'){if(v)yield false;return}
   if(t==='str'){
     if(!v)return;
@@ -11100,31 +11155,31 @@ function* _tpSmaller(v,t){
   if(Math.trunc(v)!==v)yield Math.trunc(v);
   for(let d=v/2,i=0;i<60&&d!==0;d/=2,i++)if(Math.abs(v-d)<Math.abs(v)&&(Number.isInteger(v-d)||i<4))yield v-d;
 }
-function _tpOne(t,f){
-  const ps=f.params,name=f.modName||f.name,no=ps.find(p=>!/^(int|num|str|bool)$/.test(p.type)),res={name,tried:0,ok:0,no:0,stop:0,outside:0};
-  if(f.isAsync)return Object.assign(res,{skip:'it waits (await)'});
-  if(no)return Object.assign(res,{skip:"no values can be made up yet for "+no.name+', which is '+(no.type==='js'?'a js value':(/^arr/.test(no.type)?'an ':'a ')+no.type.replace(/^region<(.*)>$/,'region of $1'))});
+async function _tpOne(t,f){
+  const ps=f.params.map(p=>({name:p.name,type:p.type.replace('js?','js')})),name=f.modName||f.name,no=ps.find(p=>!/^(int|num|str\??|bool|js|(num|str)?arr)$/.test(p.type)),res={name,tried:0,ok:0,no:0,stop:0,outside:0};
+  if(f.isAsync&&!_jspiOk())return Object.assign(res,{skip:'this browser has no await in WebAssembly'});
+  if(no)return Object.assign(res,{skip:"no values can be made up yet for "+no.name+', which is '+'a '+no.type.replace(/^region<(.*)>$/,'region of $1')});
   const pool=_tpPools(t.r.ast,f);let seed=1;
   const rnd=()=>{seed=seed+0x6D2B79F5|0;let x=Math.imul(seed^seed>>>15,1|seed);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296};
   const seen=new Set(),end=performance.now()+2000,key=a=>a.map((v,i)=>_tpShow(v,ps[i].type)).join();
-  const run=args=>{
+  const run=async args=>{
     const k=key(args);if(seen.has(k))return null;
     seen.add(k);
-    const c=_tpCall(t,f,args);
+    const c=await _tpCall(t,f,args);
     res.tried++;
     if(c.kind!=='broken')res[c.kind]++;
     if(c.kind==='outside')res.what=c.msg;
     if(c.kind==='stop'&&!res.stopAt){res.stopAt=args;res.stopMsg=c.msg}
     return c;
   };
-  const found=(args,c)=>{
+  const found=async(args,c)=>{
     const same=m=>m.replace(/, with [^]*$/,''),what=same(c.msg);
     for(let go=true,left=600;go&&left>0;){
       go=false;
       for(let i=0;i<args.length&&!go;i++)for(const v of _tpSmaller(args[i],ps[i].type)){
         if(left--<=0)break;
         const a=args.slice();a[i]=v;
-        const d=_tpCall(t,f,a);
+        const d=await _tpCall(t,f,a);
         if(d.kind==='broken'&&same(d.msg)===what){args=a;c=d;go=true;break}
       }
     }
@@ -11136,18 +11191,18 @@ function _tpOne(t,f){
   const tries=function*(){
     if(all<=700)for(let n=0;n<all;n++){let k=n;yield pools.map(p=>{const v=p[k%p.length];k=Math.floor(k/p.length);return v})}
     else for(let n=0;n<500;n++)yield pools.map(p=>p[Math.floor(rnd()*p.length)]);
-    if(ps.length)for(let n=0;n<3000;n++)yield ps.map(p=>_tpRandom(rnd,p.type,pool[p.type]));
+    if(ps.length)for(let n=0;n<3000;n++)yield ps.map(p=>_tpRandom(rnd,p.type,pool));
   };
   for(const args of tries()){
-    const c=run(args);
+    const c=await run(args);
     if(c&&c.kind==='broken')return found(args,c);
     if(res.ok>=1000||performance.now()>end)break;
   }
   // infinity and nan last: they break most promises about nums, and the others say more
   const ni=ps.map((p,i)=>p.type==='num'?i:-1).filter(i=>i>=0);
   for(const i of ni)for(const v of [1/0,-1/0,NaN]){
-    const c=run(ps.map((p,j)=>j===i?v:p.type==='num'?1:p.type==='int'?1n:p.type==='str'?'a':true));
-    if(c&&c.kind==='broken'){res.odd=true;return found(ps.map((p,j)=>j===i?v:p.type==='num'?1:p.type==='int'?1n:p.type==='str'?'a':true),c)}
+    const c=await run(ps.map((p,j)=>j===i?v:p.type==='num'?1:p.type==='int'?1n:p.type==='str'?'a':pool[p.type][1]));
+    if(c&&c.kind==='broken'){res.odd=true;return found(ps.map((p,j)=>j===i?v:p.type==='num'?1:p.type==='int'?1n:p.type==='str'?'a':pool[p.type][1]),c)}
   }
   return res;
 }
@@ -11165,11 +11220,14 @@ function _promiseTest(source){
   _clauseTest=true;
   try{r=compile(source,'wasm32')}finally{_clauseTest=false}
   if(r.errors.length)throw new Error(r.errors[0]);
-  const t={r,mod:new WebAssembly.Module(r.wasm)},mem=_wasmMem,out=document.getElementById('tab-output'),aside=document.createElement('div');
+  const t={r,breath:performance.now(),mod:new WebAssembly.Module(r.wasm)},mem=_wasmMem,out=document.getElementById('tab-output'),aside=document.createElement('div');
   if(out){out.id='';aside.id='tab-output';aside.style.display='none';document.body.appendChild(aside)} /* messages of the runtime */
-  const done=()=>{if(out){aside.remove();out.id='tab-output'}_wasmMem=mem};
-  return{fns:r.ast.body.filter(f=>f.type==='FunctionDecl'&&f.clauses),one:f=>{const x=_tpOne(t,f);return Object.assign(x,_tpText(x,f))},done};
+  const done=()=>{if(t.off)return;t.off=true;_tpNow=null;if(out){aside.remove();out.id='tab-output'}_wasmMem=mem};
+  _tpNow={done};
+  return{fns:r.ast.body.filter(f=>f.type==='FunctionDecl'&&f.clauses),one:async f=>{const x=await _tpOne(t,f);return Object.assign(x,_tpText(x,f))},done};
 }
+stopProgram=(f=>function(){if(_tpNow)_tpNow.done();return f.apply(this,arguments)})(stopProgram);
+compileAndRun=(f=>function(){if(_tpNow)_tpNow.done();return f.apply(this,arguments)})(compileAndRun);
 async function _testRun(){
   const out=document.getElementById('tab-output'),line=(c,s)=>{const d=document.createElement('div');d.className=c;d.style.whiteSpace='pre-wrap';d.textContent=s;box.appendChild(d)};
   stopProgram();
@@ -11182,11 +11240,13 @@ async function _testRun(){
     for(const f of t.fns){
       setStatus('idle','Testing '+(f.modName||f.name)+'…');
       await new Promise(go=>setTimeout(go,0));
-      const x=t.one(f);
+      if(!_tpNow)throw _TP_OFF;
+      const x=await t.one(f);
       if(x.args)bad++;
       line(x.args?'err':x.mark==='✓'?'ok':'dim',x.mark+' '+x.text);
     }
-  }finally{t.done()}
+  }catch(e){if(e!==_TP_OFF)throw e;line('dim','Ended before all were tested.');return}
+  finally{t.done()}
   line('dim','Tested, not proved: other inputs may still break a promise. The program was stopped; Run starts it again.');
   window._wi=null;
   setStatus(bad?'err':'ok',bad?bad+' broken promise'+(bad>1?'s':''):'Promises tested');
