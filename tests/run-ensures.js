@@ -4,6 +4,7 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
+//   6. read: what requires and ensures may look like (nothing runs them yet)
 //   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed, null and 0,
 //      rounding nan and infinity, the warning for a row that is not cut
 //
@@ -162,6 +163,28 @@ const TESTS = [
   ['row warn: (y / 4) * w + x', 'export fn f(y: int) int { let g = newArray(99)\n return g[(y / 4) * 8 + 1] }', { warn: /^2:\d+: This index multiplies a division that is not whole.*Write floor\(a \/ b\) \* w/ }],
   ['row warn: x + w * (y / 4 + 1), in a region', 'region r: int[99]\nexport fn f(y: int) { r[1 + 8 * (y / 4 + 1)] = 1 }', { warn: /^2:\d+: This index multiplies/ }],
   ['row warn: none for floor, x / 4 alone, (y / 4) * w alone', 'region r: int[99]\nexport fn f(y: int) int { return r[floor(y / 4) * 8 + 1] + r[y * 8 + y / 4] + r[(y / 4) * 8] + r[(y + 1) / 2] }', { warn: null }],
+  ['read: clauses in any order, on lines', 'export fn f(x: int) int\n  ensures result > 0\n  requires x > 0 && x < 99\n  ensures result >= x || x == 3\n{\n  return x + 1\n}', [[5, 6]]],
+  ['read: after ->, without a result type, with ; and comments', 'fn g(x: int) requires (x > 0); { }\nexport fn f(x: int) -> int // a promise {\n /* requires nothing { */ requires x > 0; ensures result == x // {\n{ g(x)\n return x }', [[5, 5]]],
+  ['read: the words are ordinary names elsewhere', 'let Ensures = 3\nfn requires(ensures: int) int { let result = ensures\n return result + Ensures }\nexport fn f(requires: int) int requires requires > 0 { return requires(requires) }', [[5, 10]]],
+  ['read: parameters and result come before globals of any case', 'let X = "a"\nlet Result = true\nexport fn f(x: int) int REQUIRES x > 0 Ensures RESULT > 0 && x < 9 { return x }', [[5, 5]]],
+  ['read: a let of the body stays out of the clause', 'let limit = 9\nexport fn f(x: int) int requires x < limit ensures result > limit { let limit = 2\n let result = x + limit\n return result }', [[5, 7]]],
+  ['read: js, strings, objects and lists', 'export fn f(x: int) int requires Number.isInteger(x) && check({x: x, Y: "a{b"}) requires [1, 2].length == 2 ensures Math.abs(result) > 0 { return x }', [[5, 5]]],
+  ['read: results of other types', 'fn a(o: js) js ensures result != null { return o }\nfn b() str? ensures result == null || result != "" { return null }\nfn c() numarr ensures result.length > 1 { return [1.5, 2.5] }\nexport fn f(x: int) int { return x }', [[5, 5]]],
+  ['read: regions', 'struct Ball { x: int, y: int }\nregion balls: Ball[9]\nregion q: int[9]\nexport fn f(x: int) int requires balls[x].x == 0 && q.length > x ensures q[result] == 0 { return x }', [[5, 5]]],
+  ['read: names of other files', '//// file: main.emit\nimport game.rules\nexport fn f(x: int) int\n  requires rules.OK(x) && x < rules.limit\n  ensures Rules.ok(Result)\n{ return x }\n//// file: game/rules.emit\npackage game\npublic let Limit = 9\npublic fn ok(x: int) bool requires x < LIMIT { return x > 0 }', [[5, 5]]],
+  ['read: nothing checks them yet, and a warning says so', '\nexport fn f(x: int) int requires x > 0 { return x }', { warn: /^2:\d+: requires and ensures are only read for now/ }],
+  ['read: the warning names its file', '//// file: main.emit\nimport lib\nexport fn f(x: int) int { return lib.g(x) }\n//// file: lib.emit\npublic fn g(x: int) int\n requires x > 0 { return x }', { warn: /^lib\.emit:2:2: requires/ }],
+  ['read err: a private name of another file', '//// file: main.emit\nimport lib\nexport fn f(x: int) int requires lib.hid > x { return x }\n//// file: lib.emit\nlet hid = 9', /main\.emit:2:\d+: "hid" is private/],
+  ['read err: a clause that is not a bool', 'export fn f(x: int) int\n requires x\n{ return x }', /^2:11: What requires says must be a bool, but this is an int — write x != 0/],
+  ['read err: an assignment', 'export fn f(x: int) int requires x = 3 { return x }', /A clause only looks: requires can't change a variable \(to compare, write ==\)/],
+  ['read err: an assignment inside', 'export fn f(x: int) int ensures result > x++ { return x }', /A clause only looks: ensures can't change a variable$/],
+  ['read err: result of nothing', 'export fn f(x: int) ensures result > 1 { }', /^1:29: This function returns nothing, so there is no result/],
+  ['read err: a parameter called result', 'export fn f(result: int) int ensures result > 1 { return 1 }', /rename the parameter/],
+  ['read err: result in requires', 'export fn f(x: int) int requires result > 1 { return 1 }', /only ensures can use it/],
+  ['read err: result in the body', 'export fn f(x: int) int ensures result > 1 { return result }', /'result' is the returned value in ensures, not in the body/],
+  ['read err: no condition', 'export fn f(x: int) requires { }', /requires needs a condition before the \{/],
+  ['read err: half a condition', 'export fn f(x: int) int\n requires x >\n{ return 1 }', /^3:1: The requires clause stops too early/],
+  ['read err: a word like it', 'export fn f(x: int) int require x > 1 { return 1 }', /"require" means nothing here — a promise is written requires/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],

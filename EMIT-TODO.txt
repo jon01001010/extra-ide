@@ -114,22 +114,26 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       module. dec 31. also found: an if and else that both return, and while (true),
       gave broken modules too. they work now. a try as the last statement still gives 0
       when it falls through, as before.
-  [ ] parse requires and ensures between the return type and the block. any number of
-      each, in any order. store them on FunctionDecl.
-  [ ] they are words only in that place, so old programs that use them as names work.
-  [ ] result means the returned value, only inside ensures. an error if the function
+  [x] parse requires and ensures between the return type and the block. any number of
+      each, in any order. store them on FunctionDecl. jan 1. they also stand in front of
+      the body as ordinary statements, so names, files, js, async and try work in them
+      without extra code. nothing checks them yet: a warning says so until part 2.
+  [x] they are words only in that place, so old programs that use them as names work.
+  [x] result means the returned value, only inside ensures. an error if the function
       returns nothing, or if a parameter is called result.
-  [ ] names in a clause: the parameters come first, also when a global has the same name
+  [x] names in a clause: the parameters come first, also when a global has the same name
       in another case. strings in a clause, names of other files, and result / requires /
-      ensures in any case. (EMIT.md part 7: today the case pass would pick the global.)
-  [ ] each clause must be a bool. errors point at the clause.
-  [ ] a clause may use any emit expression that gives a bool, js calls too. what the
+      ensures in any case.
+  [x] each clause must be a bool. errors point at the clause. a js value is fine too, as
+      in an if.
+  [x] a clause may use any emit expression that gives a bool, js calls too. what the
       prover can read: parameters, constants, literals, + - * / %, comparisons, && ||
       and !. anything else is still checked at run time, and marked unprovable or
-      unproven.
-  [ ] a clause should only look. an assignment in one is an error. a js call in one may
-      change things that emit can't see, so say that in HELP.
-  [ ] old programs give the same bytes as before (tests/run-bytes.js).
+      unproven (that is part 2 and 3).
+  [x] a clause should only look. an assignment in one is an error.
+  [ ] HELP: how to write them, and that a js call in a clause may change things that emit
+      can't see. goes with part 2, when they do something.
+  [x] old programs give the same bytes as before (tests/run-bytes.js).
 
 2. CHECK IT WHILE IT RUNS
   [ ] requires is checked on entry, ensures at every return, also the early ones.

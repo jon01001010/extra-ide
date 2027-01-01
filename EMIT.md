@@ -52,7 +52,7 @@ export fn f(n: int) int {
 - **A line that starts with `(` or `-` continues the line before it.** `let a = 1` then `(a = 5)` reads as the call `1(a = 5)`. End the first line with `;` (*newline call hazard*, *newline minus hazard*). `[` is safe: it only indexes on the same line.
 - `{` where a value goes is a js object. At the start of a statement it is a block.
 - Names ignore case: `Hero` and `hero` are one name. Names are `a-z A-Z 0-9 _` only.
-- `requires`, `ensures`, `result` and `old` are ordinary names today (*ident as ensures var*).
+- `requires`, `ensures`, `result` and `old` are ordinary names (*ident as ensures var*). Only between the result type and the body of a function are `requires` and `ensures` words, and `result` is one inside `ensures`.
 - **A typo compiles.** An unknown name becomes the js global `window.name`, and null if there is none (*unknown name without any js*). Assigning to one is an error; write `window.name = 1`. You get an error for a name that the same function declares, but out of reach: after its block, above its `let`, or in its own first value (*name of another scope*). For the js global of that name write `window.name`.
 - Precedence, loosest first: `= += -= *= /=`, `??`, `||`, `&&`, `|`, `^`, `&`, `== !=`, `< > <= >=`, `<< >>`, `+ -`, `* / %`, `- ! ~ await`, then calls, `.`, `[ ]`, `++ --`. As in C, `a & 2 == 2` means `a & (2 == 2)`; here it is an error.
 
@@ -175,6 +175,8 @@ The last wrapper in the file runs first. Find the parts by their headings, since
 **The pattern to copy for failed checks** is `__regionFail`: the code passes a small number, the module carries a table of positions and texts (`imports.regionMeta`), and the runtime makes the message. In a `try` the error is recorded and the code jumps to the catch (`genAfterThrow`); elsewhere it throws and Run shows the red line.
 
 ## 7. What `requires` / `ensures` will run into
+
+**Jan 1: the reading is built** (section `requires / ensures` in the compiler, `_ncHeader` in the case pass), and 1 to 7 are solved. A clause stands in front of the body as an ordinary statement with `clause` set on it, `ensures` in a block of its own that declares `result`, so everything that walks a body finds it. Nothing runs them yet. The list is kept because it says why it is built this way.
 
 Found by running step 1 on headers with clauses in them:
 
