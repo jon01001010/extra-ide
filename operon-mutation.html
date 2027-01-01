@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OPERON · self-mutation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0A0F0D;--panel:#111A16;--edge:#1B2822;--ink:#EAE8DF;--muted:#7C8B82;--faint:#4C5A52;
+    --A:#5CD98E;--C:#4DA6FF;--G:#F2B24C;--T:#FF6B6B;--accent:#5CD98E;--cut:#FF6B6B;--methyl:#F2B24C;}
+  *{box-sizing:border-box}html,body{height:100%}
+  body{margin:0;background:radial-gradient(720px 640px at 50% 40%,rgba(255,107,107,0.06),transparent 62%),var(--bg);color:var(--ink);font-family:"IBM Plex Sans",system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+  .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;flex-wrap:wrap;position:relative;z-index:3}
+  .brand{font-family:"Unbounded",sans-serif;font-weight:800;font-size:17px}.brand .hx{color:var(--cut)}
+  .btn{font-family:"IBM Plex Mono",monospace;background:var(--panel);border:1px solid var(--edge);color:var(--ink);border-radius:7px;padding:8px 13px;font-size:12px;font-weight:600;cursor:pointer}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.run{background:rgba(255,107,107,0.14);border-color:rgba(255,107,107,0.45);color:var(--cut)}
+  .btn.run:hover{background:rgba(255,107,107,0.24)}
+  .btn:disabled{opacity:.35;cursor:not-allowed}
+  .chip{font-family:"IBM Plex Mono",monospace;background:transparent;border:1px solid var(--edge);color:var(--muted);border-radius:20px;padding:6px 11px;font-size:11px;cursor:pointer}
+  .chip:hover{border-color:var(--accent);color:var(--accent)}
+  input[type=text]{flex:1;min-width:150px;background:var(--panel);border:1px solid var(--edge);border-radius:8px;color:var(--ink);font-family:"IBM Plex Mono",monospace;font-size:13px;padding:8px 11px;outline:none;text-transform:uppercase;letter-spacing:0.06em}
+  input[type=text]:focus{border-color:var(--accent)}
+  .ctl{display:flex;align-items:center;gap:7px;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted)}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:80px;height:3px;background:var(--edge);border-radius:3px;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--accent);cursor:pointer}
+  .stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:1}
+  #helix{height:92vh;width:auto;max-width:100%}
+  .hud{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:14px 18px;background:linear-gradient(0deg,rgba(10,15,13,0.92),transparent);pointer-events:none}
+  .out{font-family:"IBM Plex Mono",monospace;font-size:16px;line-height:1.6;color:var(--accent);word-break:break-word;max-height:22vh;overflow:hidden}
+  .status{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted);letter-spacing:0.12em;margin-top:6px}
+  .status .err{color:var(--cut)}
+  .legend{position:absolute;top:60px;right:16px;z-index:2;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--muted);text-align:right;line-height:1.7}
+  .legend b{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body>
+  <div class="bar">
+    <span class="brand">OPER<span class="hx">⬢</span>N</span>
+    <button class="btn run" id="run">▶ transcribe</button>
+    <button class="btn" id="stepb">step</button>
+    <button class="btn" id="reset">↺ reset</button>
+    <button class="chip" data-seed="greeting">greeting</button>
+    <button class="chip" data-seed="loop">meltdown loop</button>
+    <button class="chip" data-seed="insulin">insulin</button>
+    <input type="text" id="seq" spellcheck="false" maxlength="500">
+    <div class="ctl"><span>speed</span><input type="range" id="speed" min="0" max="100" value="55"></div>
+    <button class="btn" id="ascii">abc</button>
+  </div>
+  <div class="legend">deamination in the read head's wake<br><b style="color:var(--C)">C</b>→<b style="color:var(--T)">T</b> &nbsp; <b style="color:var(--A)">A</b>→<b style="color:var(--G)">G</b><br>the code rewrites itself as it runs</div>
+  <div class="stage"><svg id="helix" viewBox="0 0 320 780" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div class="hud"><div class="out" id="out"></div><div class="status" id="status">load a strand and press transcribe</div></div>
+
+<script>
+"use strict";
+(function(){
+  var NS="http://www.w3.org/2000/svg";
+  var svg=document.getElementById("helix"), seqEl=document.getElementById("seq"),
+      outEl=document.getElementById("out"), statusEl=document.getElementById("status");
+  var T={};function box(p,o){["A","C","G","T"].forEach(function(x){T[p+x]=o;});}function set(l,o){l.forEach(function(c){T[c]=o;});}
+  T["ATG"]="START";set(["TAA","TAG","TGA"],"RET");box("GC","PUSH");box("CT","DUP");set(["TTA","TTG"],"DUP");
+  box("CC","DROP");box("TC","SWAP");set(["AGT","AGC"],"SWAP");set(["TAT","TAC"],"OVER");set(["ATT","ATC","ATA"],"ROT");
+  box("GT","ADD");box("GG","SUB");set(["TTT","TTC"],"MUL");set(["CAT","CAC"],"DIV");set(["CAA","CAG"],"MOD");
+  set(["AAT","AAC"],"NOT");set(["AAA","AAG"],"CMP");box("CG","CALL");set(["AGA","AGG"],"CALL");
+  set(["GAT","GAC"],"JZ");set(["GAA","GAG"],"JMP");box("AC","OUT");set(["TGT","TGC"],"IN");T["TGG"]="NOP";
+  var DIG={A:0,C:1,G:2,T:3}, COMP={A:"T",T:"A",G:"C",C:"G"}, DEAM={C:"T",A:"G",G:"G",T:"T"};
+  var COL={A:"var(--A)",C:"var(--C)",G:"var(--G)",T:"var(--T)"};
+  function lit(c){return DIG[c[0]]*16+DIG[c[1]]*4+DIG[c[2]];}
+  function bcol(b){return COL[b]||"var(--ink)";}
+  function san(t){return (t.toUpperCase().match(/[ACGT]/g)||[]).join("");}
+  function el(t,a){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);return e;}
+
+  var GREETING="ATGGCATTTGCATCCGTAACAGCATTTGCAGAGGTAACAGCATTTGCAGTAGTAACAGCATTTGCAGCGGTAACAGCAGAAACAGCATTTGCATCGGTAACAGCATTTGCATCAGTAACAGCAGAAACAGCATTTGCATCCGTAACAGCATTTGCATAAGTAACAGCAGAAACAGCATTTGCATGGGTAACAGCATTTGCATAAGTAACAGCATTTGCATCGGTAACAGCATTTGCATATGTAACAGCAGAAACAGCATTTGCAGTCGTAACAGCATTTGCAGCGGTAACAGCATTTGCAGAGGTAACAGCATTTGCAGCCGTAACAGCATTTGCAGCGGTAACAGCATTTGCATATGTAACATAA";
+  var LOOP="ATGGCAACAACAGCAACGACAGCAAGCACAGAAGCAACA";
+  var INSULIN="ATGGCCCTGTGGATGCGCCTCCTGCCCCTGCTGGCGCTGCTGGCCCTCTGGGGACCTGACCCAGCCGCAGCCTTTGTGAACCAACACCTGTGCGGCTCACACCTGGTGGAAGCTCTCTACCTAGTGTGCGGGGAACGAGGCTTCTTCTACACACCCAAGACCCGCCGGGAGGCAGAGGACCTGCAGGTGGGGCAGGTGGAGCTGGGCGGGGGCCCTGGTGCAGGCAGCCTGCAGCCCTTGGCCCTGGAGGGGTCCCTGCAGAAGCGTGGCATTGTGGAACAATGCTGTACCAGCATCTGCTCCCTCTACCAGCTGGAGAACTACTGCAACTAG";
+
+  // ---- interpreter state (bases mutate live) ----
+  var orig="", bases=[], pc=-1, stack=[], out=[], steps=0, halted=true, gov=false, ascii=false, running=false, timer=null;
+  var CEIL=8000, JT=2;
+  function codon(i){return bases[i]+bases[i+1]+bases[i+2];}
+  function deam(i){for(var k=0;k<3;k++)if(bases[i+k]!==undefined)bases[i+k]=DEAM[bases[i+k]];}
+  function find(pat,from){var n=bases.length,s;for(s=from;s+6<=n;s++){if(bases.slice(s,s+6).join("")===pat)return s;}for(s=0;s+6<=n;s++){if(bases.slice(s,s+6).join("")===pat)return s;}return -1;}
+
+  function load(seq){
+    orig=san(seq); bases=orig.split(""); stack=[]; out=[]; steps=0; gov=false; running=false;
+    if(timer){clearInterval(timer);timer=null;}
+    var atg=orig.indexOf("ATG"); pc=atg; halted=(atg<0);
+    rebuildNodes();
+    outEl.textContent=""; statusEl.innerHTML = atg<0?'<span class="err">no ATG — no gene</span>':("ready · "+orig.length+" nt · reads from base "+atg);
+    document.getElementById("run").disabled=(atg<0);
+    document.getElementById("stepb").disabled=(atg<0);
+  }
+
+  function execOp(op){var a,b;
+    switch(op){case"ADD":b=stack.pop();a=stack.pop();stack.push((a||0)+(b||0));break;
+      case"SUB":b=stack.pop();a=stack.pop();stack.push((a||0)-(b||0));break;
+      case"MUL":b=stack.pop();a=stack.pop();stack.push((a||0)*(b||0));break;
+      case"DIV":b=stack.pop();a=stack.pop();stack.push(b?Math.trunc(a/b):0);break;
+      case"MOD":b=stack.pop();a=stack.pop();stack.push(b?(a%b):0);break;
+      case"DUP":a=stack[stack.length-1];if(a!==undefined)stack.push(a);break;
+      case"DROP":stack.pop();break;case"SWAP":if(stack.length>=2){var n=stack.length,t=stack[n-1];stack[n-1]=stack[n-2];stack[n-2]=t;}break;
+      case"OVER":if(stack.length>=2)stack.push(stack[stack.length-2]);break;
+      case"NOT":a=stack.pop();stack.push(a?0:1);break;case"CMP":b=stack.pop();a=stack.pop();stack.push(a>b?1:(a<b?-1:0));break;
+      default:break;}
+  }
+
+  function stepOnce(){
+    if(halted) return;
+    if(pc<0||pc+3>bases.length){halted=true;return;}
+    if(++steps>CEIL){halted=true;gov=true;return;}
+    var c=codon(pc), op=T[c]||"?";
+    if(op==="PUSH"){ var L=(pc+6<=bases.length)?lit(codon(pc+3)):0; stack.push(L); deam(pc); if(pc+6<=bases.length)deam(pc+3); pc+=6; }
+    else if(op==="JMP"){ var t=(pc+9<=bases.length)?(codon(pc+3)+codon(pc+6)):"??????"; deam(pc);deam(pc+3);deam(pc+6); var j=find(t,pc+9); if(j<0){halted=true;} else pc=j; }
+    else if(op==="JZ"){ var v=stack.pop(); var t2=(pc+9<=bases.length)?(codon(pc+3)+codon(pc+6)):"??????"; deam(pc);deam(pc+3);deam(pc+6); if((v||0)<=0){var j2=find(t2,pc+9); if(j2<0)halted=true; else pc=j2;} else pc+=9; }
+    else if(op==="OUT"){ if(stack.length)out.push(stack[stack.length-1]); deam(pc); pc+=3; }
+    else if(op==="RET"){ deam(pc); halted=true; }
+    else if(op==="CALL"){ deam(pc); pc+=9; }
+    else { execOp(op); deam(pc); pc+=3; }
+    renderOut();
+  }
+
+  function renderOut(){
+    if(!out.length){ outEl.innerHTML='<span style="color:var(--faint)">(no output yet)</span>'; }
+    else if(ascii){ var s=out.map(function(v){var n=Math.round(v);return (isFinite(n)&&n>=32&&n<=126)?String.fromCharCode(n):"\u00b7";}).join("");
+      outEl.textContent=s; }
+    else outEl.textContent=out.join("  ");
+    var st = halted ? (gov?'<span class="err">governor — halted at '+steps+' steps</span>':(pc<0||pc+3>bases.length?'ran off the strand · '+steps+' steps':'halted · '+steps+' steps')) : ("transcribing · step "+steps+" · pc@base "+pc);
+    statusEl.innerHTML=st;
+  }
+
+  // ---- helix (rotating letters, live-mutating) ----
+  var CX=160,TOP=40,SP=25,AMP=88,TW=0.52,cells=[],bbA,bbB,spin=0,lastT=performance.now();
+  function rebuildNodes(){
+    while(svg.firstChild)svg.removeChild(svg.firstChild); cells=[];
+    var n=bases.length, H=Math.max(760,n*SP+TOP*2);
+    svg.setAttribute("viewBox","0 0 320 "+H); svg.setAttribute("height",H);
+    if(n===0)return;
+    bbB=el("path",{fill:"none",stroke:"rgba(234,232,223,0.10)","stroke-width":1.5}); svg.appendChild(bbB);
+    bbA=el("path",{fill:"none",stroke:"rgba(234,232,223,0.18)","stroke-width":1.7}); svg.appendChild(bbA);
+    var gL=el("g",{}); svg.appendChild(gL); var gN=el("g",{}); svg.appendChild(gN);
+    for(var i=0;i<n;i++){var y=TOP+i*SP;
+      var line=el("line",{y1:y,y2:y,"stroke-linecap":"round"}); gL.appendChild(line);
+      var tA=el("text",{y:y,"text-anchor":"middle","dominant-baseline":"central","font-family":"IBM Plex Mono, monospace","font-weight":600}); gN.appendChild(tA);
+      var tB=el("text",{y:y,"text-anchor":"middle","dominant-baseline":"central","font-family":"IBM Plex Mono, monospace","font-weight":600}); gN.appendChild(tB);
+      cells.push({p:i,y:y,line:line,tA:tA,tB:tB});
+    }
+  }
+  function scrollToCursor(){
+    if(pc<0)return; var y=TOP+pc*SP, want=y-svg.clientHeight/2;
+    // svg has fixed viewBox height; approximate scroll by translating? Instead rely on page; skip.
+  }
+  function animate(now){
+    var dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+    spin += dt*0.45;
+    var n=bases.length;
+    if(cells.length===n && n>0){
+      var visA=[],visB=[];
+      for(var k=0;k<n;k++){var cl=cells[k];
+        var ph=cl.p*TW+spin, s=Math.sin(ph), co=Math.cos(ph);
+        var xA=CX+AMP*s, xB=CX-AMP*s, dA=(co+1)/2, dB=(-co+1)/2;
+        var base=bases[cl.p], comp=COMP[base];
+        var gc=(base==="G"||base==="C");
+        cl.line.setAttribute("x1",xA.toFixed(1));cl.line.setAttribute("x2",xB.toFixed(1));
+        cl.line.setAttribute("stroke",gc?"var(--G)":"var(--faint)");
+        cl.line.setAttribute("stroke-width",gc?"2":"1.4");
+        cl.line.setAttribute("opacity",(0.10+0.28*((dA+dB)/2)).toFixed(3));
+        var onCur = !halted && pc>=0 && cl.p>=pc && cl.p<pc+3;
+        cl.tA.textContent=base; cl.tA.setAttribute("x",xA.toFixed(1));
+        cl.tA.setAttribute("font-size",(12+13*dA).toFixed(1));
+        cl.tA.setAttribute("opacity",onCur?"1":(0.32+0.62*dA).toFixed(2));
+        cl.tA.setAttribute("fill",onCur?"var(--cut)":bcol(base));
+        cl.tA.setAttribute("font-weight",onCur?800:600);
+        cl.tB.textContent=comp; cl.tB.setAttribute("x",xB.toFixed(1));
+        cl.tB.setAttribute("font-size",(12+13*dB).toFixed(1));
+        cl.tB.setAttribute("opacity",(0.26+0.5*dB).toFixed(2));
+        cl.tB.setAttribute("fill",bcol(comp));
+        visA.push(xA.toFixed(1)+","+cl.y); visB.push(xB.toFixed(1)+","+cl.y);
+      }
+      if(bbA){bbA.setAttribute("d","M "+visA.join(" L "));bbB.setAttribute("d","M "+visB.join(" L "));}
+    }
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+
+  // ---- controls ----
+  function stopTimer(){if(timer){clearInterval(timer);timer=null;}running=false;document.getElementById("run").textContent="▶ transcribe";}
+  function run(){
+    if(halted){ // restart from a fresh copy
+      bases=orig.split("");stack=[];out=[];steps=0;gov=false;var atg=orig.indexOf("ATG");pc=atg;halted=(atg<0);rebuildNodes();
+      if(halted)return;
+    }
+    if(running){stopTimer();return;}
+    running=true; document.getElementById("run").textContent="❚❚ pause";
+    var spd=(+document.getElementById("speed").value); var iv=Math.max(30,320-spd*3);
+    timer=setInterval(function(){ if(halted){stopTimer();renderOut();return;} stepOnce(); }, iv);
+  }
+  document.getElementById("run").addEventListener("click",run);
+  document.getElementById("stepb").addEventListener("click",function(){ stopTimer(); if(halted&&pc<0)return; if(halted){/*restart*/bases=orig.split("");stack=[];out=[];steps=0;gov=false;pc=orig.indexOf("ATG");halted=(pc<0);rebuildNodes();} stepOnce(); });
+  document.getElementById("reset").addEventListener("click",function(){ stopTimer(); load(seqEl.value); });
+  document.getElementById("ascii").addEventListener("click",function(){ ascii=!ascii; this.textContent=ascii?"123":"abc"; this.style.color=ascii?"var(--accent)":""; renderOut(); });
+  document.querySelectorAll(".chip[data-seed]").forEach(function(c){c.addEventListener("click",function(){
+    var m=c.dataset.seed; var s=(m==="insulin")?INSULIN:(m==="loop"?LOOP:GREETING);
+    seqEl.value=s; load(s);
+    if(m==="greeting"){ascii=true;document.getElementById("ascii").textContent="123";document.getElementById("ascii").style.color="var(--accent)";}
+  });});
+  seqEl.addEventListener("input",function(){ load(seqEl.value); });
+
+  // start
+  seqEl.value=GREETING; ascii=true; document.getElementById("ascii").textContent="123"; document.getElementById("ascii").style.color="var(--accent)";
+  load(GREETING);
+})();
+</script>
+</body>
+</html>
