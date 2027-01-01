@@ -417,7 +417,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
 <p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there.</p>
-<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; loops without an invariant that don't count to a fixed number, nums, texts, lists and regions can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has such a loop in it, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. A loop needs an <code>invariant</code>: something that is true before every turn and after the last one, such as <code>while (i &lt; n) invariant i &gt;= 0 &amp;&amp; i &lt;= n { … }</code>. It goes between the <code>)</code> and the <code>{</code> of a <code>while</code> or <code>for</code>, and there can be several. It is checked at every turn while the program runs. The proof shows that it holds at the start and that no turn can break it; after the loop, only the invariant is known. The answers also stand beside the line numbers until the text changes. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
+<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; loops without an invariant that don't count to a fixed number, nums, texts, lists and regions can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has such a loop in it, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. A loop needs an <code>invariant</code>: something that is true before every turn and after the last one, such as <code>while (i &lt; n) invariant i &gt;= 0 &amp;&amp; i &lt;= n { … }</code>. It goes between the <code>)</code> and the <code>{</code> of a <code>while</code> or <code>for</code>, and there can be several. It is checked at every turn while the program runs. The proof shows that it holds at the start and that no turn can break it; after the loop, only the invariant is known. The answers also stand beside the line numbers until the text changes. It names a promise that says nothing, such as <code>ensures true</code>. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code>, <code>invariant</code> and <code>result</code> are ordinary names.</p>
 
@@ -12993,11 +12993,13 @@ async function _pvTry(p,t,f,o,trust){
     else if(a.answer!=='sat')x={state:'unproven',why:'ran out of time',c};
     else{
       const in_=T.vars(c.pc).map(v=>blurs.get(v)).filter(Boolean),js=in_.find(b=>b.why==='js'),odd=js||in_.find(b=>b.why==='loop')||in_.find(b=>b.why==='call')||in_[0];
+      let out=null;
       if(plain){
         const v=args(a.model),d=await _tpCall(t,f.test,v);
+        if(d.kind==='outside')out={msg:d.msg,v};
         if(d.kind==='broken'){const s={};await _tpSmallest(t,f.test,v,d,s);x={state:'broken',args:s.args,msg:s.msg,c}}
       }
-      if(!x)x=js?{state:'unprovable',js,c}:{state:'unproven',why:!odd?'the solver and the run do not agree, which is a mistake in this page':
+      if(!x)x=js?{state:'unprovable',js,c}:{state:'unproven',why:!odd&&out?_pvText({state:'broken',name:res.name,f,args:out.v,msg:'this should break it, but that was not run: it uses '+out.msg+', which would really happen'}).text:!odd?'the solver and the run do not agree, which is a mistake in this page':
         odd.why==='num'?'it needs nums, which can\'t be proved yet':odd.why==='global'?'it depends on a variable outside the function':
         odd.why==='loop'?(c.after&&c.c.kind==='invariant'?'one turn of the loop may end with this invariant broken':'the invariant of the loop doesn\'t say enough'):
         odd.why==='call'?'it depends on what '+odd.name+'() gives back, and '+(odd.promise?'its promise doesn\'t say enough':'that has no ensures'):
@@ -13006,7 +13008,25 @@ async function _pvTry(p,t,f,o,trust){
     all=worse(x,all);
     if(all.state==='broken')break;
   }
-  Object.assign(res,all,{stops:[],trust:[...trust.values()].filter(q=>q.promise&&!q.own).map(q=>q.name)});
+  // A promise that holds for every result there could be says nothing about the function. Its ensures are followed
+  // once more, now with any value as the result.
+  const idle=[],en=p.r.functions.findIndex(x=>x.name===f.name+'$ensures');
+  if(all.state!=='broken'&&en>=0){
+    const seen=new Map(),any=p.m.funcs[en].params.length-params.length;
+    try{
+      _pvExec(p.m,T,Object.assign({},h,{stop:()=>{},claim:(n,pc,calls)=>{if(!calls.length)seen.set(n,seen.has(n)?T.or(seen.get(n),pc):pc)}}),en,
+        p.m.funcs[en].params.slice(0,any).map(w=>unknown(w,{why:'result'})).concat(params));
+    }catch(e){if(!e.pvWhy)throw e;seen.bad=true} /* it can't be followed: then nothing is said */
+    const list=seen.bad?[]:f.clauses.filter(c=>c.kind==='ensures');
+    for(const c of list){
+      const n=p.claims.indexOf(c),pc=seen.get(n);
+      if(n<0)continue;
+      if(!pc||T.isFalse(pc)||(await T.check([T.and(own,pc)],Object.assign({},o,{ms:1000}))).answer==='unsat')idle.push({c,why:'adds nothing: it always holds'+(c===list[0]?'':', if the ones before it do')});
+      else if(!T.vars(pc).some(v=>blurs.has(v)))idle.push({c,why:'only looks at what comes in, so it says nothing about what '+res.name+' does'});
+      if(t.off)throw _TP_OFF;
+    }
+  }
+  Object.assign(res,all,{idle,stops:[],trust:[...trust.values()].filter(q=>q.promise&&!q.own).map(q=>q.name)});
   for(const s of stops.values()){
     const a=await ask(s.pc);
     if(a.answer==='unsat')continue;
@@ -13040,6 +13060,7 @@ function _promiseProve(source,o){
       if(q.args)return Object.assign(x,{state:'broken',args:q.args},w);
       if(q.ok)y.text+=' Tested with '+q.ok+' input'+(q.ok>1?'s':'')+': kept.';
     }
+    for(const i of x.idle||[])y.text+=' ensures '+i.c.text+' ('+_pvAt(i.c.loc)+') '+i.why+'.';
     return y;
   }};
 }

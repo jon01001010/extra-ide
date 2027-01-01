@@ -260,8 +260,10 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [ ] leaving out the check of a proved index, which makes loops faster. a wrong proof
       here touches wrong memory, so: last, off unless asked for, and only with every
       planted fault found.
-  [ ] useless promises. why: the page can't know what was meant. do: warn when a promise
+  [x] useless promises. why: the page can't know what was meant. do: warn when a promise
       is always true whatever the body does (ensures true), or never says result.
+      jan 1. prove the promises names them: one that holds for every result there could
+      be, or one that only looks at what comes in. that finds result == result too.
   [x] what we trust: the parser, the formula maker, the solver, WasmCodegen and the
       browser. the proof is about the emit source, not the wasm bytes. say it in HELP.
       jan 1. the formula is now made from the wasm itself, so WasmCodegen is checked too.
