@@ -176,7 +176,7 @@ The last wrapper in the file runs first. Find the parts by their headings, since
 
 ## 7. What `requires` / `ensures` will run into
 
-**Jan 1: this is built and checked while the program runs** (section `requires / ensures` in the compiler, `_ncHeader` in the case pass), and 1 to 7 are solved. `requires` is an `if` that throws, in front of the body. `ensures` is a function of its own, `name$ensures(result, …parameters…)`, called at every return after the try blocks are left, with the values that the parameters had on entry. Both are ordinary code, so everything that walks a program finds them. The list is kept because it says why it is built this way.
+**Jan 1: this is built and checked while the program runs** (section `requires / ensures` in the compiler, `_ncHeader` in the case pass), and 1 to 7 are solved. `requires` is an `if` that throws, in front of the body. `ensures` is a function of its own, `name$ensures(result, …parameters…)`, called at every return after the try blocks are left, with the values that the parameters had on entry. A call to a function with `requires` first puts its line in the hidden global `$at`, so the error can name it. Both are ordinary code, so everything that walks a program finds them. The list is kept because it says why it is built this way.
 
 Found by running step 1 on headers with clauses in them:
 

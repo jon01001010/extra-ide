@@ -5,7 +5,8 @@
 //   3. a ?? b
 //   4. the number of arguments of a call
 //   6. read: what requires and ensures may look like 
-//   7. check: they are checked on entry and at every return; run: what the RUN button says about them
+//   7. check: they are checked on entry and at every return; blame: a broken requires
+//      names the line of the call; run: what the RUN button says about them
 //   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed, null and 0,
 //      rounding nan and infinity, the warning for a row that is not cut
 //
@@ -188,7 +189,11 @@ const TESTS = [
   ['read err: half a condition', 'export fn f(x: int) int\n requires x >\n{ return 1 }', /^3:1: The requires clause stops too early/],
   ['read err: a word like it', 'export fn f(x: int) int require x > 1 { return 1 }', /"require" means nothing here — a promise is written requires/],
   ['check: promises that hold', 'fn g(x: int, lo: int, hi: int) int\n  requires lo <= hi\n  ensures result >= lo && result <= hi\n{ if (x < lo) { return lo }\n if (x > hi) { return hi }\n return x }\nexport fn f(x: int) int { return g(x, 1, 3) }', [[5, 3], [0, 1], [2, 2]]],
-  ['check: a broken requires', says('fn g(x: int, hi: int) int\n requires x <= hi // "fine"\n{ return x }', 'g(x, 2)'), [[5, 'g was called wrongly: it requires x <= hi (line 2), with x = 5, hi = 2']]],
+  ['check: a broken requires', says('fn g(x: int, hi: int) int\n requires x <= hi // "fine"\n{ return x }', 'g(x, 2)'), [[5, 'g was called wrongly on line 4: it requires x <= hi (line 2), with x = 5, hi = 2']]],
+  ['blame: a call in a call, on its own line', says('fn g(x: int) int requires x < 3 { return x + 1 }', 'g(\n g(\n x))'), [[1, 'fine'], [2, 'g was called wrongly on line 2: it requires x < 3 (line 1), with x = 3'], [5, 'g was called wrongly on line 3: it requires x < 3 (line 1), with x = 5']]],
+  ['blame: a clause that calls, and the call after it', says('fn ok(x: int) bool requires x < 9 { return x < 4 }\nfn g(x: int) requires ok(x) requires ok(x + 5) { }', 'g(x)'), [[5, 'g was called wrongly on line 3: it requires ok(x) (line 2), with x = 5'], [3, 'g was called wrongly on line 3: it requires ok(x + 5) (line 2), with x = 3']]],
+  ['blame: another file', '//// file: main.emit\nimport lib\nexport fn f(x: int) str { try {\n lib.g(x) } catch (e) { return e.message }\n return "fine" }\n//// file: lib.emit\npublic fn g(x: int) int\n requires x < 2 { return x }', [[5, 'g was called wrongly in main.emit, line 3: it requires x < 2 (lib.emit, line 2), with x = 5'], [1, 'fine']]],
+  ['blame: js after a good call has no line', says('fn g(x: int) int requires x < 2 { return x }', 'g(1)\n [1, 2].map(fnRef(g))'), [[5, 'g was called wrongly: it requires x < 2 (line 1), with x = 2']]],
   ['check: a broken ensures, with the values on entry', says('fn g(x: int, lo: int) int\n ensures result >= lo &&\n   result < 6\n{ x = x + 1\n lo = 77\n return x }', 'g(x, 1)'), [[5, 'g broke its promise: result >= lo && result < 6 (line 2), with result = 6, x = 5, lo = 1'], [4, 'fine']]],
   ['check: early returns', says('fn g(x: int) int ensures result > 0 { if (x > 3) { return 0 - x }\n return 1 }', 'g(x)'), [[5, 'g broke its promise: result > 0 (line 1), with result = -5, x = 5'], [1, 'fine']]],
   ['check: a function without a result, at its end and at return', says('mut m = 0\nfn g(x: int) ensures m > x { m = x\n if (x == 5) { return }\n m = m + x }', 'g(x)'), [[5, 'g broke its promise: m > x (line 2), with x = 5'], [0, 'g broke its promise: m > x (line 2), with x = 0'], [7, 'fine']]],
@@ -254,7 +259,7 @@ const TESTS = [
   const RUN = [
     ['run: made-up arguments are skipped', 'export fn f(x: int) int requires x > 4 { return x }', [/– f\(1\) skipped: it requires x > 4$/m, /✓ f\(5\) = 5/]],
     ['run: a broken promise is an error', 'export fn f(x: int, y: num) int ensures result < 9 { return x }', [/✓ f\(2,1\) = 2/, /✗ f → f broke its promise: result < 9 \(line 1\), with result = 10, x = 10, y = 5/]],
-    ['run: a wrong call further in is an error', 'export fn f(n: int) int requires n >= 0 { if (n == 5) { return f(0 - n) }\n return n }', [/✓ f\(1\) = 1/, /✗ f → f was called wrongly: it requires n >= 0 \(line 1\), with n = -5/]],
+    ['run: a wrong call further in is an error', 'export fn f(n: int) int requires n >= 0 { if (n == 5) { return f(0 - n) }\n return n }', [/✓ f\(1\) = 1/, /✗ f → f was called wrongly on line 1: it requires n >= 0 \(line 1\), with n = -5/]],
   ];
   for (const [label, src, want] of RUN) {
     if (FILTER && label.indexOf(FILTER) < 0) continue;
