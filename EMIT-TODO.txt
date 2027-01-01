@@ -165,40 +165,50 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       two regions: a function called with the same region twice isn't tried.
 
 3. PROVE IT: whole numbers, no loops
-  [ ] turn each path through the function into a formula: requires, the ifs taken, the
-      result. ask if any input makes ensures false.
-  [ ] first compare two ways to get the formula: from the tree, or from the wasm the
-      compiler makes. from the wasm, scopes and int / num rules are what really runs.
-  [ ] use 64-bit wrapping numbers in the formula, the same as the wasm. never plain
-      maths integers, or abs would be "proved" and wrong.
-  [ ] the parts that stop the program (/ 0, % 0, smallest / -1) are shown too: "can
-      stop here when b = 0".
-  [ ] choose the solver. z3 has a wasm version: measure its size, its start time, and
-      if it runs from a file:// page, before choosing it. load it only on PROVE.
-  [ ] a time limit for each function, and a STOP that works.
-  [ ] four answers and no others:
-        proved     for every input that meets requires
-        broken     with an input, which is then RUN to confirm it
-        unproven   with the reason. the run time check stays
-        unprovable with the js it depends on, by name and line. the run time check stays
-  [ ] js inside a function doesn't end the proof. what js gives back is taken as ANY
-      value of its type, and the rest is proved around it. so this can still be proved:
-        fn roll() int ensures result >= 0 && result <= 9 { return clamp(jsRoll(), 0, 9) }
-      (once calls are done, see 5). it is unprovable only if the promise really hangs
-      on what the js does. a "broken" that needs a made up js value is not confirmed by
-      a run, so it is shown as unprovable, with that value.
-  [ ] a requires that no input can meet proves anything. warn about it.
+  [x] turn each path through the function into a formula: requires, the ifs taken, the
+      result. ask if any input makes ensures false. jan 1. where paths meet, a value
+      becomes "if this way a, else b", so the formula stays as small as the function.
+  [x] first compare two ways to get the formula: from the tree, or from the wasm the
+      compiler makes. jan 1. from the wasm: scopes, int / num rules and wrapping are what
+      really runs. a check that fails is a mark in the code (see _pvExec).
+  [x] use 64-bit wrapping numbers in the formula, the same as the wasm. jan 1. abs is
+      broken, x + 1 > x is broken.
+  [x] the parts that stop the program (/ 0, % 0, smallest / -1) are shown too. jan 1.
+      "It can stop: divide by zero (line 3), like q(0, 0)".
+  [x] choose the solver. jan 1. measured with 24 questions, at most 10 s each:
+        z3, one thread   21 right, 3 out of time. 5.3 MB to fetch. from file:// it only
+                         runs with a loader of our own. the official one is 9.3 MB and
+                         needs threads, which a file:// page doesn't have
+        our own          24 right, most under 0.1 s. it is in the page, 59 KB, and needs
+                         no network
+      so: our own, in plain js (section THE SOLVER). when it has to search, its "no input
+      does" is checked again by a second, simpler piece of code. an input it finds is run.
+      tests/run-solver.js checks it with random questions against trying every input: no
+      wrong answer in 206,000. 35 mistakes planted in it were all noticed.
+  [x] a time limit for each function, and a STOP that works. jan 1. 5 s for a question.
+      STOP and RUN end it.
+  [x] four answers and no others. jan 1. proved, broken, unproven, unprovable. what isn't
+      proved is tested right away with up to 1000 inputs, and that can still break it.
+      "broken" is only said after a run with that input.
+  [x] js inside a function doesn't end the proof: it gives back ANY value of its type.
+      jan 1. min(max(jsRoll(), 0), 9) is proved to be 0 to 9. calls into emit functions
+      are followed too, except recursion.
+  [x] a requires that no input can meet proves anything. jan 1. "nothing to prove: no
+      input meets what it requires".
   [ ] show the answer beside the function. it goes away when the code changes.
 
-4. TESTS (tests/run-ensures.js)
-  [ ] clamp, min, max and sign are proved.
-  [ ] abs is broken, with the smallest int. with requires on x it is proved.
-  [ ] planted faults: change < to <=, swap lo and hi, drop a branch. every one that
-      breaks the promise must be found. a prover that passes these is the only one to
-      trust.
-  [ ] every operator: the formula and the wasm give the same answer on random and edge
-      inputs. this is the check that the maths is about emit and not about a guess.
-  [ ] early returns, changed parameters, names in any case, modules, exports.
+4. TESTS (tests/run-prove.js)
+  [x] clamp, min, max and sign are proved. jan 1.
+  [x] abs is broken, with the smallest int. with requires on x it is proved. jan 1.
+  [x] planted faults: change < to <=, swap lo and hi, drop a branch. jan 1. 35 of them in
+      7 functions, all found. 3 more turned out to keep the promise as written: in clamp,
+      returning lo for every x < hi is still between lo and hi. the prover was right.
+      also: the prover itself broken on purpose in 8 ways. the tests noticed all 8.
+  [x] every operator: the formula and the wasm give the same answer on random and edge
+      inputs. jan 1. 31 functions, 6975 calls. and random programs with so few inputs
+      that all are run first, so the right answer is known: not one wrong answer in 4755,
+      5 out of time. 1800 of them are in the tests.
+  [x] early returns, changed parameters, names in any case, modules, exports. jan 1.
 
   DONE WHEN clamp says proved, abs says broken with its input, every planted fault is
   found, and all the old tests pass.

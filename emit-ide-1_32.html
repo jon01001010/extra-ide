@@ -413,6 +413,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
 <p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there.</p>
+<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; loops that don't count to a fixed number, nums, texts, lists, regions, recursion and <code>await</code> can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code> and <code>result</code> are ordinary names.</p>
 
@@ -9878,9 +9879,13 @@ function _clauseIf(fn,c,shown){
   c.message=text;
   const no=new UnaryExpr('!',c.expr,L);
   c.expr.clause=c.kind;
-  return new IfStmt(no,new BlockStmt([new ThrowStmt(m,L)],L),null,L);
+  const t=new ThrowStmt(m,L);
+  Object.defineProperty(c,'fn',{value:fn});
+  Object.defineProperty(t,'claim',{value:c});
+  return new IfStmt(no,new BlockStmt([t],L),null,L);
 }
 var _clauseTest=false; /* the compile of TEST THE PROMISES */
+var _clauseProve=null; /* the compile of PROVE THE PROMISES: collects the promise checks, in order */
 var _clauseOff=false; /* an export without the checks: the same bytes as without the words */
 function _clauseInto(fn,list){
   Object.defineProperty(fn,'clauses',{value:list});
@@ -9993,9 +9998,14 @@ function _clauseInto(fn,list){
   };
   // The promise is checked at each return: see above.
   const G=WasmCodegen.prototype,stmt0=G.genStmt,func0=G.genFunc,expr0=G.genExpr,emit0=G.emit;
-  G.genFunc=function(){this.promise=null;this.calls=[];return func0.apply(this,arguments)};
+  G.genFunc=function(f){this.promise=null;this.calls=[];if(_clauseProve)f.places=this.places=[];return func0.apply(this,arguments)};
   // $at is set after the arguments are worked out (they may hold such calls themselves), just before the call.
   G.genExpr=function(e){
+    if(_clauseProve&&this.places&&e&&e.loc&&!e.placed){ /* which code belongs to which line */
+      const at=this.currentCode.length,r=(e.placed=true,this.genExpr.apply(this,arguments));
+      e.placed=false;this.places.push([at,this.currentCode.length,e]);
+      return r;
+    }
     if(e&&e.type==='ShowExpr'){this.genExpr(e.operand,'int');this.jsImportCall('__jsShow');return}
     const f=e&&e.type==='CallExpr'&&!e.jsCall&&!e.arrOp&&e.callee.type==='IdentifierExpr'&&this.lookupFuncNode(e.callee.name),cs=this.calls;
     if(!f||!f.asks||!e.loc||cs.some(c=>c.e===e))return expr0.apply(this,arguments);
@@ -10013,6 +10023,15 @@ function _clauseInto(fn,list){
     return emit0.apply(this,arguments);
   };
   G.genStmt=function(s){
+    if(_clauseProve&&s.claim){ /* a mark in place of the message: see _pvExec */
+      this.emit(Op.i32_const,...ei32(_PV_CLAIM-_clauseProve.push(s.claim)+1),Op.drop,0x00);
+      return;
+    }
+    if(_clauseProve&&this.places&&s.loc&&!s.placed){
+      const at=this.currentCode.length,r=(s.placed=true,this.genStmt.apply(this,arguments));
+      s.placed=false;this.places.push([at,this.currentCode.length,s]);
+      return r;
+    }
     if(s.fuel){ /* one step less; at 0 the program stops */
       const g=eu32(this.globalMap.get('$fuel').idx);
       this.emit(0x23,...g,Op.i64_const,...ei64(1),0x7d);this.emit(0x24,...g);this.emit(0x23,...g,0x50);
@@ -11019,7 +11038,7 @@ try{
   }
 }catch(e){_showLibError(e,out);return}
 setStatus('idle','Compiling\u2026');
-try{const r=compile(source,target);lastFuncs=r.functions;lastImports=r.imports;_projMarkErrors(r.errors);let o=_projWarnHtml();o+=sp('info','Done in '+r.elapsed.toFixed(1)+'ms')+'\n';let statsLine=_projStats(r)+r.stats.tokens+' tok \u2192 '+r.stats.funcs+' fn';if(r.stats.imports)statsLine+=', '+r.stats.imports+' imports';statsLine+=' \u2192 '+r.stats.bytes+'B';o+=sp('dim',statsLine)+'\n';if(r.injected&&r.injected.length){o+=sp('imp','\u2728 Auto: '+r.injected.join(', '))+'\n'}if(r.autoJs&&r.autoJs.length){o+=sp('info','\u26a1 JS: '+r.autoJs.join(', '))+'\n'}o+='\n';if(r.imports.length&&!(r.injected&&r.injected.length===r.imports.length)){o+=sp('imp','Imports: '+_importsSummary(r.imports))+'\n\n'}if(r.warnings&&r.warnings.length){r.warnings.forEach(function(w){o+='  <span style="color:var(--yellow)">\u26a0 '+h(w)+'</span>\n'});o+='\n'}if(r.errors.length){o+=sp('err','\u2717 '+r.errors.length+' type error'+(r.errors.length>1?'s':'')+' \u2014 fix before running')+'\n';r.errors.forEach(function(e){var pr=_projErrRef(e);if(pr){o+='  '+_projErrSpan(pr,e)+'\n';return}var m=e.match(/^(\d+):/);if(m){o+='  <span class="err clickable-err" onclick="jumpToLine('+m[1]+')">'+h(e)+'</span>\n'}else{o+='  '+sp('err',e)+'\n'}});o+='\n'}else{o+=sp('ok','\u2713 Types OK')+'\n\n';var cdnsNeeded=new Set();r.imports.forEach(function(imp){var fnCdn=_fnToCdn[imp.name];if(!fnCdn)return;/* If any explicitly-used lib provides this function (either listed in fns or matching the lib name itself), skip — the explicit use wins. */ var providedByExplicit=Array.from(_explicitCdns).some(function(cdn){var lib=LIBS.find(function(l){return l.cdn===cdn});if(!lib)return false;if(lib.fns.split(' ').indexOf(imp.name)!==-1)return true;/* Also match by lib name (canvas-confetti's lib.name is 'confetti' and exposes window.confetti) */ var bare=lib.name.replace('.js','').replace('-','');return bare===imp.name||lib.name===imp.name});if(!providedByExplicit)cdnsNeeded.add(fnCdn)});for(var cdn of cdnsNeeded){await _loadLib(cdn)}try{const impLog=[];const importObj=buildImportObject(r.imports,impLog);const mod=await WebAssembly.compile(r.wasm);const inst=await WebAssembly.instantiate(mod,importObj);_wasmMem=inst.exports.memory;o+=sp('ok','\u2713 WASM OK')+'\n\n';var _ie=_emitInitRun(inst);if(_ie){var _iex=new Error(_ie);_iex.emitInitFail=true;throw _iex}const exports=Object.entries(inst.exports).filter(([k,v])=>typeof v==='function'&&k!=='frame'&&!k.startsWith('onclick_')&&!k.startsWith('ontimer_')&&!k.startsWith('onhttp_')&&k!=='memory'&&k.indexOf('.')<0 /* exports of non-entry modules (game.physics.step) are for the host, not auto-run */);if(exports.length){o+=sp('info','\u2500\u2500 Results \u2500\u2500')+'\n';for(const[name,fn]of exports){const fd=r.functions.find(f=>f.name===name);const params=fd?.node?.params||[];const tests=genArgs(params);for(const args of tests){impLog.length=0;try{const rv=_emitCallExport(inst,name,args);let line=sp('ok','\u2713')+' '+name+'('+args.join(',')+') = '+rv;if(impLog.length){line+='\n';for(const call of impLog)line+='    '+sp('imp','\u2192 '+call.fn+'('+call.args.join(', ')+')')+'\n'}o+=line+'\n'}catch(e){const no=_runNo(name,params,args,e);o+=no?sp('dim','– '+name+'('+args.join(',')+') skipped: it '+no)+'\n':sp('err','\u2717')+' '+name+' \u2192 '+h(e.message)+'\n'}}}o+='\n'+sp('dim','Tap to call:')+'\n';for(const[name]of exports){const fd=r.functions.find(f=>f.name===name);const ps=fd?.node?.params?.map(p=>p.name+':'+p.type).join(',')||'';o+='<span class="run-fn" onclick="callFn(\''+name+'\')">'+h(name)+'</span>('+h(ps)+')\n'}}if(r.ast.body.some(f=>f.clauses))o+='\n<span class="run-fn" onclick="_testRun()">Test the promises</span> with edge cases and random inputs\n';window._wi=inst;window._impLog=impLog;setStatus('ok','Done',r.stats.bytes+'B');try{var _ac=window._doneAc||(window._doneAc=new (window.AudioContext||window.webkitAudioContext)());if(_ac.state==='suspended')_ac.resume();var _o=_ac.createOscillator();_o.frequency.value=880;_o.type='sine';var _g=_ac.createGain();_g.gain.value=0.1;_o.connect(_g);_g.connect(_ac.destination);_o.start();_o.stop(_ac.currentTime+0.05)}catch(e){};}catch(e){if(e&&e.emitInitFail){o+=_emitInitErrHtml(e.message);setStatus('err','Error');window._wi=null;_animRunning=false}else{o+=sp('err','\u2717 '+e.message)+'\n';if(_wasmBlockedMsg(e))o+=sp('info',_wasmBlockedMsg(e))+'\n';setStatus('err','WASM error');}}}if(r.errors.length)setStatus('err',r.errors.length+' type error'+(r.errors.length>1?'s':''));var _outPre=document.createElement('div');_outPre.className='output';_outPre.innerHTML=o;out.insertBefore(_outPre,out.firstChild);document.getElementById('tab-wasm').innerHTML=hexDump(r.wasm);document.getElementById('tab-ast').textContent=JSON.stringify(r.ast,null,2);document.getElementById('tab-tokens').textContent=r.tokens.map(t=>t.toString()).join('\n');document.getElementById('runDot').classList.add('show');if(window.innerWidth<768)showView('run')}catch(e){var em=e.message;_projMarkErrors([em]);var pr=_projErrRef(em),lm=pr?null:em.match(/(\d+):(\d+)/);if(pr){out.innerHTML=_projErrSpan(pr,'\u2717 '+em)}else if(lm){out.innerHTML='<span class="err clickable-err" onclick="jumpToLine('+lm[1]+')">\u2717 '+h(em)+'</span>'}else{out.innerHTML=sp('err','\u2717 '+em)};if(_projNotes.length)out.innerHTML+='\n'+_projWarnHtml();setStatus('err','Error');if(window.innerWidth<768)showView('run')}}
+try{const r=compile(source,target);lastFuncs=r.functions;lastImports=r.imports;_projMarkErrors(r.errors);let o=_projWarnHtml();o+=sp('info','Done in '+r.elapsed.toFixed(1)+'ms')+'\n';let statsLine=_projStats(r)+r.stats.tokens+' tok \u2192 '+r.stats.funcs+' fn';if(r.stats.imports)statsLine+=', '+r.stats.imports+' imports';statsLine+=' \u2192 '+r.stats.bytes+'B';o+=sp('dim',statsLine)+'\n';if(r.injected&&r.injected.length){o+=sp('imp','\u2728 Auto: '+r.injected.join(', '))+'\n'}if(r.autoJs&&r.autoJs.length){o+=sp('info','\u26a1 JS: '+r.autoJs.join(', '))+'\n'}o+='\n';if(r.imports.length&&!(r.injected&&r.injected.length===r.imports.length)){o+=sp('imp','Imports: '+_importsSummary(r.imports))+'\n\n'}if(r.warnings&&r.warnings.length){r.warnings.forEach(function(w){o+='  <span style="color:var(--yellow)">\u26a0 '+h(w)+'</span>\n'});o+='\n'}if(r.errors.length){o+=sp('err','\u2717 '+r.errors.length+' type error'+(r.errors.length>1?'s':'')+' \u2014 fix before running')+'\n';r.errors.forEach(function(e){var pr=_projErrRef(e);if(pr){o+='  '+_projErrSpan(pr,e)+'\n';return}var m=e.match(/^(\d+):/);if(m){o+='  <span class="err clickable-err" onclick="jumpToLine('+m[1]+')">'+h(e)+'</span>\n'}else{o+='  '+sp('err',e)+'\n'}});o+='\n'}else{o+=sp('ok','\u2713 Types OK')+'\n\n';var cdnsNeeded=new Set();r.imports.forEach(function(imp){var fnCdn=_fnToCdn[imp.name];if(!fnCdn)return;/* If any explicitly-used lib provides this function (either listed in fns or matching the lib name itself), skip — the explicit use wins. */ var providedByExplicit=Array.from(_explicitCdns).some(function(cdn){var lib=LIBS.find(function(l){return l.cdn===cdn});if(!lib)return false;if(lib.fns.split(' ').indexOf(imp.name)!==-1)return true;/* Also match by lib name (canvas-confetti's lib.name is 'confetti' and exposes window.confetti) */ var bare=lib.name.replace('.js','').replace('-','');return bare===imp.name||lib.name===imp.name});if(!providedByExplicit)cdnsNeeded.add(fnCdn)});for(var cdn of cdnsNeeded){await _loadLib(cdn)}try{const impLog=[];const importObj=buildImportObject(r.imports,impLog);const mod=await WebAssembly.compile(r.wasm);const inst=await WebAssembly.instantiate(mod,importObj);_wasmMem=inst.exports.memory;o+=sp('ok','\u2713 WASM OK')+'\n\n';var _ie=_emitInitRun(inst);if(_ie){var _iex=new Error(_ie);_iex.emitInitFail=true;throw _iex}const exports=Object.entries(inst.exports).filter(([k,v])=>typeof v==='function'&&k!=='frame'&&!k.startsWith('onclick_')&&!k.startsWith('ontimer_')&&!k.startsWith('onhttp_')&&k!=='memory'&&k.indexOf('.')<0 /* exports of non-entry modules (game.physics.step) are for the host, not auto-run */);if(exports.length){o+=sp('info','\u2500\u2500 Results \u2500\u2500')+'\n';for(const[name,fn]of exports){const fd=r.functions.find(f=>f.name===name);const params=fd?.node?.params||[];const tests=genArgs(params);for(const args of tests){impLog.length=0;try{const rv=_emitCallExport(inst,name,args);let line=sp('ok','\u2713')+' '+name+'('+args.join(',')+') = '+rv;if(impLog.length){line+='\n';for(const call of impLog)line+='    '+sp('imp','\u2192 '+call.fn+'('+call.args.join(', ')+')')+'\n'}o+=line+'\n'}catch(e){const no=_runNo(name,params,args,e);o+=no?sp('dim','– '+name+'('+args.join(',')+') skipped: it '+no)+'\n':sp('err','\u2717')+' '+name+' \u2192 '+h(e.message)+'\n'}}}o+='\n'+sp('dim','Tap to call:')+'\n';for(const[name]of exports){const fd=r.functions.find(f=>f.name===name);const ps=fd?.node?.params?.map(p=>p.name+':'+p.type).join(',')||'';o+='<span class="run-fn" onclick="callFn(\''+name+'\')">'+h(name)+'</span>('+h(ps)+')\n'}}if(r.ast.body.some(f=>f.clauses))o+='\n<span class="run-fn" onclick="_testRun()">Test the promises</span> with edge cases and random inputs\n<span class="run-fn" onclick="_testRun(true)">Prove the promises</span> for every input, where that can be done\n';window._wi=inst;window._impLog=impLog;setStatus('ok','Done',r.stats.bytes+'B');try{var _ac=window._doneAc||(window._doneAc=new (window.AudioContext||window.webkitAudioContext)());if(_ac.state==='suspended')_ac.resume();var _o=_ac.createOscillator();_o.frequency.value=880;_o.type='sine';var _g=_ac.createGain();_g.gain.value=0.1;_o.connect(_g);_g.connect(_ac.destination);_o.start();_o.stop(_ac.currentTime+0.05)}catch(e){};}catch(e){if(e&&e.emitInitFail){o+=_emitInitErrHtml(e.message);setStatus('err','Error');window._wi=null;_animRunning=false}else{o+=sp('err','\u2717 '+e.message)+'\n';if(_wasmBlockedMsg(e))o+=sp('info',_wasmBlockedMsg(e))+'\n';setStatus('err','WASM error');}}}if(r.errors.length)setStatus('err',r.errors.length+' type error'+(r.errors.length>1?'s':''));var _outPre=document.createElement('div');_outPre.className='output';_outPre.innerHTML=o;out.insertBefore(_outPre,out.firstChild);document.getElementById('tab-wasm').innerHTML=hexDump(r.wasm);document.getElementById('tab-ast').textContent=JSON.stringify(r.ast,null,2);document.getElementById('tab-tokens').textContent=r.tokens.map(t=>t.toString()).join('\n');document.getElementById('runDot').classList.add('show');if(window.innerWidth<768)showView('run')}catch(e){var em=e.message;_projMarkErrors([em]);var pr=_projErrRef(em),lm=pr?null:em.match(/(\d+):(\d+)/);if(pr){out.innerHTML=_projErrSpan(pr,'\u2717 '+em)}else if(lm){out.innerHTML='<span class="err clickable-err" onclick="jumpToLine('+lm[1]+')">\u2717 '+h(em)+'</span>'}else{out.innerHTML=sp('err','\u2717 '+em)};if(_projNotes.length)out.innerHTML+='\n'+_projWarnHtml();setStatus('err','Error');if(window.innerWidth<768)showView('run')}}
 const isInt=t=>t==='int'||t==='i64'||t==='js'||t==='arr'||t==='numarr'||t==='strarr';const isNum=t=>t==='num'||t==='f64'||t==='f32';
 // ═══ TEST THE PROMISES ═══
 // Output → "Test the promises": every function with requires / ensures is called with edge values, with the
@@ -11216,6 +11235,21 @@ function* _tpSmaller(v,t){
   }
   for(let d=v/2,i=0;i<60&&d!==0;d/=2,i++)if(Math.abs(v-d)<Math.abs(v)&&Number.isInteger(v-d))yield v-d;
 }
+// A broken promise, with inputs as small as they can be made.
+async function _tpSmallest(t,f,args,c,res){
+  const ps=f.params,same=m=>m.replace(/, with [^]*$/,''),what=same(c.msg);
+  for(let go=true,left=600;go&&left>0;){
+    go=false;
+    for(let i=0;i<args.length&&!go;i++)for(const v of _tpSmaller(args[i],ps[i].type.replace('js?','js'))){
+      if(left--<=0)break;
+      const a=args.slice();a[i]=v;
+      const d=await _tpCall(t,f,a);
+      if(d.kind==='broken'&&same(d.msg)===what){args=a;c=d;go=true;break}
+    }
+  }
+  res.args=args;res.msg=c.msg;
+  return res;
+}
 async function _tpOne(t,f){
   const ps=f.params.map(p=>({name:p.name,type:p.type.replace('js?','js')})),name=f.modName||f.name,no=ps.find(p=>!/^(int|num|str\??|bool|js|(num|str)?arr)$/.test(p.type)&&!_tpRg.has(p.type)),res={name,tried:0,ok:0,no:0,stop:0,outside:0};
   if(f.isAsync&&!_jspiOk())return Object.assign(res,{skip:'this browser has no await in WebAssembly'});
@@ -11233,20 +11267,7 @@ async function _tpOne(t,f){
     if(c.kind==='stop'&&!res.stopAt){res.stopAt=args;res.stopMsg=c.msg}
     return c;
   };
-  const found=async(args,c)=>{
-    const same=m=>m.replace(/, with [^]*$/,''),what=same(c.msg);
-    for(let go=true,left=600;go&&left>0;){
-      go=false;
-      for(let i=0;i<args.length&&!go;i++)for(const v of _tpSmaller(args[i],ps[i].type)){
-        if(left--<=0)break;
-        const a=args.slice();a[i]=v;
-        const d=await _tpCall(t,f,a);
-        if(d.kind==='broken'&&same(d.msg)===what){args=a;c=d;go=true;break}
-      }
-    }
-    res.args=args;res.msg=c.msg;
-    return res;
-  };
+  const found=(args,c)=>_tpSmallest(t,f,args,c,res);
   // every combination of the edge values when there are few, else a part of them; then random ones
   const pools=ps.map(p=>pool[p.type]),all=pools.reduce((n,p)=>n*p.length,1);
   const tries=function*(){
@@ -11284,35 +11305,1551 @@ function _promiseTest(source){
   _tpRegions(r);
   const t={r,breath:performance.now(),mod:new WebAssembly.Module(r.wasm)},mem=_wasmMem,out=document.getElementById('tab-output'),aside=document.createElement('div');
   if(out){out.id='';aside.id='tab-output';aside.style.display='none';document.body.appendChild(aside)} /* messages of the runtime */
-  const done=()=>{if(t.off)return;t.off=true;_tpNow=null;if(out){aside.remove();out.id='tab-output'}_wasmMem=mem};
+  const done=()=>{if(t.off)return;t.off=true;_tpNow=null;if(t.stop)t.stop();if(out){aside.remove();out.id='tab-output'}_wasmMem=mem};
   _tpNow={done};
-  return{fns:r.ast.body.filter(f=>f.type==='FunctionDecl'&&f.clauses),one:async f=>{const x=await _tpOne(t,f);return Object.assign(x,_tpText(x,f))},done};
+  return{t,fns:r.ast.body.filter(f=>f.type==='FunctionDecl'&&f.clauses),one:async f=>{const x=await _tpOne(t,f);return Object.assign(x,_tpText(x,f))},done};
 }
 stopProgram=(f=>function(){if(_tpNow)_tpNow.done();return f.apply(this,arguments)})(stopProgram);
 compileAndRun=(f=>function(){if(_tpNow)_tpNow.done();return f.apply(this,arguments)})(compileAndRun);
-async function _testRun(){
+async function _testRun(prove){ /* prove: see PROVE THE PROMISES */
   const out=document.getElementById('tab-output'),line=(c,s)=>{const d=document.createElement('div');d.className=c;d.style.whiteSpace='pre-wrap';d.textContent=s;box.appendChild(d)};
   stopProgram();
   const old=out.querySelector('.emit-promises');if(old)old.remove();
   const box=document.createElement('div');box.className='emit-promises';box.style.padding='0 12px 12px';out.appendChild(box);
-  line('info','── Promises, tested ──');
-  let t,bad=0;
-  try{t=_promiseTest(_projText())}catch(e){line('err','✗ '+_errMsg(e));setStatus('err','Not tested');return}
+  line('info',prove?'── Promises, proved or not ──':'── Promises, tested ──');
+  let t,bad=0,good=0;
+  try{t=(prove?_promiseProve:_promiseTest)(_projText())}catch(e){line('err','✗ '+_errMsg(e));setStatus('err',prove?'Not proved':'Not tested');return}
   try{
     for(const f of t.fns){
-      setStatus('idle','Testing '+(f.modName||f.name)+'…');
+      setStatus('run',(prove?'Proving ':'Testing ')+(f.modName||f.name)+'…');
       await new Promise(go=>setTimeout(go,0));
       if(!_tpNow)throw _TP_OFF;
       const x=await t.one(f);
       if(x.args)bad++;
+      if(x.mark==='✓')good++;
       line(x.args?'err':x.mark==='✓'?'ok':'dim',x.mark+' '+x.text);
     }
-  }catch(e){if(e!==_TP_OFF)throw e;line('dim','Ended before all were tested.');return}
+  }catch(e){if(e!==_TP_OFF)throw e;line('dim','Ended before all were '+(prove?'proved.':'tested.'));setStatus('idle','Stopped');return}
   finally{t.done()}
-  line('dim','Tested, not proved: other inputs may still break a promise. The program was stopped; Run starts it again.');
+  line('dim',(prove?'Proved means: for every input, if the function comes to its end. It says nothing about what you meant, and it trusts this page and the browser.':
+    'Tested, not proved: other inputs may still break a promise.')+' The program was stopped; Run starts it again.');
   window._wi=null;
-  setStatus(bad?'err':'ok',bad?bad+' broken promise'+(bad>1?'s':''):'Promises tested');
+  setStatus(bad?'err':'ok',bad?bad+' broken promise'+(bad>1?'s':''):prove?good+' of '+t.fns.length+' proved':'Promises tested');
   box.scrollIntoView({block:'nearest'});
+}
+// ═══ THE SOLVER ═══
+// BVSolve answers one kind of question: can these conditions about wrapping ints all be true at once? 'sat' comes
+// with values, 'unsat' means never, 'unknown' means that it gave up. Plain js, no part of Emit in it.
+// Terms are simplified while they are built; ranges, a few corner values and facts about products and quotients
+// settle most questions; the rest becomes true / false variables, and a search that learns from its mistakes.
+// 'unsat' only comes from a finished refutation (one from the search is checked again by rupCheck), and every set
+// of values is tried in the conditions before it is given back.
+// Division never stops here: a / 0 is -1 (or 1 if a < 0) and a % 0 is a. Who asks has to add b != 0.
+// A rewrite that is wrong for wrapping ints would make a false proof: tests/run-solver.js tries them all.
+(function (root) {
+'use strict';
+const S = BigInt.asIntN, U = BigInt.asUintN;
+const now = () => performance.now();
+const minS = w => -(1n << BigInt(w - 1)), maxS = w => (1n << BigInt(w - 1)) - 1n;
+const bitlen = n => n === 0n ? 0 : n.toString(2).length;          // n >= 0
+const bmin = (a, b) => a < b ? a : b, bmax = (a, b) => a > b ? a : b, babs = a => a < 0n ? -a : a;
+
+/* ---------- concrete meaning (one place, used for folding and for checking models) ----------
+   div/rem are total, as in SMT-LIB: a/0 = (a<0 ? 1 : -1), a%0 = a, MIN/-1 = MIN, MIN%-1 = 0. */
+function divS(a, b, w) { return b === 0n ? (a < 0n ? 1n : -1n) : S(w, a / b); }
+function remS(a, b, w) { return b === 0n ? a : S(w, a % b); }
+function evalOp(t, v) {                                            // v: child values (BigInt signed | boolean)
+  const w = t.w;
+  switch (t.op) {
+    case 'lin': { let r = t.k; for (let i = 0; i < v.length; i++) r += t.cs[i] * v[i]; return S(w, r); }
+    case 'mul': return S(w, v[0] * v[1]);
+    case 'div': return divS(v[0], v[1], w);
+    case 'rem': return remS(v[0], v[1], w);
+    case 'band': return S(w, v[0] & v[1]);
+    case 'bor': return S(w, v[0] | v[1]);
+    case 'bxor': { let r = t.k; for (const x of v) r ^= x; return S(w, r); }
+    case 'bnot': return ~v[0];
+    case 'shl': return S(w, v[0] << (U(w, v[1]) % BigInt(w)));
+    case 'shrs': return v[0] >> (U(w, v[1]) % BigInt(w));
+    case 'shru': return S(w, U(w, v[0]) >> (U(w, v[1]) % BigInt(w)));
+    case 'sx': return v[0];
+    case 'zx': return U(t.a[0].w, v[0]);
+    case 'lo': return S(w, v[0]);
+    case 'eq': return v[0] === v[1];
+    case 'slt': return v[0] < v[1];
+    case 'ult': { const u = t.a[0].w; return U(u, v[0]) < U(u, v[1]); }
+    case 'not': return !v[0];
+    case 'and': return v[0] && v[1];
+    case 'ite': return v[0] ? v[1] : v[2];
+  }
+  throw Error('eval ' + t.op);
+}
+function topo(roots) {                                             // children first, no recursion
+  const out = [], seen = new Set();
+  for (const r of roots) {
+    const st = [r];
+    while (st.length) {
+      const t = st[st.length - 1];
+      if (seen.has(t)) { st.pop(); continue; }
+      let ready = true;
+      for (const c of t.a) if (!seen.has(c)) { st.push(c); ready = false; }
+      if (ready) { st.pop(); seen.add(t); out.push(t); }
+    }
+  }
+  return out;
+}
+function evalAll(order, env) {
+  const m = new Map();
+  for (const t of order) m.set(t, t.op === 'const' ? t.k : t.op === 'var' ? env(t) : evalOp(t, t.a.map(c => m.get(c))));
+  return m;
+}
+
+/* ---------- terms ---------- */
+const POLY_CAP = 40;
+class Builder {
+  constructor(opts) {
+    this.raw = !!(opts && opts.raw);                               // raw: no rewriting (used by the tests)
+    this.tab = new Map(); this.n = 0;
+    this.true = this._mk('const', 0, [], true); this.false = this._mk('const', 0, [], false);
+  }
+  _mk(op, w, a, k, cs) {
+    let key = op + w + (k === undefined ? '' : ':' + k);
+    for (let i = 0; i < a.length; i++) key += (cs ? '*' + cs[i] : '') + ',' + a[i].id;
+    let t = this.tab.get(key);
+    if (!t) { t = { id: this.n++, op, w, a, k, cs, p: null }; this.tab.set(key, t); }
+    return t;
+  }
+  _same(a, b) { if (a.w !== b.w) throw Error('width mismatch ' + a.w + '/' + b.w); }
+  const(v, w = 64) { return this._mk('const', w, [], S(w, BigInt(v))); }
+  bool(b) { return b ? this.true : this.false; }
+  var(name, w = 64) { return this._mk('var', w, [], name); }       // w = 0 makes a boolean variable
+  /* sums: constant + Σ coef·term, terms sorted by id, coefs mod 2^w. Valid because Z/2^w is a ring. */
+  _lin(w, k, pairs) {
+    const m = new Map();
+    for (const [c, t] of pairs) {
+      if (t.op === 'const') k += c * t.k;
+      else if (t.op === 'lin') { k += c * t.k; for (let i = 0; i < t.a.length; i++) m.set(t.a[i], (m.get(t.a[i]) || 0n) + c * t.cs[i]); }
+      else m.set(t, (m.get(t) || 0n) + c);
+    }
+    k = S(w, k);
+    const ts = [...m].map(([t, c]) => [t, S(w, c)]).filter(x => x[1] !== 0n).sort((x, y) => x[0].id - y[0].id);
+    if (!ts.length) return this.const(k, w);
+    if (ts.length === 1 && ts[0][1] === 1n && k === 0n) return ts[0][0];
+    return this._mk('lin', w, ts.map(x => x[0]), k, ts.map(x => x[1]));
+  }
+  _sum(a, b, cb) { this._same(a, b); return this.raw ? this._mk('lin', a.w, [a, b], 0n, [1n, cb]) : this._lin(a.w, 0n, [[1n, a], [cb, b]]); }
+  add(a, b) { return this._sum(a, b, 1n); }
+  sub(a, b) { return this._sum(a, b, -1n); }
+  neg(a) { return this.raw ? this._mk('lin', a.w, [a], 0n, [-1n]) : this._lin(a.w, 0n, [[-1n, a]]); }
+  mul(a, b) {
+    this._same(a, b); const w = a.w;
+    if (this.raw) return this._mk('mul', w, [a, b]);
+    if (a.op === 'const') [a, b] = [b, a];
+    if (b.op === 'const') return this._lin(w, 0n, [[b.k, a]]);
+    let c = 1n;                                                    // (c*x)*y = c*(x*y): products mod 2^w are associative
+    const pull = t => t.op === 'lin' && t.a.length === 1 && t.k === 0n ? (c *= t.cs[0], t.a[0]) : t;
+    a = pull(a); b = pull(b);
+    if (a.id > b.id) [a, b] = [b, a];
+    // (x/b)*b = x - x%b: that is how rem is defined here, for every b, 0 and -1 included
+    for (const [p, q] of [[a, b], [b, a]]) if (p.op === 'div' && p.a[1] === q) return this._lin(w, 0n, [[c, p.a[0]], [-c, this.rem(p.a[0], q)]]);
+    const m = this._mk('mul', w, [a, b]);
+    return c === 1n ? m : this._lin(w, 0n, [[c, m]]);
+  }
+  div(a, b) {
+    this._same(a, b); const w = a.w;
+    if (!this.raw) {
+      if (a.op === 'const' && b.op === 'const') return this.const(divS(a.k, b.k, w), w);
+      if (b.op === 'const' && b.k === 1n) return a;
+      if (b.op === 'const' && b.k === -1n) return this.neg(a);     // also for MIN: both sides wrap to MIN
+    }
+    return this._mk('div', w, [a, b]);
+  }
+  rem(a, b) {
+    this._same(a, b); const w = a.w;
+    if (!this.raw) {
+      if (a.op === 'const' && b.op === 'const') return this.const(remS(a.k, b.k, w), w);
+      if (b.op === 'const' && (b.k === 1n || b.k === -1n)) return this.const(0, w);   // MIN%-1 is 0, as in wasm
+    }
+    return this._mk('rem', w, [a, b]);
+  }
+  /* f applied to the constant leaves of a small ite tree, or null if it is not one */
+  _leaves(t, f, mk) {
+    let n = 0;
+    const count = t => t.op === 'const' ? ++n <= 8 : t.op === 'ite' && count(t.a[1]) && count(t.a[2]);
+    if (t.op !== 'ite' || !count(t)) return null;
+    const go = t => t.op === 'const' ? mk(f(t.k)) : this.ite(t.a[0], go(t.a[1]), go(t.a[2]));
+    return go(t);
+  }
+  _leavesBV(t, f, w) { return this._leaves(t, f, k => this.const(k, w)); }
+  _bit(t) {                                                        // the condition c when t is exactly c ? 1 : 0
+    if (t.op === 'ite' && t.w && t.a[1].op === 'const' && t.a[2].op === 'const') {
+      if (t.a[1].k === S(t.w, 1n) && t.a[2].k === 0n) return t.a[0];
+      if (t.a[2].k === S(t.w, 1n) && t.a[1].k === 0n) return this.not(t.a[0]);
+    }
+    return null;
+  }
+  band(a, b) {
+    this._same(a, b); const w = a.w;
+    if (!this.raw) {
+      if (a.op === 'const') [a, b] = [b, a];
+      if (b.op === 'const') {
+        if (a.op === 'const') return this.const(a.k & b.k, w); if (b.k === 0n) return b; if (b.k === -1n) return a;
+        const r = this._leavesBV(a, x => x & b.k, w); if (r) return r;
+      }
+      if (a === b) return a;
+      if (this.bnot(a) === b) return this.const(0, w);
+      const p = this._bit(a), q = p && this._bit(b); if (q) return this.fromBool(this.and(p, q), w);
+      if (a.id > b.id) [a, b] = [b, a];
+    }
+    return this._mk('band', w, [a, b]);
+  }
+  bor(a, b) {
+    this._same(a, b); const w = a.w;
+    if (!this.raw) {
+      if (a.op === 'const') [a, b] = [b, a];
+      if (b.op === 'const') {
+        if (a.op === 'const') return this.const(a.k | b.k, w); if (b.k === -1n) return b; if (b.k === 0n) return a;
+        const r = this._leavesBV(a, x => x | b.k, w); if (r) return r;
+      }
+      if (a === b) return a;
+      if (this.bnot(a) === b) return this.const(-1, w);
+      const p = this._bit(a), q = p && this._bit(b); if (q) return this.fromBool(this.or(p, q), w);
+      if (a.id > b.id) [a, b] = [b, a];
+    }
+    return this._mk('bor', w, [a, b]);
+  }
+  bxor(a, b) {                                                     // bitwise, so nothing can wrap: equal parts cancel, constants collect
+    this._same(a, b); const w = a.w;
+    if (this.raw) return this._mk('bxor', w, [a, b], 0n);
+    const p = this._bit(a), q0 = p && this._bit(b); if (q0) return this.fromBool(this.xor(p, q0), w);
+    let k = 0n; const s = new Set(), flip = t => s.has(t) ? s.delete(t) : s.add(t);
+    const put = t => {
+      if (t.op === 'const') k ^= t.k;
+      else if (t.op === 'bnot') { k ^= -1n; put(t.a[0]); }
+      else if (t.op === 'bxor') { k ^= t.k; t.a.forEach(flip); }
+      else flip(t);
+    };
+    put(a); put(b);
+    const ts = [...s].sort((x, y) => x.id - y.id);
+    if (!ts.length) return this.const(k, w);
+    if (ts.length === 1) {
+      if (k === 0n) return ts[0];
+      const r = this._leavesBV(ts[0], x => x ^ k, w); if (r) return r;
+      if (k === -1n) return this._mk('bnot', w, ts);
+    }
+    return this._mk('bxor', w, ts, k);
+  }
+  bnot(a) { return this.raw ? this._mk('bnot', a.w, [a]) : this.bxor(a, this.const(-1, a.w)); }
+  _sh(op, a, s) {
+    this._same(a, s); const w = a.w;
+    if (w & (w - 1)) throw Error('shifts need a power-of-two width');
+    if (!this.raw) {
+      if (s.op === 'const') {
+        const n = U(w, s.k) % BigInt(w);
+        if (n === 0n) return a;
+        if (op === 'shl') return this._lin(w, 0n, [[1n << n, a]]);   // x<<n = x*2^n mod 2^w
+        s = this.const(n, w);
+        if (a.op === 'const') return this.const(evalOp({ op, w }, [a.k, n]), w);
+      }
+      if (a.op === 'const' && (a.k === 0n || (a.k === -1n && op === 'shrs'))) return a;
+    }
+    return this._mk(op, w, [a, s]);
+  }
+  shl(a, s) { return this._sh('shl', a, s); }
+  shr_s(a, s) { return this._sh('shrs', a, s); }
+  shr_u(a, s) { return this._sh('shru', a, s); }
+  rotl(a, s) { return this.bor(this.shl(a, s), this.shr_u(a, this.neg(s))); }   // counts are taken mod w, so s = 0 gives a|a
+  rotr(a, s) { return this.bor(this.shr_u(a, s), this.shl(a, this.neg(s))); }
+  /* width changes */
+  sext(a, w) {
+    if (w < a.w) throw Error('sext to a smaller width');
+    if (w === a.w) return a;
+    if (!this.raw) {
+      if (a.op === 'const') return this.const(a.k, w);
+      if (a.op === 'sx') return this.sext(a.a[0], w);
+      if (a.op === 'zx') return this.zext(a.a[0], w);
+      const r = this._leavesBV(a, x => x, w); if (r) return r;
+    }
+    return this._mk('sx', w, [a]);
+  }
+  zext(a, w) {
+    if (w < a.w) throw Error('zext to a smaller width');
+    if (w === a.w) return a;
+    if (!this.raw) {
+      const f = x => U(a.w, x);
+      if (a.op === 'const') return this.const(f(a.k), w);
+      if (a.op === 'zx') return this.zext(a.a[0], w);
+      const r = this._leavesBV(a, f, w); if (r) return r;
+    }
+    return this._mk('zx', w, [a]);
+  }
+  wrap(a, w) {                                                     // keep the low w bits
+    if (w > a.w) throw Error('wrap to a larger width');
+    if (w === a.w) return a;
+    if (!this.raw) {
+      if (a.op === 'const') return this.const(a.k, w);
+      if (a.op === 'lo') return this.wrap(a.a[0], w);
+      if (a.op === 'sx' || a.op === 'zx') { const x = a.a[0]; return w <= x.w ? this.wrap(x, w) : a.op === 'sx' ? this.sext(x, w) : this.zext(x, w); }
+      if (a.op === 'lin') return this._lin(w, a.k, a.a.map((x, i) => [a.cs[i], this.wrap(x, w)]));   // low bits of a sum only need low bits
+      const r = this._leavesBV(a, x => x, w); if (r) return r;
+    }
+    return this._mk('lo', w, [a]);
+  }
+  sextFrom(a, n) { return this.sext(this.wrap(a, n), a.w); }       // wasm extend8_s / extend16_s / extend32_s
+  fromBool(c, w = 32) { return this.ite(c, this.const(1, w), this.const(0, w)); }
+  toBool(x) { return this.not(this.eq(x, this.const(0, x.w))); }   // x != 0
+  /* polynomial normal form over Z/2^w, used only to decide equalities; rem is a - div*b by definition */
+  _poly(t) {
+    if (t.p) return t.p;
+    const w = t.w, self = () => new Map([['' + t.id, 1n]]);
+    const mulp = (p, q) => {
+      const r = new Map();
+      if (p.size * q.size > 400) return null;
+      for (const [a, c] of p) for (const [b, d] of q) {
+        const key = a === '' ? b : b === '' ? a : (a + ',' + b).split(',').sort((x, y) => x - y).join();
+        r.set(key, (r.get(key) || 0n) + c * d);
+      }
+      return r;
+    };
+    const addTo = (r, c, p) => { for (const [k, d] of p) r.set(k, (r.get(k) || 0n) + c * d); };
+    let r = null;
+    if (t.op === 'const') r = new Map([['', t.k]]);
+    else if (t.op === 'lin') { r = new Map([['', t.k]]); t.a.forEach((x, i) => addTo(r, t.cs[i], this._poly(x))); }
+    else if (t.op === 'mul') r = mulp(this._poly(t.a[0]), this._poly(t.a[1]));
+    else if (t.op === 'rem') {
+      const q = mulp(this._poly(this.div(t.a[0], t.a[1])), this._poly(t.a[1]));
+      if (q) { r = new Map(this._poly(t.a[0])); addTo(r, -1n, q); }
+    } else if (t.op === 'bnot') { r = new Map([['', -1n]]); addTo(r, -1n, this._poly(t.a[0])); }
+    if (r) for (const [k, c] of r) { const d = S(w, c); if (d === 0n) r.delete(k); else r.set(k, d); }
+    if (!r || r.size > POLY_CAP) r = self();
+    return t.p = r;
+  }
+  _diff(a, b) {                                                    // a-b if it is the same for all inputs, else undefined
+    const p = this._poly(a), q = this._poly(b), w = a.w; let d = 0n;
+    for (const [k, c] of p) { const e = S(w, c - (q.get(k) || 0n)); if (e !== 0n) { if (k) return; d = e; } }
+    for (const [k, c] of q) if (!p.has(k)) { if (k) return; d = S(w, -c); }
+    return d;
+  }
+  eq(a, b) {
+    this._same(a, b);
+    if (a.w === 0) return this._iff(a, b);
+    if (!this.raw) {
+      if (a === b) return this.true;
+      const d = this._diff(a, b);
+      if (d !== undefined) return this.bool(d === 0n);
+      const l = this.sub(a, b), w = a.w;                           // a = b exactly when a-b = 0 mod 2^w; only for eq, never for <
+      if (l.op === 'lin') {
+        const u = c => c === 1n || c === -1n;
+        if (l.a.length === 1 && u(l.cs[0])) { a = l.a[0]; b = this.const(-l.k * l.cs[0], w); }
+        else if (l.a.length === 2 && l.k === 0n && u(l.cs[0]) && S(w, l.cs[0] + l.cs[1]) === 0n) [a, b] = l.a;
+      }
+      if (a.op === 'const') [a, b] = [b, a];
+      if (b.op === 'const') { const f = this._leaves(a, x => x === b.k, x => this.bool(x)); if (f) return f; }
+      const p = this._bit(a), q = p && this._bit(b); if (q) return this._iff(p, q);
+      // both extensions are one to one
+      if ((a.op === 'zx' || a.op === 'sx') && a.op === b.op && a.a[0].w === b.a[0].w) return this.eq(a.a[0], b.a[0]);
+      if (b.op !== 'const' && a.id > b.id) [a, b] = [b, a];
+    }
+    return this._mk('eq', 0, [a, b]);
+  }
+  _iff(a, b) {
+    if (!this.raw) {
+      if (a === b) return this.true;
+      if (a.op === 'const') [a, b] = [b, a];
+      if (b.op === 'const') return b.k ? a : this.not(a);
+    }
+    return this.ite(a, b, this.not(b));
+  }
+  ne(a, b) { return this.not(this.eq(a, b)); }
+  slt(a, b) {
+    this._same(a, b); const w = a.w;
+    if (!this.raw) {
+      if (a === b) return this.false;
+      if (a.op === 'const' && b.op === 'const') return this.bool(a.k < b.k);
+      if (b.op === 'const' && b.k === minS(w) || a.op === 'const' && a.k === maxS(w)) return this.false;
+      if (this._diff(a, b) === 0n) return this.false;              // the same value; any other constant difference says nothing, as it may wrap
+      const f = b.op === 'const' ? this._leaves(a, x => x < b.k, x => this.bool(x)) : a.op === 'const' ? this._leaves(b, x => a.k < x, x => this.bool(x)) : null;
+      if (f) return f;
+    }
+    return this._mk('slt', 0, [a, b]);
+  }
+  ult(a, b) {
+    this._same(a, b); const w = a.w;
+    if (!this.raw) {
+      if (a === b) return this.false;
+      if (a.op === 'const' && b.op === 'const') return this.bool(U(w, a.k) < U(w, b.k));
+      if (b.op === 'const' && b.k === 0n || a.op === 'const' && a.k === -1n) return this.false;
+      if (this._diff(a, b) === 0n) return this.false;
+      const f = b.op === 'const' ? this._leaves(a, x => U(w, x) < U(w, b.k), x => this.bool(x)) : a.op === 'const' ? this._leaves(b, x => U(w, a.k) < U(w, x), x => this.bool(x)) : null;
+      if (f) return f;
+    }
+    return this._mk('ult', 0, [a, b]);
+  }
+  sgt(a, b) { return this.slt(b, a); } sle(a, b) { return this.not(this.slt(b, a)); } sge(a, b) { return this.not(this.slt(a, b)); }
+  ugt(a, b) { return this.ult(b, a); } ule(a, b) { return this.not(this.ult(b, a)); } uge(a, b) { return this.not(this.ult(a, b)); }
+  not(a) {
+    if (a.w !== 0) throw Error('not() takes a boolean');
+    if (!this.raw) { if (a.op === 'const') return this.bool(!a.k); if (a.op === 'not') return a.a[0]; }
+    return this._mk('not', 0, [a]);
+  }
+  and(...xs) { return xs.length === 0 ? this.true : xs.reduce((a, b) => this._and(a, b)); }
+  or(...xs) { return this.not(this.and(...xs.map(x => this.not(x)))); }
+  xor(a, b) { return this.not(this._iff(a, b)); }
+  implies(a, b) { return this.or(this.not(a), b); }
+  _and(a, b) {
+    if (a.w !== 0 || b.w !== 0) throw Error('and() takes booleans');
+    if (!this.raw) {
+      if (a.op === 'const') return a.k ? b : a;
+      if (b.op === 'const') return b.k ? a : b;
+      if (a === b) return a;
+      if (this.not(a) === b) return this.false;
+      if (a.id > b.id) [a, b] = [b, a];
+    }
+    return this._mk('and', 0, [a, b]);
+  }
+  ite(c, a, b) {
+    this._same(a, b); const w = a.w; if (c.w !== 0) throw Error('ite() needs a boolean condition');
+    if (!this.raw) {
+      if (c.op === 'const') return c.k ? a : b;
+      if (c.op === 'not') return this.ite(c.a[0], b, a);
+      if (a.op === 'ite' && a.a[0] === c) a = a.a[1];
+      if (b.op === 'ite' && b.a[0] === c) b = b.a[2];
+      if (a === b) return a;
+      if (w === 0) {
+        if (a.op === 'const') return a.k ? this.or(c, b) : this.and(this.not(c), b);
+        if (b.op === 'const') return b.k ? this.or(this.not(c), a) : this.and(c, a);
+      }
+    }
+    return this._mk('ite', w, [c, a, b]);
+  }
+}
+
+/* ---------- signed ranges [lo, hi] ----------
+   Ends are computed as whole numbers; if they leave the width the value may have wrapped, and the range is everything. */
+const fullR = w => [minS(w), maxS(w)];
+function rangeOf(t, R) {                                           // R(child) → [lo,hi]
+  const w = t.w, full = fullR(w), fit = (l, h) => l >= full[0] && h <= full[1] ? [l, h] : full;
+  const corners = (a, b, f) => { const v = [f(a[0], b[0]), f(a[0], b[1]), f(a[1], b[0]), f(a[1], b[1])]; return fit(v.reduce(bmin), v.reduce(bmax)); };
+  switch (t.op) {
+    case 'const': return [t.k, t.k];
+    case 'lin': {
+      let l = t.k, h = t.k;
+      t.a.forEach((x, i) => { const r = R(x), c = t.cs[i]; if (c >= 0n) { l += c * r[0]; h += c * r[1]; } else { l += c * r[1]; h += c * r[0]; } });
+      return fit(l, h);
+    }
+    case 'mul': {
+      const a = R(t.a[0]), b = R(t.a[1]);
+      if (t.a[0] === t.a[1]) { const m = bmax(babs(a[0]), babs(a[1])), n = a[0] > 0n ? a[0] : a[1] < 0n ? -a[1] : 0n; return fit(n * n, m * m); }
+      return corners(a, b, (x, y) => x * y);
+    }
+    case 'div': {
+      const a = R(t.a[0]), b = R(t.a[1]);
+      if (a[0] >= 0n && b[0] > 0n) return [a[0] / b[1], a[1] / b[0]];
+      const m = bmax(1n, bmax(babs(a[0]), babs(a[1]))); return fit(-m, m);
+    }
+    case 'rem': {
+      const a = R(t.a[0]), b = R(t.a[1]); let m = null;
+      if (b[0] > 0n || b[1] < 0n) m = bmax(babs(b[0]), babs(b[1])) - 1n;
+      const l = a[0] >= 0n ? 0n : m === null ? a[0] : bmax(a[0], -m), h = a[1] <= 0n ? 0n : m === null ? a[1] : bmin(a[1], m);
+      return [l, h];
+    }
+    case 'band': {
+      const a = R(t.a[0]), b = R(t.a[1]);
+      if (a[0] >= 0n) return [0n, b[0] >= 0n ? bmin(a[1], b[1]) : a[1]];
+      return b[0] >= 0n ? [0n, b[1]] : full;
+    }
+    case 'bor': case 'bxor': {
+      let m = t.op === 'bxor' ? t.k : 0n; if (m < 0n) return full;
+      for (const x of t.a) { const r = R(x); if (r[0] < 0n) return full; m = bmax(m, r[1]); }
+      return [0n, (1n << BigInt(bitlen(m))) - 1n];
+    }
+    case 'bnot': { const a = R(t.a[0]); return [~a[1], ~a[0]]; }
+    case 'shl': {
+      const a = R(t.a[0]), s = R(t.a[1]);
+      if (s[0] < 0n || s[1] >= BigInt(w)) return full;
+      return corners(a, s, (x, y) => x << y);
+    }
+    case 'shrs': {
+      const a = R(t.a[0]), s = R(t.a[1]);
+      if (s[0] >= 0n && s[1] < BigInt(w)) return corners(a, s, (x, y) => x >> y);
+      return [bmin(a[0], 0n), bmax(a[1], -1n)];
+    }
+    case 'shru': {
+      const a = R(t.a[0]), s = R(t.a[1]), ok = s[0] >= 0n && s[1] < BigInt(w);
+      if (a[0] >= 0n) return ok ? [a[0] >> s[1], a[1] >> s[0]] : [0n, a[1]];
+      return ok && s[0] > 0n ? [0n, ((1n << BigInt(w)) - 1n) >> s[0]] : full;
+    }
+    case 'sx': return R(t.a[0]);
+    case 'zx': { const a = R(t.a[0]); return a[0] >= 0n ? a : [0n, (1n << BigInt(t.a[0].w)) - 1n]; }
+    case 'lo': { const a = R(t.a[0]); return fit(a[0], a[1]); }
+    case 'ite': { const a = R(t.a[1]), b = R(t.a[2]); return [bmin(a[0], b[0]), bmax(a[1], b[1])]; }
+  }
+  return full;
+}
+function decide(t, R) {                                            // truth of a comparison from ranges, or undefined
+  const a = R(t.a[0]), b = R(t.a[1]);
+  if (t.op === 'eq') { if (a[1] < b[0] || b[1] < a[0]) return false; if (a[0] === a[1] && b[0] === b[1]) return a[0] === b[0]; return; }
+  if (t.op === 'ult') {
+    const an = a[0] >= 0n, am = a[1] < 0n, bn = b[0] >= 0n, bm = b[1] < 0n;
+    if (an && bm) return true;
+    if (am && bn) return false;
+    if (!(an && bn || am && bm)) return;
+  }
+  if (a[1] < b[0]) return true;
+  if (a[0] >= b[1]) return false;
+}
+
+/* ---------- bit-blasting. literal = 2*var + sign; var 0 is the constant, so 0 = true, 1 = false ---------- */
+const T = 0, F = 1;
+class Blaster {
+  constructor() { this.nv = 1; this.buf = new Int32Array(1 << 16); this.len = 0; this.nc = 0; this.h = new Map(); this.empty = false; this.memo = new Map(); this.dm = new Map(); }
+  fresh() { return 2 * this.nv++; }
+  cl(...ls) {
+    const o = []; for (const l of ls) { if (l === T) return; if (l !== F) o.push(l); }
+    if (!o.length) this.empty = true;
+    if (this.len + o.length + 1 > this.buf.length) { const b = new Int32Array(this.buf.length * 2 + o.length); b.set(this.buf); this.buf = b; }
+    this.buf[this.len++] = o.length; for (const l of o) this.buf[this.len++] = l;
+    this.nc++;
+  }
+  key(tag, a, b) { return (a * 67108864 + b) * 4 + tag; }          // a, b < 2^24 (checked by the size limit)
+  and(a, b) {
+    if (a > b) { const t = a; a = b; b = t; }
+    if (a === T) return b;
+    if (a === F || a === (b ^ 1)) return F;
+    if (a === b) return a;
+    const k = this.key(0, a, b); let c = this.h.get(k);
+    if (c === undefined) { c = this.fresh(); this.h.set(k, c); this.cl(c ^ 1, a); this.cl(c ^ 1, b); this.cl(c, a ^ 1, b ^ 1); }
+    return c;
+  }
+  or(a, b) { return this.and(a ^ 1, b ^ 1) ^ 1; }
+  xor(a, b) {
+    const s = (a & 1) ^ (b & 1); a &= ~1; b &= ~1;
+    if (a > b) { const t = a; a = b; b = t; }
+    if (a === b) return s ^ 1;                                     // x^x = false
+    if (a === T) return b ^ 1 ^ s;                                 // true^b = !b
+    const k = this.key(1, a, b); let c = this.h.get(k);
+    if (c === undefined) { c = this.fresh(); this.h.set(k, c); this.cl(c ^ 1, a, b); this.cl(c ^ 1, a ^ 1, b ^ 1); this.cl(c, a ^ 1, b); this.cl(c, a, b ^ 1); }
+    return c ^ s;
+  }
+  mux(c, a, b) {
+    if (c === T || a === b) return a;
+    if (c === F) return b;
+    if (c & 1) { c ^= 1; const t = a; a = b; b = t; }
+    if (a === (b ^ 1)) return this.xor(c, b);
+    if (a === T || a === c) return this.or(c, b);
+    if (a === F || a === (c ^ 1)) return this.and(c ^ 1, b);
+    if (b === T || b === (c ^ 1)) return this.or(c ^ 1, a);
+    if (b === F || b === c) return this.and(c, a);
+    const s = a & 1; a ^= s; b ^= s;
+    const k = this.pair(c, a) + ':' + b; let m = this.h.get(k);
+    if (m === undefined) {
+      m = this.fresh(); this.h.set(k, m);
+      this.cl(c ^ 1, a ^ 1, m); this.cl(c ^ 1, a, m ^ 1); this.cl(c, b ^ 1, m); this.cl(c, b, m ^ 1); this.cl(a ^ 1, b ^ 1, m); this.cl(a, b, m ^ 1);
+    }
+    return m ^ s;
+  }
+  pair(a, b) { return a * 67108864 + b; }
+  xor3(a, b, c) {                                                  // sum bit of a full adder
+    const s = (a ^ b ^ c) & 1; a &= ~1; b &= ~1; c &= ~1;
+    let t; if (a > b) { t = a; a = b; b = t; } if (b > c) { t = b; b = c; c = t; } if (a > b) { t = a; a = b; b = t; }
+    if (a === T || a === b || b === c) return this.xor(this.xor(a, b), c) ^ s;
+    const k = 'x' + this.pair(a, b) + ':' + c; let r = this.h.get(k);
+    if (r === undefined) {
+      r = this.fresh(); this.h.set(k, r); const q = r ^ 1, A = a ^ 1, B = b ^ 1, C = c ^ 1;
+      this.cl(q, a, b, c); this.cl(q, a, B, C); this.cl(q, A, b, C); this.cl(q, A, B, c);
+      this.cl(r, A, B, C); this.cl(r, A, b, c); this.cl(r, a, B, c); this.cl(r, a, b, C);
+    }
+    return r ^ s;
+  }
+  maj(a, b, c) {                                                   // carry bit of a full adder
+    let t; if (a > b) { t = a; a = b; b = t; } if (b > c) { t = b; b = c; c = t; } if (a > b) { t = a; a = b; b = t; }
+    if (a === T) return this.or(b, c);
+    if (a === F) return this.and(b, c);
+    if (a === b) return a; if (b === c) return b;
+    if (a === (b ^ 1)) return c; if (b === (c ^ 1)) return a;
+    const s = a & 1; if (s) { a ^= 1; b ^= 1; c ^= 1; }
+    const k = 'm' + this.pair(a, b) + ':' + c; let r = this.h.get(k);
+    if (r === undefined) {
+      r = this.fresh(); this.h.set(k, r); const q = r ^ 1;
+      this.cl(q, a, b); this.cl(q, a, c); this.cl(q, b, c); this.cl(r, a ^ 1, b ^ 1); this.cl(r, a ^ 1, c ^ 1); this.cl(r, b ^ 1, c ^ 1);
+    }
+    return r ^ s;
+  }
+  andN(ls) {
+    const s = new Set(); for (const l of ls) { if (l === F || s.has(l ^ 1)) return F; if (l !== T) s.add(l); }
+    const o = [...s]; if (!o.length) return T; if (o.length === 1) return o[0]; if (o.length === 2) return this.and(o[0], o[1]);
+    const c = this.fresh(); for (const l of o) this.cl(c ^ 1, l); this.cl(c, ...o.map(l => l ^ 1)); return c;
+  }
+  bits(k, n) { const u = U(Math.max(n, 1), k), r = []; for (let i = 0; i < n; i++) r.push((u >> BigInt(i)) & 1n ? T : F); return r; }
+  add(a, b, c = F) {                                               // same length in, same length out; this.co = carry out
+    const r = []; for (let i = 0; i < a.length; i++) { r.push(this.xor3(a[i], b[i], c)); c = this.maj(a[i], b[i], c); }
+    this.co = c; return r;
+  }
+  inv(a) { return a.map(l => l ^ 1); }
+  negIf(s, a) { return s === F ? a : this.add(a.map(l => this.xor(l, s)), a.map(() => F), s); }
+  ult(a, b) { let l = F; for (let i = 0; i < a.length; i++) l = this.maj(a[i] ^ 1, b[i], l); return l; }
+  slt(a, b) {
+    let n = a.length; while (n > 1 && a[n - 1] === a[n - 2] && b[n - 1] === b[n - 2]) n--;   // drop shared sign bits
+    a = a.slice(0, n); b = b.slice(0, n); const x = a[n - 1]; a[n - 1] = b[n - 1]; b[n - 1] = x;
+    return this.ult(a, b);
+  }
+  eq(a, b) { return this.andN(a.map((l, i) => this.xor(l, b[i]) ^ 1)); }
+  shlc(a, k, n) { const r = []; for (let i = 0; i < n; i++) r.push(i < k ? F : a[i - k]); return r; }
+  mulc(acc, a, c, n) {                                             // acc + a*c (mod 2^n), c in signed-digit form
+    c = S(n, c);
+    for (let i = 0; c !== 0n && i < n; i++, c >>= 1n) {
+      if (!(c & 1n)) continue;
+      const d = (c & 3n) === 3n && i < n - 1 ? -1n : 1n; c -= d;
+      const x = this.shlc(a, i, n);
+      if (d === 1n) acc = acc ? this.add(acc, x) : x;
+      else acc = this.add(acc || x.map(() => F), this.inv(x), T);
+    }
+    return acc;
+  }
+  mul(a, b, n) {                                                   // a*b mod 2^n
+    a = a.slice(0, n); b = b.slice(0, n);
+    const eff = x => { let m = n; while (m > 1 && x[m - 1] === x[m - 2]) m--; return m; };
+    const cost = x => { const m = eff(x); let c = 0; for (let i = 0; i < m; i++) if (x[i] !== F) c++; return c; };
+    if (cost(a) < cost(b)) { const t = a; a = b; b = t; }
+    const m = eff(b); let acc = a.map(() => F);
+    for (let i = 0; i < m; i++) {
+      if (b[i] === F) continue;
+      const row = this.shlc(a, i, n).map(l => this.and(l, b[i]));
+      // the top bit of a shortened operand weighs -2^i
+      acc = i === m - 1 && m < n ? this.add(acc, this.inv(row), T) : this.add(acc, row);
+    }
+    return acc;
+  }
+  /* unsigned a / b for b != 0 through fresh q, r with q*b + r = a (no overflow) and r < b: exactly one solution */
+  udivrem(a, b) {
+    const n = a.length, isC = b.every(l => l === T || l === F);
+    if (isC && b.filter(l => l === T).length === 1) {
+      const k = b.indexOf(T); return [a.map((_, i) => i + k < n ? a[i + k] : F), a.map((l, i) => i < k ? l : F)];
+    }
+    let na = n, nb = n; while (na > 0 && a[na - 1] === F) na--; while (nb > 0 && b[nb - 1] === F) nb--;
+    const q = [], r = []; for (let i = 0; i < n; i++) { q.push(i < na ? this.fresh() : F); r.push(i < na && i < nb ? this.fresh() : F); }
+    const x = isC ? q : b, y = isC ? b : q;                        // rows over y
+    let acc = a.map(() => F);
+    for (let i = 0; i < n; i++) {
+      if (y[i] === F) continue;
+      for (let j = n - i; j < n; j++) this.cl(x[j] ^ 1, y[i] ^ 1);
+      acc = this.add(acc, this.shlc(x, i, n).map(l => this.and(l, y[i]))); this.cl(this.co ^ 1);
+    }
+    const s = this.add(acc, r); this.cl(this.co ^ 1);
+    for (let i = 0; i < n; i++) { this.cl(s[i] ^ 1, a[i]); this.cl(s[i], a[i] ^ 1); }
+    this.cl(this.ult(r, b));
+    // true of every such q, r, hence redundant, but CDCL cannot see them through the multiplier:
+    // q <= a and r <= a because q*b + r = a with b >= 1; q <= a/2 when b >= 2
+    this.cl(this.ult(a, q) ^ 1); this.cl(this.ult(a, r) ^ 1);
+    this.cl(this.andN(this.inv(b.slice(1))), this.ult([...a.slice(1), F], q) ^ 1);
+    this.cl(this.ult(a, b) ^ 1, this.andN(this.inv(q)));           // a < b: q = 0, since q >= 1 would give a >= b
+    return [q, r];
+  }
+  divrem(t, R) {
+    const key = t.a[0].id + '/' + t.a[1].id; let d = this.dm.get(key); if (d) return d;
+    const a = this.memo.get(t.a[0]), b = this.memo.get(t.a[1]), w = t.w, sa = a[w - 1], sb = b[w - 1], rb = R(t.a[1]);
+    const ua = this.negIf(sa, a), ub = this.negIf(sb, b), z = rb[0] > 0n || rb[1] < 0n ? F : this.andN(this.inv(ub));
+    const ub1 = ub.slice(); ub1[0] = this.or(ub1[0], z);           // divide by 1 instead of 0, then pick the a/0 answer
+    const [q, r] = this.udivrem(ua, ub1);
+    const uq = q.map(l => this.or(z, l)), ur = r.map((l, i) => this.mux(z, ua[i], l));
+    d = [this.negIf(this.xor(sa, sb), uq), this.negIf(sa, ur)];
+    this.dm.set(key, d); return d;
+  }
+  narrow(r, w) {                                                   // how many low bits must be computed, and the fill
+    if (r[0] >= 0n) return [bitlen(r[1]), F];
+    if (r[1] < 0n) return [bitlen(~r[0]), T];
+    return [Math.min(w, Math.max(bitlen(r[1]), bitlen(~r[0])) + 1), -1];
+  }
+  fill(bits, f, w) { const o = bits.slice(); if (f < 0) f = o[o.length - 1]; while (o.length < w) o.push(f); return o; }
+  term(t, R) {                                                     // children are already in memo
+    const M = this.memo, w = t.w, g = i => M.get(t.a[i]);
+    let r;
+    switch (t.op) {
+      case 'const': r = w ? this.bits(t.k, w) : t.k ? T : F; break;
+      case 'var': {
+        if (!w) { r = this.fresh(); break; }
+        const [n, f] = this.narrow(R(t), w), b = []; for (let i = 0; i < n; i++) b.push(this.fresh());
+        r = this.fill(b, f, w); break;
+      }
+      case 'lin': {
+        const [n, f] = this.narrow(R(t), w); let acc = null;
+        if (!n) { r = this.fill([], f, w); break; }
+        const idx = t.a.map((_, i) => i).sort((i, j) => (t.cs[i] < 0n) - (t.cs[j] < 0n));
+        for (const i of idx) acc = this.mulc(acc, g(i), t.cs[i], n);
+        if (!acc) acc = this.bits(0n, n);
+        if (S(n, t.k) !== 0n) acc = this.add(acc, this.bits(t.k, n));
+        r = this.fill(acc, f, w); break;
+      }
+      case 'mul': { const [n, f] = this.narrow(R(t), w); r = this.fill(n ? this.mul(g(0), g(1), n) : [], f, w); break; }
+      case 'div': r = this.divrem(t, R)[0]; break;
+      case 'rem': r = this.divrem(t, R)[1]; break;
+      case 'band': { const b = g(1); r = g(0).map((l, i) => this.and(l, b[i])); break; }
+      case 'bor': { const b = g(1); r = g(0).map((l, i) => this.or(l, b[i])); break; }
+      case 'bxor': r = this.bits(t.k, w); t.a.forEach((_, j) => { const b = g(j); r = r.map((l, i) => this.xor(l, b[i])); }); break;
+      case 'bnot': r = this.inv(g(0)); break;
+      case 'shl': case 'shrs': case 'shru': {
+        r = g(0); const s = g(1), f = t.op === 'shrs' ? r[w - 1] : F;
+        for (let k = 0; 1 << k < w; k++) {
+          const d = 1 << k, p = r;
+          r = p.map((l, i) => this.mux(s[k], t.op === 'shl' ? (i >= d ? p[i - d] : F) : (i + d < w ? p[i + d] : f), l));
+        }
+        break;
+      }
+      case 'sx': r = this.fill(g(0), -1, w); break;
+      case 'zx': r = this.fill(g(0), F, w); break;
+      case 'lo': r = g(0).slice(0, w); break;
+      case 'eq': case 'slt': case 'ult': {
+        const d = decide(t, R);
+        r = d !== undefined ? (d ? T : F) : t.op === 'eq' ? this.eq(g(0), g(1)) : t.op === 'slt' ? this.slt(g(0), g(1)) : this.ult(g(0), g(1)); break;
+      }
+      case 'not': r = g(0) ^ 1; break;
+      case 'and': r = this.and(g(0), g(1)); break;
+      case 'ite': { const c = g(0), a = g(1), b = g(2); r = w ? a.map((l, i) => this.mux(c, l, b[i])) : this.mux(c, a, b); break; }
+      default: throw Error('blast ' + t.op);
+    }
+    M.set(t, r);
+  }
+}
+
+/* ---------- CDCL ---------- */
+const H = 3;                                                       // clause header: size, lbd (0 = original), proof number
+class Sat {
+  constructor(nv, buf, len, log) {
+    const n = this.n = nv;
+    this.val = new Int8Array(2 * n).fill(-1);                      // by literal: 1 true, 0 false, -1 open
+    this.level = new Int32Array(n); this.reason = new Int32Array(n).fill(-1);
+    this.trail = new Int32Array(n + 1); this.tn = 0; this.qh = 0; this.lim = [];
+    this.act = new Float64Array(n); this.inc = 1; this.phase = new Uint8Array(n).fill(1);  // 1 = try false first
+    this.heap = new Int32Array(n); this.hpos = new Int32Array(n).fill(-1); this.hn = 0;
+    this.seen = new Uint8Array(n); this.stamp = new Int32Array(n + 1); this.stampN = 0;
+    this.ar = new Int32Array(Math.max(1024, len * 3 + 4096)); this.an = 0; this.learned = [];
+    this.ws = new Int32Array(2 * n); this.wc = new Int32Array(2 * n); this.wn = new Int32Array(2 * n); this.pool = new Int32Array(1); this.pn = 0;
+    this.ok = true; this.conflicts = 0; this.props = 0; this.decisions = 0; this.restarts = 0;
+    this.nextReduce = 2000; this.redN = 0; this.fast = 0; this.slow = 0; this.since = 0; this.stable = false; this.modeAt = 1000; this.luby = 0; this.lubyAt = 0;
+    this.log = log ? [] : null; this.np = 0;
+    const units = [];
+    for (let i = 0; i < len;) {
+      const s = buf[i++], c = []; let taut = false;
+      for (let j = 0; j < s; j++) { const l = buf[i++]; if (c.includes(l ^ 1)) taut = true; if (!c.includes(l)) c.push(l); }
+      if (taut) continue;
+      if (!c.length) this.ok = false; else if (c.length === 1) units.push(c[0]); else this.store(c, c.length, 0, -1);
+      for (const l of c) this.act[l >> 1] += 1e-3 / s;
+    }
+    this.attachAll();
+    for (const l of units) { if (this.val[l] === 0) this.ok = false; else if (this.val[l] < 0) this.enq(l, -1); }
+    for (let v = 1; v < n; v++) this.hins(v);
+  }
+  store(c, n, lbd, pid) {
+    if (this.an + n + H > this.ar.length) { const b = new Int32Array(this.ar.length * 2 + n); b.set(this.ar); this.ar = b; }
+    const p = this.an; this.ar[p] = n; this.ar[p + 1] = lbd; this.ar[p + 2] = pid; for (let i = 0; i < n; i++) this.ar[p + H + i] = c[i];
+    this.an += n + H; return p;
+  }
+  attachAll() {                                                    // rebuild every watch list with some room
+    const ar = this.ar, { ws, wc, wn } = this; wn.fill(0);
+    for (let p = 0; p < this.an; p += ar[p] + H) { wn[ar[p + H]]++; wn[ar[p + H + 1]]++; }
+    let s = 0; for (let l = 0; l < wn.length; l++) { ws[l] = s; wc[l] = wn[l] + 2; s += 2 * wc[l]; wn[l] = 0; }
+    this.pool = new Int32Array(s * 2 + 1024); this.pn = s;
+    for (let p = 0; p < this.an; p += ar[p] + H) this.attach(p);
+  }
+  attach(p) { const a = this.ar[p + H], b = this.ar[p + H + 1], x = this.ar[p] === 2 ? ~p : p; this.watch(a, x, b); this.watch(b, x, a); }
+  watch(l, p, blk) {                                               // list of l: clauses to visit when l becomes false
+    const n = this.wn[l];
+    if (n === this.wc[l]) {
+      const c = n * 2 + 2; if (this.pn + 2 * c > this.pool.length) { const b = new Int32Array(this.pool.length * 2 + 2 * c); b.set(this.pool); this.pool = b; }
+      this.pool.copyWithin(this.pn, this.ws[l], this.ws[l] + 2 * n); this.ws[l] = this.pn; this.wc[l] = c; this.pn += 2 * c;
+    }
+    const q = this.ws[l] + 2 * n; this.pool[q] = p; this.pool[q + 1] = blk; this.wn[l] = n + 1;
+  }
+  enq(l, r) { const v = l >> 1; this.val[l] = 1; this.val[l ^ 1] = 0; this.level[v] = this.lim.length; this.reason[v] = r; this.trail[this.tn++] = l; }
+  propagate() {
+    const { val, ws, wn, trail } = this, ar = this.ar;
+    while (this.qh < this.tn) {
+      const f = trail[this.qh++] ^ 1; this.props++;
+      const base = ws[f], end = base + 2 * wn[f]; let i = base, j = base, pool = this.pool;
+      while (i < end) {
+        const x = pool[i], blk = pool[i + 1]; i += 2;
+        const bv = val[blk];
+        if (bv === 1) { pool[j] = x; pool[j + 1] = blk; j += 2; continue; }
+        if (x < 0) {
+          pool[j] = x; pool[j + 1] = blk; j += 2;
+          const p = ~x;
+          if (bv === 0) { while (i < end) pool[j++] = pool[i++]; wn[f] = (j - base) >> 1; this.qh = this.tn; return p; }
+          if (ar[p + H] !== blk) { ar[p + H + 1] = ar[p + H]; ar[p + H] = blk; }
+          this.enq(blk, p); continue;
+        }
+        const p = x, b = p + H;
+        if (ar[b] === f) { ar[b] = ar[b + 1]; ar[b + 1] = f; }
+        const a = ar[b];
+        if (a !== blk && val[a] === 1) { pool[j] = x; pool[j + 1] = a; j += 2; continue; }
+        let k = b + 2; const e = b + ar[p]; while (k < e && val[ar[k]] === 0) k++;
+        if (k < e) { const l = ar[k]; ar[b + 1] = l; ar[k] = f; this.watch(l, p, a); pool = this.pool; continue; }
+        pool[j] = x; pool[j + 1] = a; j += 2;
+        if (val[a] === 0) { while (i < end) pool[j++] = pool[i++]; wn[f] = (j - base) >> 1; this.qh = this.tn; return p; }
+        this.enq(a, p);
+      }
+      wn[f] = (j - base) >> 1;
+    }
+    return -1;
+  }
+  hup(i) { const { heap, hpos, act } = this, v = heap[i], a = act[v]; while (i > 0) { const p = (i - 1) >> 1, u = heap[p]; if (act[u] >= a) break; heap[i] = u; hpos[u] = i; i = p; } heap[i] = v; hpos[v] = i; }
+  hdown(i) {
+    const { heap, hpos, act } = this, n = this.hn, v = heap[i], a = act[v];
+    for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && act[heap[c + 1]] > act[heap[c]]) c++; const u = heap[c]; if (act[u] <= a) break; heap[i] = u; hpos[u] = i; i = c; }
+    heap[i] = v; hpos[v] = i;
+  }
+  hins(v) { if (this.hpos[v] < 0) { this.heap[this.hn] = v; this.hpos[v] = this.hn; this.hup(this.hn++); } }
+  bump(v) {
+    if ((this.act[v] += this.inc) > 1e100) { for (let i = 0; i < this.n; i++) this.act[i] *= 1e-100; this.inc *= 1e-100; }
+    if (this.hpos[v] >= 0) this.hup(this.hpos[v]);
+  }
+  cancel(lv) {
+    if (this.lim.length <= lv) return; const t0 = this.lim[lv];
+    for (let i = this.tn - 1; i >= t0; i--) { const l = this.trail[i], v = l >> 1; this.val[l] = this.val[l ^ 1] = -1; this.phase[v] = l & 1; this.reason[v] = -1; this.hins(v); }
+    this.tn = this.qh = t0; this.lim.length = lv;
+  }
+  analyze(p) {
+    const { seen, level, reason, trail } = this, ar = this.ar, out = [0], clear = [], cur = this.lim.length;
+    let cnt = 0, i = this.tn - 1, l = -1;
+    do {
+      for (let k = p + H, e = k + ar[p]; k < e; k++) {
+        const q = ar[k]; if (q === l) continue; const v = q >> 1;
+        if (!seen[v] && level[v] > 0) { seen[v] = 1; clear.push(v); this.bump(v); if (level[v] >= cur) cnt++; else out.push(q); }
+      }
+      while (!seen[trail[i] >> 1]) i--;
+      l = trail[i--]; p = reason[l >> 1]; seen[l >> 1] = 0; cnt--;
+    } while (cnt > 0);
+    out[0] = l ^ 1;
+    // drop literals implied by the others
+    let levels = 0; for (let k = 1; k < out.length; k++) levels |= 1 << (level[out[k] >> 1] & 31);
+    let n = 1;
+    for (let k = 1; k < out.length; k++) if (reason[out[k] >> 1] < 0 || !this.redundant(out[k], levels, clear)) out[n++] = out[k];
+    out.length = n;
+    for (const v of clear) seen[v] = 0;
+    let bt = 0;
+    if (n > 1) { let m = 1; for (let k = 2; k < n; k++) if (level[out[k] >> 1] > level[out[m] >> 1]) m = k; const x = out[m]; out[m] = out[1]; out[1] = x; bt = level[x >> 1]; }
+    this.bt = bt; return out;
+  }
+  redundant(l, levels, clear) {
+    const { seen, level, reason } = this, ar = this.ar, st = [l], top = clear.length;
+    while (st.length) {
+      const v0 = st.pop() >> 1, p = reason[v0];
+      for (let k = p + H, e = k + ar[p]; k < e; k++) {
+        const q = ar[k], v = q >> 1; if (v === v0 || seen[v] || level[v] === 0) continue;
+        if (reason[v] >= 0 && (1 << (level[v] & 31)) & levels) { seen[v] = 1; clear.push(v); st.push(q); }
+        else { while (clear.length > top) seen[clear.pop()] = 0; return false; }
+      }
+    }
+    return true;
+  }
+  reduce() {
+    const ar = this.ar, cand = [];
+    for (const p of this.learned) { const v = ar[p + H] >> 1; if (ar[p + 1] > 2 && ar[p] > 2 && !(this.reason[v] === p && this.val[ar[p + H]] === 1)) cand.push(p); }
+    cand.sort((a, b) => ar[b + 1] - ar[a + 1] || ar[b] - ar[a] || a - b);
+    const dead = new Set(cand.slice(0, cand.length >> 1)), moved = new Map(); let to = 0; this.learned = [];
+    for (let p = 0, nx; p < this.an; p = nx) {
+      const s = ar[p] + H; nx = p + s;
+      if (dead.has(p)) { if (this.log) this.log.push(~ar[p + 2]); continue; }
+      if (to !== p) { moved.set(p, to); ar.copyWithin(to, p, nx); }
+      if (ar[to + 1] > 0) this.learned.push(to); to += s;
+    }
+    this.an = to;
+    for (let i = 0; i < this.tn; i++) { const v = this.trail[i] >> 1, m = moved.get(this.reason[v]); if (m !== undefined) this.reason[v] = m; }
+    this.attachAll();
+  }
+  /* returns 1 sat, 0 unsat, -1 out of slice time, -2 out of conflicts. Can be called again to go on. */
+  run(until, maxConf) {
+    if (!this.ok) return 0;
+    for (let tick = 1; ; tick++) {
+      const p = this.propagate();
+      if (p >= 0) {
+        this.conflicts++; this.since++;
+        if (!this.lim.length) { this.ok = false; return 0; }
+        const c = this.analyze(p); let lbd = 0; this.stampN++;
+        for (const l of c) { const lv = this.level[l >> 1]; if (this.stamp[lv] !== this.stampN) { this.stamp[lv] = this.stampN; lbd++; } }
+        if (this.log) this.log.push(c.slice());
+        const pid = this.np++;
+        this.cancel(this.bt);
+        if (c.length === 1) this.enq(c[0], -1);
+        else { const q = this.store(c, c.length, lbd, pid); this.learned.push(q); this.attach(q); this.enq(c[0], q); }
+        this.inc /= 0.95; this.fast += (lbd - this.fast) / 32; this.slow += (lbd - this.slow) / Math.min(this.conflicts, 8192);
+        if ((this.conflicts & 31) === 0 && now() > until) return -1;
+        continue;
+      }
+      if (this.conflicts >= maxConf) return -2;
+      if ((tick & 1023) === 0 && now() > until) return -1;
+      if (this.stable ? this.since >= this.lubyAt : this.since > 50 && this.fast > 1.2 * this.slow) {
+        this.restarts++; this.since = 0; this.fast = this.slow; this.cancel(0);
+        if (this.conflicts > this.modeAt) { this.stable = !this.stable; this.modeAt = this.conflicts * 1.5 + 1000; }
+        if (this.stable) { let i = this.luby++, s = 1, q = 0; while (s < i + 1) { q++; s = 2 * s + 1; } while (s - 1 !== i) { s = (s - 1) >> 1; q--; i %= s; } this.lubyAt = 256 << q; }
+        continue;
+      }
+      if (this.conflicts >= this.nextReduce) { this.redN++; this.nextReduce = this.conflicts + 2000 + 300 * this.redN; this.reduce(); }
+      let v = 0;
+      while (this.hn > 0) {
+        const t = this.heap[0]; this.hpos[t] = -1; const last = this.heap[--this.hn]; if (this.hn > 0) { this.heap[0] = last; this.hpos[last] = 0; this.hdown(0); }
+        if (this.val[2 * t] < 0) { v = t; break; }
+      }
+      if (!v) return 1;
+      this.decisions++; this.lim.push(this.tn); this.enq(2 * v | this.phase[v], -1);
+    }
+  }
+}
+
+/* ---------- independent check of a refutation: every learned clause must follow by unit propagation (RUP).
+   Shares no code or state with Sat. Generator: yields now and then, returns true or false. ---------- */
+function* rupCheck(nv, buf, len, log, more) {
+  const val = new Int8Array(2 * nv), W = Array.from({ length: 2 * nv }, () => []), tr = []; let q = 0, bad = false;
+  const set = l => { val[l] = 1; val[l ^ 1] = -1; tr.push(l); };
+  const prop = () => {                                             // true on conflict
+    while (q < tr.length) {
+      const f = tr[q++] ^ 1, L = W[f]; let j = 0;
+      for (let i = 0; i < L.length; i++) {
+        const c = L[i]; if (c.gone) continue;
+        const a = c[0] === f ? c[1] : c[0];
+        if (val[a] === 1) { L[j++] = c; continue; }
+        let k = 2; while (k < c.length && val[c[k]] === -1) k++;
+        if (k < c.length) { const n = c[k]; c[k] = f; c[0] = a; c[1] = n; W[n].push(c); continue; }
+        L[j++] = c;
+        if (val[a] === -1) { for (i++; i < L.length; i++) L[j++] = L[i]; L.length = j; return true; }
+        set(a);
+      }
+      L.length = j;
+    }
+    return false;
+  };
+  const addc = c => {                                              // at root level, with everything propagated
+    const o = c.filter(l => val[l] !== -1).concat(c.filter(l => val[l] === -1));
+    if (!o.length || val[o[0]] === -1) { bad = true; return o; }
+    if (o.length === 1) { if (val[o[0]] === 0) set(o[0]); return o; }
+    W[o[0]].push(o); W[o[1]].push(o);
+    if (val[o[1]] === -1 && val[o[0]] === 0) set(o[0]);
+    return o;
+  };
+  for (let i = 0, n = 0; i < len && !bad; n++) {
+    const s = buf[i++]; addc([...new Set(buf.subarray(i, i + s))]); i += s; if (!bad && prop()) bad = true;
+    if ((n & 1023) === 0 && more) yield* more();
+  }
+  const learned = [];
+  for (let i = 0; i < log.length && !bad; i++) {
+    const c = log[i];
+    if (typeof c === 'number') { learned[~c].gone = true; learned[~c] = null; continue; }
+    const t0 = tr.length; let hit = false;
+    for (const l of c) { if (val[l] === 1) { hit = true; break; } if (val[l] === 0) set(l ^ 1); }
+    if (!hit) hit = prop();
+    while (tr.length > t0) { const l = tr.pop(); val[l] = val[l ^ 1] = 0; } q = t0;
+    if (!hit) return false;
+    learned.push(addc(c)); if (!bad && prop()) bad = true;
+    if ((i & 31) === 0 && more) yield* more();
+  }
+  return bad;
+}
+
+/* ---------- check ---------- */
+function facts(assertions) {                                       // top-level conjuncts; comparisons among them give ranges
+  const Fs = [], Rs = [], seen = new Set(), st = [...assertions].reverse();
+  while (st.length) {
+    const t = st.pop(); if (seen.has(t)) continue; seen.add(t);
+    if (t.op === 'and') { st.push(t.a[1], t.a[0]); continue; }
+    if (t.op === 'not' && t.a[0].op === 'not') { st.push(t.a[0].a[0]); continue; }
+    const c = t.op === 'not' ? t.a[0] : t;
+    (c.op === 'slt' || c.op === 'ult' || c.op === 'eq' ? Fs : Rs).push(t);
+  }
+  return [Fs, Rs];
+}
+function makeRanges(varR, tab) {                                   // memoised range function; tab adds facts about terms
+  const m = new Map();
+  return t => {
+    const r = m.get(t); if (r) return r;
+    for (const x of topo([t])) if (x.w && !m.has(x)) {
+      let r = x.op === 'var' ? varR(x) : rangeOf(x, c => m.get(c));
+      const f = tab && tab.get(x); if (f) { const l = bmax(r[0], f[0]), h = bmin(r[1], f[1]); if (l <= h) r = [l, h]; }
+      m.set(x, r);
+    }
+    return m.get(t);
+  };
+}
+function learnRanges(Fs) {                                         // → Map term → range, or null when the facts contradict
+  const tab = new Map();
+  for (let round = 0; round < 8; round++) {
+    const R = makeRanges(t => fullR(t.w), tab); let ch = false, dead = false;
+    const cut = (t, l, h) => {
+      if (t.op === 'const') { if (t.k < l || t.k > h) dead = true; return; }
+      const r = tab.get(t) || fullR(t.w), o = R(t), L = bmax(r[0], l), K = bmin(r[1], h);
+      if (bmax(L, o[0]) > bmin(K, o[1])) dead = true;
+      if (L !== r[0] || K !== r[1]) { tab.set(t, [L, K]); ch = true; }
+      if (t.op === 'sx' || t.op === 'zx' && K <= maxS(t.a[0].w)) cut(t.a[0], t.op === 'zx' ? bmax(L, 0n) : L, K);
+    };
+    for (const f of Fs) {
+      const neg = f.op === 'not', c = neg ? f.a[0] : f, [a, b] = c.a, w = a.w, x = R(a), y = R(b), lo = minS(w), hi = maxS(w);
+      if (c.op === 'eq') {
+        if (!neg) { cut(a, y[0], y[1]); cut(b, x[0], x[1]); }
+        else {
+          if (y[0] === y[1]) { if (x[0] === y[0]) cut(a, x[0] + 1n, hi); if (x[1] === y[0]) cut(a, lo, x[1] - 1n); }
+          if (x[0] === x[1]) { if (y[0] === x[0]) cut(b, y[0] + 1n, hi); if (y[1] === x[0]) cut(b, lo, y[1] - 1n); }
+        }
+      } else if (c.op === 'slt') {
+        if (!neg) { cut(a, lo, y[1] - 1n); cut(b, x[0] + 1n, hi); } else { cut(b, lo, x[1]); cut(a, y[0], hi); }
+      } else {                                                     // unsigned: below something non-negative
+        if (!neg) { if (y[0] >= 0n) cut(a, 0n, y[1] - 1n); } else if (x[0] >= 0n) cut(b, 0n, x[1]);
+      }
+      if (dead) return null;
+    }
+    if (!ch) break;
+  }
+  return tab;
+}
+const DEFAULTS = { ms: 10000, steps: Infinity, slice: 12, probe: true, ranges: true, lemmas: true, certify: true, maxClauses: 6e6 };
+/* generator: yields about every opts.slice ms, returns the answer */
+function* solve(assertions, opts) {
+  const o = Object.assign({}, DEFAULTS, opts), t0 = now(), end = t0 + o.ms; let slice = t0 + o.slice;
+  const st = { by: '', vars: 0, clauses: 0, conflicts: 0, blastMs: 0, satMs: 0, certMs: 0, certified: false };
+  const fin = (answer, by, more) => { st.by = by; st.ms = now() - t0; return Object.assign({ answer, stats: st }, more); };
+  const late = new Error('time'), pause = function* () { const n = now(); if (n > end) throw late; if (n > slice) { yield; slice = now() + o.slice; } };
+  try {
+    for (const t of assertions) if (t.w !== 0) throw Error('assertions must be boolean');
+    if (assertions.some(t => t.op === 'const' && !t.k)) return fin('unsat', 'rewrite');
+    const order = topo(assertions), vars = order.filter(t => t.op === 'var');
+    const good = env => { const m = evalAll(order, env); return assertions.every(t => m.get(t) === true); };
+    const model = env => { const m = {}; for (const v of vars) m[v.k] = env(v); return m; };
+    yield* pause();
+    const [Fs, Rs] = facts(assertions), tab = o.ranges ? learnRanges(Fs) : new Map();
+    if (!tab) return fin('unsat', 'ranges');
+    const RE = o.ranges ? makeRanges(t => fullR(t.w), tab) : t => t.op === 'const' ? [t.k, t.k] : fullR(t.w);
+    if (o.probe) {                                                 // cheap tries: corner values and constants of the question
+      let seed = 1; const rnd = n => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff, (seed >>> 8) % n);
+      const ks = new Set([0n, 1n, -1n, 2n]); for (const t of order) if (t.op === 'const' && t.w) { ks.add(t.k); ks.add(t.k + 1n); ks.add(t.k - 1n); }
+      const K = [...ks], stop = now() + 30;
+      for (let i = 0; i < 300 && now() < stop; i++) {
+        const val = new Map();
+        for (const v of vars) {
+          if (!v.w) { val.set(v, rnd(2) === 1); continue; }
+          const [l, h] = RE(v), c = rnd(8); let x;
+          if (c === 0) x = l; else if (c === 1) x = h; else if (c < 6) x = K[rnd(K.length)];
+          else { x = 0n; for (let j = 0; j < 4; j++) x = x << 16n | BigInt(rnd(65536)); x = S(v.w, x) >> BigInt(rnd(v.w)); }
+          val.set(v, x < l ? l : x > h ? h : S(v.w, x));
+        }
+        const env = v => val.get(v);
+        if (good(env)) return fin('sat', 'probe', { model: model(env) });
+        if ((i & 7) === 7) yield* pause();
+      }
+    }
+    /* Variables keep only the bits their range needs. The facts F are encoded knowing nothing but that;
+       the rest may use everything F implies. So a fact is never used to drop itself. */
+    const B = new Blaster();
+    const RV = o.ranges ? makeRanges(t => { const r = RE(t), [n, f] = B.narrow(r, t.w), m = 1n << BigInt(f < 0 ? n - 1 : n); return r[0] === r[1] ? r : f === F ? [0n, m - 1n] : f === T ? [-m, -1n] : [-m, m - 1n]; }) : RE;
+    const blast = function* (roots, R) {
+      for (const t of topo(roots)) if (!B.memo.has(t)) {
+        B.term(t, R); yield* pause();
+        if (B.nc > o.maxClauses || B.nv > 8e6) throw Object.assign(new Error('size'), { give: 'too big: ' + B.nc + ' clauses' });
+      }
+      for (const t of roots) B.cl(B.memo.get(t));
+    };
+    for (const v of vars) {
+      const r = v.w && RE(v);
+      if (r && r[0] === r[1]) B.memo.set(v, B.bits(r[0], v.w)); else B.term(v, RV);
+    }
+    yield* blast(Fs, RV); yield* blast(Rs, RE);
+    if (o.lemmas) {
+      /* True facts about products and quotients that the search is bad at finding. Each holds for whole numbers, and the
+         ranges (implied by F) show that the product does not wrap, so it holds for the wrapped values too. */
+      const bit = t => B.memo.get(t), lt = (x, y) => x === y ? F : B.slt(bit(x), bit(y)), top = t => RE(t)[1], low = t => RE(t)[0];
+      const pos = (x, y) => low(x) >= 0n && low(y) >= 0n;
+      const fits = (x, y) => [low(x), top(x)].every(p => [low(y), top(y)].every(q => p * q <= maxS(x.w) && p * q >= minS(x.w)));
+      const ms = order.filter(t => t.op === 'mul' && fits(...t.a)).slice(0, 12), ds = order.filter(t => t.op === 'div' && low(t.a[1]) > 0n).slice(0, 12);
+      for (const m of ms) {
+        const [a, c] = m.a;
+        if (pos(a, c)) for (const [x, y] of [[a, c], [c, a]]) B.cl(B.eq(bit(y), B.bits(0n, y.w)), lt(m, x) ^ 1);                // x, y >= 0: y = 0 or x <= x*y
+        for (const n of ms) if (n !== m && n.w === m.w) {
+          if (pos(a, c) && pos(...n.a)) for (const [b, d] of [n.a, [n.a[1], n.a[0]]])
+            B.cl(lt(b, a), lt(d, c), lt(n, m) ^ 1);                // all >= 0: a <= b and c <= d give a*c <= b*d
+          for (const [x, k] of [[a, c], [c, a]]) for (const [y, l] of [n.a, [n.a[1], n.a[0]]]) if (k === l) {
+            if (low(k) >= 0n) {
+              B.cl(lt(y, x), lt(n, m) ^ 1);                        // k >= 0, x and y of any sign: x <= y gives x*k <= y*k
+              B.cl(lt(x, y) ^ 1, B.slt(bit(n), B.add(bit(m), bit(k))) ^ 1);   // x < y gives x*k + k = (x+1)*k <= y*k, no wrap: it lies between the two
+            } else if (top(k) <= 0n) B.cl(lt(y, x), lt(m, n) ^ 1); // k <= 0: x <= y gives y*k <= x*k
+          }
+        }
+        yield* pause();
+      }
+      for (const m of ds) {
+        const [x, b] = m.a;
+        for (const n of ds) if (n !== m && n.a[1] === b) B.cl(lt(n.a[0], x), lt(n, m) ^ 1);                      // b > 0: x <= z gives x/b <= z/b
+        for (const n of ds) if (n !== m && n.a[0] === x && low(x) >= 0n) B.cl(lt(n.a[1], b), lt(m, n) ^ 1);      // x >= 0, 0 < b <= d gives x/d <= x/b
+        const y = x.op === 'mul' && fits(...x.a) ? (x.a[0] === b ? x.a[1] : x.a[1] === b ? x.a[0] : null) : null;
+        if (y) B.cl(B.eq(bit(m), bit(y)));                         // (y*b)/b = y when y*b did not wrap
+        yield* pause();
+      }
+    }
+    st.vars = B.nv; st.clauses = B.nc; st.blastMs = now() - t0;
+    if (B.empty) return fin('unsat', 'encoding');
+    const t1 = now(), sat = new Sat(B.nv, B.buf, B.len, o.certify); let r;
+    for (;;) {
+      r = sat.run(Math.min(slice, end), o.steps); st.conflicts = sat.conflicts; st.satMs = now() - t1;
+      if (r !== -1) break;
+      yield* pause();
+    }
+    if (r === -2) return fin('unknown', 'sat', { why: 'step limit' });
+    if (r === 1) {
+      const env = v => { const b = B.memo.get(v), on = l => l === T || l !== F && sat.val[l] === 1; if (!v.w) return on(b); let x = 0n; for (let i = v.w - 1; i >= 0; i--) x = x << 1n | (on(b[i]) ? 1n : 0n); return S(v.w, x); };
+      if (!good(env)) return fin('unknown', 'sat', { why: 'internal: model does not hold' });
+      return fin('sat', 'sat', { model: model(env) });
+    }
+    if (o.certify) {
+      const t2 = now(), ok = yield* rupCheck(B.nv, B.buf, B.len, sat.log, pause); st.certMs = now() - t2;
+      if (!ok) return fin('unknown', 'sat', { why: 'internal: refutation does not check' });
+      st.certified = true;
+    }
+    return fin('unsat', 'sat');
+  } catch (e) {
+    if (e === late) return fin('unknown', 'limit', { why: 'time limit' });
+    if (e.give) return fin('unknown', 'limit', { why: e.give });
+    throw e;
+  }
+}
+function check(assertions, opts) { const g = solve(assertions, opts); let r; while (!(r = g.next()).done); return r.value; }
+/* page-friendly: gives the event loop a turn between slices; opts.signal (AbortSignal) stops it */
+function checkAsync(assertions, opts) {
+  return new Promise((res, rej) => {
+    const g = solve(assertions, opts), sig = opts && opts.signal, ch = new MessageChannel();
+    const close = () => { ch.port1.onmessage = null; ch.port1.close(); };
+    ch.port1.onmessage = () => {
+      try {
+        if (sig && sig.aborted) { close(); return res({ answer: 'unknown', why: 'stopped' }); }
+        const r = g.next(); if (r.done) { close(); res(r.value); } else ch.port2.postMessage(0);
+      } catch (e) { close(); rej(e); }
+    };
+    ch.port2.postMessage(0);
+  });
+}
+/* value of any term for given inputs {name: BigInt | boolean}; an input that is missing counts as 0 / false */
+function evalTerm(t, model) {
+  return evalAll(topo([t]), v => { const x = Object.prototype.hasOwnProperty.call(model, v.k) ? model[v.k] : 0; return v.w ? S(v.w, BigInt(x)) : !!x; }).get(t);
+}
+const vars = (...ts) => topo(ts).filter(t => t.op === 'var').map(t => ({ name: t.k, width: t.w, term: t }));
+const api = { Builder, solve, check, checkAsync, eval: evalTerm, vars, _: { Sat, Blaster, rupCheck } };
+if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BVSolve = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+// ═══ END OF THE SOLVER ═══
+// ═══ PROVE THE PROMISES ═══
+// Output → "Prove the promises": is there any input at all that breaks a promise? Four answers and no others:
+//   proved       no input that meets requires breaks it
+//   broken       with an input. The solver finds it and the function is run with it: only then it says so
+//   unproven     with the reason (a loop, nums, lists, out of time …)
+//   unprovable   it hangs on what js gives back, with its name and line. Js is never refused: what it gives back
+//                is taken as any value of its type, and the rest is proved around it
+// The last two are still checked while they run, and tested right away.
+// The formula is made from the wasm that the compiler gives, not from the program text, so scopes, int and num
+// rules and wrapping are what really runs. A compile of its own (_clauseProve) has a mark where a check fails
+// (_PV_CLAIM) in place of the message; _pvExec follows the code with unknown inputs and gives, for each mark, the
+// condition to get there. The solver is asked if that condition can be met.
+// The compiled function, followed step by step with unknown inputs. See PROVE THE PROMISES.
+var _PV_CLAIM=-700000000; /* i32.const of this minus n, drop: promise check n fails here */
+function _pvRead(b){
+  const m={types:[],imports:[],funcs:[],globals:[],codes:[]};let p=8;
+  const leb=()=>{let r=0,s=0,c;do{c=b[p++];r+=(c&127)*2**s;s+=7}while(c&128);return r};
+  const sleb=()=>{let r=0n,s=0n,c;do{c=b[p++];r|=BigInt(c&127)<<s;s+=7n}while(c&128);return c&64?r-(1n<<s):r};
+  const str=()=>{const n=leb();p+=n;return new TextDecoder().decode(b.subarray(p-n,p))};
+  while(p<b.length){
+    const id=b[p++],size=leb(),end=p+size;
+    if(id===1)for(let n=leb();n--;){p++;const t={params:[],results:[]};for(let k=leb();k--;)t.params.push(b[p++]);for(let k=leb();k--;)t.results.push(b[p++]);m.types.push(t)}
+    else if(id===2)for(let n=leb();n--;){
+      const mod=str(),name=str(),kind=b[p++];
+      if(kind===0)m.imports.push({mod,name,type:m.types[leb()]});
+      else if(kind===1){p++;const f=b[p++];leb();if(f&1)leb()}
+      else throw new Error('import kind '+kind);
+    }else if(id===3)for(let n=leb();n--;)m.funcs.push(m.types[leb()]);
+    else if(id===6)for(let n=leb();n--;){
+      const g={type:b[p++],mut:b[p++]},op=b[p++];
+      if(op===0x42||op===0x41)g.init=sleb();
+      else if(op===0x44){g.init=new DataView(b.buffer,b.byteOffset+p,8).getBigUint64(0,true);p+=8}
+      else if(op===0x43){g.init=BigInt(new DataView(b.buffer,b.byteOffset+p,4).getUint32(0,true));p+=4}
+      else throw new Error('global start '+op);
+      p++;m.globals.push(g);
+    }else if(id===10)for(let n=leb();n--;){
+      const size=leb(),end=p+size,locals=[];
+      for(let k=leb();k--;){const c=leb(),t=b[p++];for(let i=0;i<c;i++)locals.push(t)}
+      m.codes.push({locals,at:p,end});p=end;
+    }
+    p=end;
+  }
+  m.bytes=b;
+  return m;
+}
+var _PV_BIN=['add','sub','mul','div_s','div_u','rem_s','rem_u','and','or','xor','shl','shr_s','shr_u','rotl','rotr'];
+var _PV_CMP=['eq','ne','lt_s','lt_u','gt_s','gt_u','le_s','le_u','ge_s','ge_u'];
+var _PV_FCMP=['eq','ne','lt','gt','le','ge'];
+var _PV_FUN=['abs','neg','ceil','floor','trunc','nearest','sqrt'],_PV_FBIN=['add','sub','mul','div','min','max','copysign'];
+function _pvWhy(reason,loc){const e=new Error(reason);e.pvWhy=true;e.loc=loc;return e}
+// T: how values are built (formulas, or plain numbers in the tests). h: what the caller of this knows:
+//   unknown(wasmType, {why, name, loc}) → any value      call(import, args, loc) → value, null = not known
+//   claim(n, pc, calls)   stop(what, cond, loc)   loc(fn, offset) → place in the program
+// One state goes through the function: pc (when does this place run), locals, globals, stack. Where ways meet
+// the values become "if this way then a else b", so the formula stays as small as the function.
+function _pvExec(m,T,h,fn,args){
+  const W=t=>t===0x7E||t===0x7C?64:32,b=m.bytes,ni=m.imports.length;
+  let st,steps=0;
+  const calls=[],active=[];
+  const copy=s=>({pc:s.pc,locals:s.locals.slice(),globals:s.globals.slice()});
+  const join=l=>{ /* l: [{pc, locals, globals, vals}] */
+    l=l.filter(s=>!T.isFalse(s.pc));
+    if(!l.length)return null;
+    const r=copy(l[0]);r.vals=l[0].vals.slice();
+    for(let i=1;i<l.length;i++){
+      const s=l[i],mix=(a,c)=>a===c?a:T.ite(s.pc,a,c);
+      r.locals=s.locals.map((v,k)=>mix(v,r.locals[k]));r.globals=s.globals.map((v,k)=>mix(v,r.globals[k]));r.vals=s.vals.map((v,k)=>mix(v,r.vals[k]));
+      r.pc=T.or(r.pc,s.pc);
+    }
+    return r;
+  };
+  const float=(op,w,as)=>{ /* numbers with a point: worked out when known, else one unknown for the same question */
+    const vs=as.map(a=>T.val(a));
+    if(vs.every(v=>v!==null))return _pvFloat(op,w,vs);
+    return null;
+  };
+  function run(fi,args){
+    if(fi<ni){
+      const f=m.imports[fi],r=h.call(f,args,calls[calls.length-1],st);
+      return r;
+    }
+    const code=m.codes[fi-ni],type=m.funcs[fi-ni];
+    if(active.includes(fi))throw _pvWhy('it calls itself',calls[calls.length-1].loc);
+    active.push(fi);
+    st.locals=args.concat(code.locals.map(t=>T.c(W(t),0n)));
+    const at0=code.at;let p=at0;
+    const leb=()=>{let r=0,s=0,c;do{c=b[p++];r+=(c&127)*2**s;s+=7}while(c&128);return r};
+    const sleb=()=>{let r=0n,s=0n,c;do{c=b[p++];r|=BigInt(c&127)<<s;s+=7n}while(c&128);return c&64?r-(1n<<s):r};
+    const here=()=>h.loc(fi-ni,opAt-at0);
+    let opAt=p,stack=[];
+    const pop=()=>stack.pop(),push=v=>stack.push(v);
+    const dead=()=>!st||T.isFalse(st.pc);
+    const kill=()=>{st.pc=T.ff};
+    const arity=()=>{const t=b[p];if(t===0x40){p++;return 0}if(t>=0x7C&&t<=0x7F){p++;return 1}throw _pvWhy('block type '+t)};
+    const frames=[{kind:'fn',n:type.results.length,out:[],base:0}];
+    const leave=(f,pc)=>{if(T.isFalse(pc))return;const s=copy(st);s.pc=pc;s.vals=f.n?stack.slice(-f.n):[];f.out.push(s)};
+    const branch=(d,pc)=>{
+      const f=frames[frames.length-1-d];
+      if(f.kind==='loop'){if(!T.isFalse(pc)){const s=copy(st);s.pc=pc;s.vals=[];f.back.push(s)}}
+      else leave(f,pc);
+    };
+    const close=f=>{ /* the end of a block: the ways that come out of it meet */
+      leave(f,st.pc);
+      const r=join(f.out);
+      stack.length=f.base;
+      if(!r){st.pc=T.ff;for(let i=0;i<f.n;i++)push(T.c(64,0n));return}
+      stack.push(...r.vals);delete r.vals;st=r;
+    };
+    const skip=()=>{ /* nothing gets here: on to the else or the end of this block */
+      let deep=0;
+      for(;;){
+        opAt=p;const op=b[p++];
+        if(op===2||op===3||op===4){deep++;p++}
+        else if(op===0x0B){if(!deep){p--;return}deep--}
+        else if(op===5){if(!deep){p--;return}}
+        else if(op===0x0C||op===0x0D||op===0x10||(op>=0x20&&op<=0x26)||op===0xFC)leb();
+        else if(op===0x0E){for(let n=leb();n-->=0;)leb()}
+        else if(op===0x11){leb();leb()}
+        else if(op>=0x28&&op<=0x3E){leb();leb()}
+        else if(op===0x3F||op===0x40)p++;
+        else if(op===0x41||op===0x42)sleb();
+        else if(op===0x43)p+=4;else if(op===0x44)p+=8;
+      }
+    };
+    while(frames.length){
+      if(dead())skip();
+      if(++steps>200000)throw _pvWhy('it is too long');
+      opAt=p;
+      const op=b[p++];
+      let x,y,z;
+      if(op===0x45||op===0x50){x=pop();push(T.b2i(T.cmp('eq',x,T.c(op===0x45?32:64,0n))));continue}
+      if(op>=0x46&&op<=0x4F||op>=0x51&&op<=0x5A){y=pop();x=pop();push(T.b2i(T.cmp(_PV_CMP[op<0x50?op-0x46:op-0x51],x,y)));continue}
+      if(op>=0x6A&&op<=0x78||op>=0x7C&&op<=0x8A){
+        const w=op<0x7C?32:64,o=_PV_BIN[op<0x7C?op-0x6A:op-0x7C];
+        y=pop();x=pop();
+        if(/^(div|rem)/.test(o)){
+          const no=T.cmp('eq',y,T.c(w,0n));
+          h.stop('divide by zero',T.and(st.pc,no),here());st.pc=T.and(st.pc,T.not(no));
+          if(o==='div_s'){
+            const over=T.and(T.cmp('eq',x,T.c(w,-(1n<<BigInt(w-1)))),T.cmp('eq',y,T.c(w,-1n)));
+            h.stop('the answer is too large for an int',T.and(st.pc,over),here());st.pc=T.and(st.pc,T.not(over));
+          }
+          if(dead()){push(T.c(w,0n));continue}
+        }
+        push(T.bin(o,x,y));continue;
+      }
+      if(op>=0x5B&&op<=0x66){y=pop();x=pop();const w=op<0x61?32:64,o='f.'+_PV_FCMP[op<0x61?op-0x5B:op-0x61];z=float(o,w,[x,y]);push(z!==null?T.c(32,z):T.b2i(h.floatCmp(o.slice(2),w,x,y,here())));continue}
+      if(op>=0x8B&&op<=0xA6){
+        const w=op<0x99?32:64,k=op-(op<0x99?0x8B:0x99),o=k<7?_PV_FUN[k]:_PV_FBIN[k-7],as=k<7?[pop()]:(y=pop(),[pop(),y]);
+        z=float(o,w,as);push(z!==null?T.c(w,z):h.float(o,w,as,here()));continue;
+      }
+      if(op>=0xA7&&op<=0xC4||op===0xFC){
+        const k=op===0xFC?'sat'+leb():op;x=pop();
+        if(k===0xA7)push(T.conv('wrap',x));
+        else if(k===0xAC)push(T.conv('ext_s',x));else if(k===0xAD)push(T.conv('ext_u',x));
+        else if(k>=0xC0)push(T.conv('ext'+[8,16,8,16,32][k-0xC0]+'_s',x));
+        else{
+          const w=({0xA8:32,0xA9:32,0xAA:32,0xAB:32,0xB2:32,0xB3:32,0xB4:32,0xB5:32,0xB6:32,0xBC:32,0xBE:32,sat0:32,sat1:32,sat2:32,sat3:32})[k]||64;
+          const v=T.val(x);z=v===null?null:_pvConv(k,v);
+          if(z===undefined){h.stop('this num does not fit an int',st.pc,here());kill();push(T.c(w,0n));continue}
+          if(z===null&&k>=0xA8&&k<=0xB1&&k!==0xAC&&k!==0xAD)h.stop('this num does not fit an int',T.and(st.pc,h.unknownBool({why:'num',loc:here()})),here());
+          push(z!==null?T.c(w,z):h.float('conv'+k,w,[x],here()));
+        }
+        continue;
+      }
+      switch(op){
+        case 0x00:kill();break;
+        case 0x01:break;
+        case 0x02:{const n=arity();frames.push({kind:'block',n,out:[],base:stack.length});break}
+        case 0x03:{
+          const n=arity();
+          frames.push({kind:'loop',n,out:[],back:[],base:stack.length,at:p,pc:st.pc,turns:0,soft:0,loc:here()});break;
+        }
+        case 0x04:{
+          const n=arity(),c=T.i2b(pop()),f={kind:'if',n,out:[],base:stack.length,no:copy(st)};
+          f.no.pc=T.and(st.pc,T.not(c));st.pc=T.and(st.pc,c);frames.push(f);break;
+        }
+        case 0x05:{
+          const f=frames[frames.length-1];
+          leave(f,st.pc);stack.length=f.base;st=f.no;f.no=null;break;
+        }
+        case 0x0B:{
+          const f=frames[frames.length-1];
+          if(f.kind==='loop'&&f.back.length){
+            const r=join(f.back);
+            if(r&&r.pc!==f.pc&&++f.soft>40)throw _pvWhy('this loop needs an invariant',f.loc);
+            if(r){
+              if(!T.isFalse(st.pc))leave(f,st.pc);
+              if(++f.turns>2000)throw _pvWhy('this loop is too long',f.loc);
+              f.back=[];stack.length=f.base;delete r.vals;st=r;p=f.at;break;
+            }
+          }
+          if(f.no){const s=f.no;leave(f,st.pc);stack.length=f.base;st=s;f.no=null}
+          frames.pop();close(f);break;
+        }
+        case 0x0C:branch(leb(),st.pc);kill();break;
+        case 0x0D:{const d=leb(),c=T.i2b(pop());branch(d,T.and(st.pc,c));st.pc=T.and(st.pc,T.not(c));break}
+        case 0x0F:leave(frames[0],st.pc);kill();break;
+        case 0x10:{
+          const f=leb(),t=f<ni?m.imports[f].type:m.funcs[f-ni],as=t.params.length?stack.splice(-t.params.length):[];
+          calls.push({fn:f,loc:here()});
+          const keep=st.locals,r=run(f,as);
+          st.locals=keep;calls.pop();
+          if(t.results.length)push(r===undefined||r===null?T.c(W(t.results[0]),0n):r);
+          break;
+        }
+        case 0x1A:pop();break;
+        case 0x1B:{const c=T.i2b(pop());y=pop();x=pop();push(T.ite(c,x,y));break}
+        case 0x20:push(st.locals[leb()]);break;
+        case 0x21:st.locals[leb()]=pop();break;
+        case 0x22:st.locals[leb()]=stack[stack.length-1];break;
+        case 0x23:push(st.globals[leb()]);break;
+        case 0x24:st.globals[leb()]=pop();break;
+        case 0x41:{
+          const v=sleb();
+          if(v<=BigInt(_PV_CLAIM)&&b[p]===0x1A){p++;h.claim(_PV_CLAIM-Number(v),st.pc,calls.slice());kill();break}
+          push(T.c(32,v));break;
+        }
+        case 0x42:push(T.c(64,sleb()));break;
+        case 0x43:push(T.c(32,BigInt(new DataView(b.buffer,b.byteOffset+p,4).getUint32(0,true))));p+=4;break;
+        case 0x44:push(T.c(64,new DataView(b.buffer,b.byteOffset+p,8).getBigUint64(0,true)));p+=8;break;
+        default:
+          if(op>=0x28&&op<=0x35){leb();leb();pop();push(h.unknown({0x29:0x7E,0x2A:0x7D,0x2B:0x7C}[op]||(op>=0x30?0x7E:0x7F),{why:'memory',loc:here()}));break}
+          if(op>=0x36&&op<=0x3E){leb();leb();pop();pop();break}
+          throw _pvWhy('wasm '+op.toString(16)+' is not known here',here());
+      }
+    }
+    active.pop();
+    return stack[0];
+  }
+  st={pc:T.tt,locals:[],globals:m.globals.map((g,i)=>g.mut?h.unknown(g.type,{why:'global',n:i}):T.c(W(g.type),g.init))};
+  const r=run(fn+ni,args);
+  return{r,st};
+}
+function _pvNum(w,v){const d=new DataView(new ArrayBuffer(8));if(w===64){d.setBigUint64(0,BigInt.asUintN(64,v));return d.getFloat64(0)}d.setUint32(0,Number(BigInt.asUintN(32,v)));return d.getFloat32(0)}
+function _pvBits(w,x){const d=new DataView(new ArrayBuffer(8));if(w===64){d.setFloat64(0,x);return d.getBigUint64(0)}d.setFloat32(0,x);return BigInt(d.getUint32(0))}
+function _pvFloat(op,w,vs){ /* the same answers as wasm; the bits of a nan may differ, and nothing looks at those */
+  const[a,b]=vs.map(v=>_pvNum(w,v)),B=x=>_pvBits(w,x);
+  switch(op){
+    case'f.eq':return a===b?1n:0n;case'f.ne':return a!==b?1n:0n;case'f.lt':return a<b?1n:0n;case'f.gt':return a>b?1n:0n;case'f.le':return a<=b?1n:0n;case'f.ge':return a>=b?1n:0n;
+    case'abs':return B(Math.abs(a));case'neg':return B(-a);case'ceil':return B(Math.ceil(a));case'floor':return B(Math.floor(a));case'trunc':return B(Math.trunc(a));
+    case'nearest':{if(!isFinite(a)||a===0)return B(a);let r=Math.round(a);if(Math.abs(a-Math.trunc(a))===0.5)r=2*Math.round(a/2);return B(r===0&&a<0?-0:r)}
+    case'sqrt':return B(Math.sqrt(a));
+    case'add':return B(a+b);case'sub':return B(a-b);case'mul':return B(a*b);case'div':return B(a/b);case'min':return B(Math.min(a,b));case'max':return B(Math.max(a,b));
+    case'copysign':return B((b<0||Object.is(b,-0))===(a<0||Object.is(a,-0))?a:-a);
+  }
+  return null;
+}
+function _pvConv(k,v){ /* between ints and nums; undefined: wasm stops here */
+  const s32=()=>BigInt.asIntN(32,v),s64=()=>BigInt.asIntN(64,v),u32=()=>BigInt.asUintN(32,v),u64=()=>BigInt.asUintN(64,v);
+  const cut=(w,bits,signed,sat)=>{
+    const x=_pvNum(w,v),n=BigInt(bits),lo=signed?-(1n<<(n-1n)):0n,hi=(signed?1n<<(n-1n):1n<<n)-1n;
+    if(x!==x)return sat?0n:undefined;
+    if(!isFinite(x))return sat?(x<0?lo:hi):undefined;
+    const t=BigInt(Math.trunc(x));
+    return t<lo?(sat?lo:undefined):t>hi?(sat?hi:undefined):t;
+  };
+  switch(k){
+    case 0xA8:return cut(32,32,1);case 0xA9:return cut(32,32,0);case 0xAA:return cut(64,32,1);case 0xAB:return cut(64,32,0);
+    case 0xAE:return cut(32,64,1);case 0xAF:return cut(32,64,0);case 0xB0:return cut(64,64,1);case 0xB1:return cut(64,64,0);
+    case'sat0':return cut(32,32,1,1);case'sat1':return cut(32,32,0,1);case'sat2':return cut(64,32,1,1);case'sat3':return cut(64,32,0,1);
+    case'sat4':return cut(32,64,1,1);case'sat5':return cut(32,64,0,1);case'sat6':return cut(64,64,1,1);case'sat7':return cut(64,64,0,1);
+    case 0xB7:return _pvBits(64,Number(s32()));case 0xB8:return _pvBits(64,Number(u32()));case 0xB9:return _pvBits(64,Number(s64()));case 0xBA:return _pvBits(64,Number(u64()));
+    case 0xB6:return _pvBits(32,_pvNum(64,v));case 0xBB:return _pvBits(64,_pvNum(32,v));
+    case 0xBC:return u32();case 0xBD:return u64();case 0xBE:return u32();case 0xBF:return u64();
+  }
+  return null;
+}
+// Imports that give a value back and do nothing else: the same question gets the same answer.
+var _PV_PURE=/^(sqrt|sin|cos|tan|asin|acos|atan|ln|exp|pow|floor|ceil|round|sign|absNum|minNum|maxNum|lerp|clamp|dist|collides|PI|TAU|E)$/;
+// Emit's own helpers for texts, lists and regions, and what only reads or shows something: nothing of the program changes.
+var _PV_QUIET=/^(print|printNum|printStr|log|random|randInt|now|sleep|getItem|setItem|getNumItem|setNumItem|newArray|push|pop|arrayLen|intToStr|numToStr|strLen|strConcat|substr|strEq|charAt|__strCat|__strOf\w*|__jsStrEq|__arr\w*|__region\w*|__rg\w*)$/;
+// How a call is written, for the message.
+function _pvName(e){
+  if(!e)return'';
+  if(e.type==='IdentifierExpr')return e.modName||e.name;
+  if(e.type==='MemberExpr'){const o=_pvName(e.object);return(o?o+'.':'')+e.property}
+  if(e.type==='CallExpr'||e.type==='NewExpr')return(e.type==='NewExpr'?'new ':'')+_pvName(e.callee)+'()';
+  return'';
+}
+function _pvAt(l){return l?(l.file?l.file+', ':'')+'line '+l.line:''}
+// One function → {state: 'proved' | 'broken' | 'unproven' | 'unprovable' | 'none', …}. Only 'proved' says something
+// about every input. p: {r, m, claims} the compile for this; t: the tester, which runs what the solver finds.
+async function _pvOne(p,t,f,o){
+  const T=_pvTerms(),ask=async c=>{
+    const a=await T.check([c],o);
+    if(t.off)throw _TP_OFF;
+    return a;
+  },fn=p.r.functions.findIndex(x=>x.name===f.name),type=p.m.funcs[fn],res={name:f.modName||f.name,f};
+  const blurs=new Map(),claims=new Map(),stops=new Map(),same=new Map();let taken=T.ff,fresh=0;
+  const W=t=>t===0x7E||t===0x7C?64:32;
+  const unknown=(type,why)=>{const v=T.v('u'+fresh++,W(type));blurs.set(v,why);return v};
+  const once=(key,make)=>{if(!same.has(key))same.set(key,make());return same.get(key)};
+  const params=type.params.map((w,i)=>{
+    const q=f.params[i];
+    if(q.type==='int')return T.v('p'+i,64);
+    if(q.type==='bool')return T.b2i(T.bv('p'+i));
+    return unknown(w,{why:q.type==='num'?'num':'param',name:q.name,type:q.type});
+  });
+  const place=(k,at)=>{
+    let best=null;
+    for(const [a,b,e] of p.r.functions[k].places||[])if(a<=at&&at<b&&(!best||b-a<best[1]-best[0]))best=[a,b,e];
+    return best?best[2]:null;
+  };
+  const h={
+    loc:(k,at)=>{const e=place(k,at-(p.skip||0));return e?Object.assign({e},e.loc):null},
+    unknown,
+    unknownBool:why=>{const v=T.bv('u'+fresh++);blurs.set(v,why);return v},
+    float:(op,w,as,loc)=>once(op+w+as.map(T.id),()=>unknown(w===64?0x7C:0x7D,{why:'num',loc})),
+    floatCmp:(op,w,a,b,loc)=>once('?'+op+w+[a,b].map(T.id),()=>h.unknownBool({why:'num',loc})),
+    stop:(what,c,loc)=>{
+      if(T.isFalse(c))return;
+      const k=what+_pvAt(loc),s=stops.get(k);
+      if(s)s.pc=T.or(s.pc,c);else stops.set(k,{what,loc,pc:c});
+    },
+    claim:(n,pc,calls)=>{
+      const c=p.claims[n];
+      if(!calls.length){taken=T.or(taken,pc);return} /* its own requires: what comes in keeps to it */
+      if(T.isFalse(pc))return;
+      const from=c.kind==='requires'?calls[calls.length-1].loc:null,k=n+_pvAt(from),s=claims.get(k);
+      if(s)s.pc=T.or(s.pc,pc);else claims.set(k,{c,from,pc});
+    },
+    call:(i,as,at,st)=>{
+      const name=i.name,loc=at&&at.loc,out=i.type.results[0];
+      if(/^__throw/.test(name)||name==='__regionFail'){
+        if(name==='__regionFail')h.stop('outside the region',st.pc,loc);
+        st.pc=T.ff;return null;
+      }
+      if(/^__try/.test(name))throw _pvWhy('it uses try',loc);
+      if(i.mod==='std'&&i.type.params.every(x=>x===0x7E)){
+        const[a,b]=as,min=T.c(64,0n);
+        if(name==='abs')return T.ite(T.cmp('lt_s',a,min),T.bin('sub',min,a),a);
+        if(name==='min')return T.ite(T.cmp('lt_s',a,b),a,b);
+        if(name==='max')return T.ite(T.cmp('gt_s',a,b),a,b);
+      }
+      const num=i.mod==='std'&&_PV_PURE.test(name),quiet=num||_PV_QUIET.test(name);
+      if(!quiet)st.globals=st.globals.map((g,k)=>p.m.globals[k].mut?unknown(p.m.globals[k].type,{why:'js',loc,name:_pvName(loc&&loc.e)||name}):g);
+      if(out===undefined)return null;
+      const why={why:num?'num':quiet?(/^(random|randInt|now|getItem|getNumItem)$/.test(name)?'js':'list'):'js',loc,name:quiet?name+'()':_pvName(loc&&loc.e)||name};
+      return num?once(name+as.map(T.id),()=>unknown(out,why)):unknown(out,why);
+    },
+  };
+  if(f.isAsync)return Object.assign(res,{state:'unproven',why:'it waits (await)'});
+  try{_pvExec(p.m,T,h,fn,params)}
+  catch(e){if(!e.pvWhy)throw e;return Object.assign(res,{state:'unproven',why:e.message,loc:e.loc})}
+  const args=model=>f.params.map((q,i)=>q.type==='int'?BigInt.asIntN(64,model.get('p'+i)||0n):q.type==='bool'?!!model.get('p'+i):undefined);
+  const own=T.not(taken);
+  if(!T.isTrue(own)&&(await ask(own)).answer==='unsat')return Object.assign(res,{state:'none',why:'no input meets what it requires'});
+  // the promises, one by one; the worst answer counts
+  const worse=(a,b)=>{const k=x=>['proved','unproven','unprovable','broken'].indexOf(x.state);return k(a)>k(b)?a:b};
+  const plain=f.params.every(q=>q.type==='int'||q.type==='bool');
+  let all={state:'proved'};
+  for(const c of claims.values()){
+    const a=await ask(c.pc);
+    let x;
+    if(a.answer==='unsat')x={state:'proved'};
+    else if(a.answer!=='sat')x={state:'unproven',why:'ran out of time',c};
+    else{
+      const in_=T.vars(c.pc).map(v=>blurs.get(v)).filter(Boolean),js=in_.find(b=>b.why==='js'),odd=js||in_[0];
+      if(plain){
+        const v=args(a.model),d=await _tpCall(t,f.test,v);
+        if(d.kind==='broken'){const s={};await _tpSmallest(t,f.test,v,d,s);x={state:'broken',args:s.args,msg:s.msg,c}}
+      }
+      if(!x)x=js?{state:'unprovable',js,c}:{state:'unproven',why:!odd?'the solver and the run do not agree, which is a mistake in this page':
+        odd.why==='num'?'it needs nums, which can\'t be proved yet':odd.why==='global'?'it depends on a variable outside the function':
+        odd.why==='param'?'it depends on '+odd.name+', and a '+odd.type+" can't be proved about yet":'it depends on what is in a text, a list or a region',loc:odd&&odd.loc,c};
+    }
+    all=worse(x,all);
+    if(all.state==='broken')break;
+  }
+  Object.assign(res,all,{stops:[]});
+  for(const s of stops.values()){
+    const a=await ask(s.pc);
+    if(a.answer==='unsat')continue;
+    const sure=a.answer==='sat'&&!T.vars(s.pc).some(v=>blurs.has(v));
+    res.stops.push({what:s.what,loc:s.loc,sure,args:sure&&plain?args(a.model):null});
+  }
+  return res;
+}
+function _pvText(x){
+  const call=a=>x.name+'('+a.map((v,i)=>_tpShow(v,x.f.params[i].type)).join(', ')+')',at=l=>l&&l.line?' ('+_pvAt(l)+')':'';
+  const which=x.c&&x.f.clauses.length>1?', for '+x.c.c.text:'';
+  const stop=(x.stops||[]).map(s=>(s.sure?' It can stop: ':' It may stop: ')+s.what+at(s.loc)+(s.args&&s.args.length?', like '+call(s.args):'')+'.').join('');
+  if(x.state==='proved')return{mark:'✓',text:x.name+' — proved: it keeps its promises for every input'+(x.f.clauses.some(c=>c.kind==='requires')?' that meets what it requires':'')+'.'+stop};
+  if(x.state==='broken')return{mark:'✗',text:call(x.args)+' — '+x.msg};
+  if(x.state==='none')return{mark:'–',text:x.name+' — nothing to prove: '+x.why};
+  if(x.state==='unprovable')return{mark:'?',text:x.name+' — unprovable: it depends on what '+(x.js.name||'js')+' gives back'+at(x.js.loc)+which+'. It is checked while it runs.'+stop};
+  return{mark:'?',text:x.name+' — unproven: '+x.why+at(x.loc)+which+'. It is checked while it runs.'+stop};
+}
+function _promiseProve(source,o){
+  const t=_promiseTest(source);let r;
+  _clauseProve=[];const claims=_clauseProve;
+  try{r=compile(source,'wasm32')}catch(e){t.done();throw e}finally{_clauseProve=null}
+  const p={r,m:_pvRead(r.wasm),claims};
+  for(const f of r.ast.body)if(f.clauses)f.test=t.fns.find(x=>x.name===f.name);
+  return{t:t.t,fns:r.ast.body.filter(f=>f.type==='FunctionDecl'&&f.clauses),done:t.done,one:async f=>{
+    const stop=new AbortController();t.t.stop=()=>stop.abort();
+    const x=await _pvOne(p,t.t,f,Object.assign({ms:5000,signal:stop.signal},o)),y=Object.assign(x,_pvText(x));
+    if(x.state==='unproven'||x.state==='unprovable'){ /* then at least test it */
+      const q=await _tpOne(t.t,f.test),w=_tpText(q,f.test);
+      if(q.args)return Object.assign(x,{state:'broken',args:q.args},w);
+      if(q.ok)y.text+=' Tested with '+q.ok+' input'+(q.ok>1?'s':'')+': kept.';
+    }
+    return y;
+  }};
+}
+// The solver's terms under the names _pvExec uses.
+var _PV_OPS={add:'add',sub:'sub',mul:'mul',div_s:'div',rem_s:'rem',and:'band',or:'bor',xor:'bxor',shl:'shl',shr_s:'shr_s',shr_u:'shr_u',rotl:'rotl',rotr:'rotr'};
+var _PV_ASK={eq:'eq',ne:'ne',lt_s:'slt',gt_s:'sgt',le_s:'sle',ge_s:'sge',lt_u:'ult',gt_u:'ugt',le_u:'ule',ge_u:'uge'};
+function _pvTerms(){
+  const B=new BVSolve.Builder();
+  return{tt:B.true,ff:B.false,c:(w,v)=>B.const(v,w),v:(n,w)=>B.var(n,w),bv:n=>B.var(n,0),id:t=>t.id+',',
+    val:t=>t.op==='const'&&t.w?t.k:null,isFalse:t=>t===B.false,isTrue:t=>t===B.true,
+    and:(a,b)=>B.and(a,b),or:(a,b)=>B.or(a,b),not:a=>B.not(a),ite:(c,a,b)=>B.ite(c,a,b),
+    b2i:x=>B.fromBool(x,32),i2b:x=>B.toBool(x),
+    vars:t=>BVSolve.vars(t).map(v=>v.term),
+    bin:(op,a,b)=>{if(!_PV_OPS[op])throw _pvWhy('wasm '+op+' is not known here');return B[_PV_OPS[op]](a,b)},
+    cmp:(op,a,b)=>B[_PV_ASK[op]](a,b),
+    conv:(k,x)=>k==='wrap'?B.wrap(x,32):k==='ext_s'?B.sext(x,64):k==='ext_u'?B.zext(x,64):B.sextFrom(x,+/\d+/.exec(k)[0]),
+    check:async(as,q)=>{const r=await BVSolve.checkAsync(as,{ms:q.ms,certify:true,signal:q.signal});if(r.model)r.model=new Map(Object.entries(r.model));return r}};
 }
 // RUN makes its arguments up, so nobody is to blame when `requires` turns them down. → what it requires, or ''.
 // A wrong call further in names its line, so it doesn't start like this; one that comes back through js has other values.

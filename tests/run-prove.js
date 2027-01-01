@@ -1,0 +1,235 @@
+// Tests of "Prove the promises" (EMIT-TODO.txt, parts 3 and 4) in the real page.
+//
+//   node tests/run-prove.js [path/to/emit-ide.html] [filter]
+//
+// answers: what it says about a function; faults: mistakes planted in functions that are right, each of which must
+// be found; operators: the formula maker, with plain numbers in it, gives the same as the real wasm for every
+// operator and many ways through a function; known: random programs whose inputs are so few that all of them are
+// run first, so the right answer is known: a wrong "proved" is the one thing that may not happen.
+const path = require('path');
+const { chromium } = require('playwright');
+const args = process.argv.slice(2);
+const FILE = path.resolve(args[0] && /\.html$/.test(args[0]) ? args.shift() : path.join(__dirname, '..', 'emit-ide-1_32.html'));
+const FILTER = args[0] || '';
+
+const CLIP = 'fn clip(x: int, lo: int, hi: int) int\n requires lo <= hi\n ensures result >= lo && result <= hi\n{ if (x < lo) { return lo }\n if (x > hi) { return hi }\n return x }';
+const MIN = 'fn g(a: int, b: int) int ensures result <= a && result <= b ensures result == a || result == b { if (a < b) { return a }\n return b }';
+const MAX3 = 'fn g(a: int, b: int, c: int) int ensures result >= a && result >= b && result >= c ensures result == a || result == b || result == c { let m = a\n if (b > m) { m = b }\n if (c > m) { m = c }\n return m }';
+const SIGN = 'fn g(x: int) int ensures (x > 0) == (result == 1) && (x < 0) == (result == -1) && (x == 0) == (result == 0) { if (x > 0) { return 1 }\n if (x < 0) { return -1 }\n return 0 }';
+const ABS = 'fn g(x: int) int requires x > -9223372036854775807 - 1 ensures result >= 0 && (result == x || result == -x) { if (x < 0) { return 0 - x }\n return x }';
+const HURT = 'fn g(hp: int, hit: int) int requires hp >= 0 && hit >= 0 ensures result >= 0 && result <= hp { let left = hp - hit\n if (left < 0) { left = 0 }\n return left }';
+const WRAP = 'fn g(x: int, w: int) int requires w > 0 && w < 10000 && x > -10000 && x < 10000 ensures result >= 0 && result < w { let r = x % w\n if (r < 0) { r = r + w }\n return r }';
+
+const ANSWERS = [
+  ['clamp', CLIP, /^✓ clip — proved: it keeps its promises for every input that meets what it requires\.$/],
+  ['clamp without requires', CLIP.replace(' requires lo <= hi\n', ''), /^✗ clip\(.*\) — clip broke its promise/],
+  ['min', MIN, /^✓ g — proved: it keeps its promises for every input\.$/],
+  ['max of three', MAX3, /^✓/], ['sign', SIGN, /^✓/], ['hit points', HURT, /^✓/], ['wrap around', WRAP, /^✓/],
+  ['abs, the smallest int', 'fn g(x: int) int ensures result >= 0 { if (x < 0) { return 0 - x }\n return x }', /^✗ g\(-9223372036854775808\) — g broke its promise: result >= 0/],
+  ['the abs of emit too', 'fn g(x: int) int ensures result >= 0 { return abs(x) }', /^✗ g\(-9223372036854775808\) — /],
+  ['abs with requires', ABS, /^✓/],
+  ['x + 1 > x is not true', 'fn g(x: int) int ensures result > x { return x + 1 }', /^✗ g\(9223372036854775807\) — /],
+  ['the middle overflows', 'fn g(lo: int, hi: int) int requires 0 <= lo && lo <= hi ensures result >= lo { let r: int = (lo + hi) / 2\n return r }', /^✗ g\(/],
+  ['the middle, right', 'fn g(lo: int, hi: int) int requires 0 <= lo && lo <= hi ensures result >= lo && result <= hi { let h: int = (hi - lo) / 2\n return lo + h }', /^✓/],
+  ['one number out of all', 'fn g(x: int) int ensures result != 7 { if (x * 3 == 370368369) { return 7 }\n return 1 }', /^✗ g\(123456123\) — /],
+  ['bool', 'fn g(a: bool, b: bool) bool ensures result == (a && b) { if (a) { return b }\n return false }', /^✓/],
+  ['names in any case', 'fn G(Xx: int) int requires XX > 0 ensures Result == xX { return xx }', /^✓/],
+  ['a changed parameter', 'fn g(x: int) int requires x < 100 ensures result == x + 1 { x = x + 1\n return x }', /^✓/],
+  ['returns nothing', 'fn g(x: int) requires x > 2 ensures x > 1 { if (x == 5) { return }\n print(x) }', /^✓/],
+  ['a loop that counts to a number', 'fn g(a: int) int ensures result == a * 10 { let s = 0\n for (let i = 0; i < 10; i++) { s = s + a }\n return s }', /^✓/],
+  ['any loop', 'fn g(n: int) int ensures result >= 0 { let i = 0\n while (i < n) { i++ }\n return i }', /^\? g — unproven: this loop needs an invariant \(line 2\)\. It is checked while it runs\. Tested with \d+ inputs: kept\.$/],
+  ['a call', 'fn g(x: int) int ensures result < 2000 { if (x < 1000) { return h(x) }\n return 0 }\nfn h(x: int) int requires x < 1000 { return x }', /^✓ g — .*\n✓ h/],
+  ['a wrong call', 'fn g(x: int) int ensures true { return h(x) }\nfn h(x: int) int requires x < 1000 { return x }', /^✗ g\(1000\) — h was called wrongly on line 1: it requires x < 1000/],
+  ['it calls itself', 'fn g(n: int) int ensures result >= 0 { if (n <= 0) { return 0 }\n return g(n - 1) }', /^\? g — unproven: it calls itself \(line 2\)/],
+  ['js, with the rest proved around it', 'import fn roll() int from "js"\nfn g() int ensures result >= 0 && result <= 9 { return min(max(roll(), 0), 9) }', /^✓/],
+  ['js decides', 'import fn roll() int from "js"\nfn g() int ensures result >= 0 { return roll() }', /^\? g — unprovable: it depends on what roll\(\) gives back \(line 2\)\. It is checked while it runs\.$/],
+  ['js that changes nothing', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.max(x % 100, 0)\n return r }', /^\? g — unprovable: it depends on what Math\.max\(\) gives back \(line 1\)/],
+  ['js breaks it', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.min(x, 5)\n return r }', /^✗ g\(-1\) — /],
+  ['random', 'fn g() int ensures result >= 1 && result <= 6 { return randInt(1, 6) }', /^\? g — unprovable: .*randInt\(\)/],
+  ['nums', 'fn g(a: num) num requires a >= 0.0 ensures result <= a { return a / 2.0 }', /^\? g — unproven: it needs nums, which can't be proved yet/],
+  ['a num that breaks it', 'fn g(a: num) num ensures result >= 0.0 { return a }', /^✗ g\(-\S+\) — /],
+  ['known nums', 'fn g(a: int) int ensures result == 3 { return floor(7.0 / 2.0) }', /^[✓?] g/],
+  ['a variable outside', 'mut total = 0\nfn g(n: int) requires n > 0 ensures total > 0 { total = total + n }', /^[?✗] g/],
+  ['a fixed value outside', 'let most = 10\nfn g(n: int) int ensures result <= most { if (n > most) { return most }\n return n }', /^✓/],
+  ['a list', 'fn g(l: arr) int ensures result >= 0 { return l.length }', /^\? g — unproven: it depends on what is in a text, a list or a region/],
+  // changes that are wrong for what was meant, but keep the promise as it is written
+  ['clamp, always at an end', CLIP.replace('x < lo', 'x < hi'), /^✓/], ['clamp, the other end', CLIP.replace('x > hi', 'x > lo'), /^✓/],
+  ['it stops before it returns', WRAP.replace('w > 0', 'w >= 0'), /^✓ g — proved.* It can stop: divide by zero/],
+  ['it can stop', 'fn g(a: int, b: int) int ensures a == a && b != 0 { let q: int = a / b\n return q }', /^✓ g — proved.* It can stop: divide by zero \(line 1\), like g\(-?\d+, 0\)\. It can stop: the answer is too large for an int \(line 1\), like g\(-9223372036854775808, -1\)\.$/],
+  ['it can\'t stop', 'fn g(a: int, b: int) int requires b > 0 ensures true { let q: int = a / b\n return q }', /^✓ g — proved: .*requires\.$/],
+  ['nothing meets requires', 'fn g(x: int) int requires x > 5 && x < 5 ensures result == 1 { return 2 }', /^– g — nothing to prove: no input meets what it requires$/],
+  ['throw', 'fn g(x: int) int ensures result > 0 { if (x <= 0) { throw "no" }\n return x }', /^✓/],
+  ['try', 'fn g(x: int) int ensures result > 0 { try { return 1 } catch (e) { return 2 } }', /^(✓|\? g — unproven: it uses try)/],
+  ['await', 'fn g(x: int) int ensures result == x { await sleep(1)\n return x }', /^\? g — unproven: it waits \(await\)/],
+  ['other files', '//// file: main.emit\nimport lib\nexport fn run() { lib.g(1) }\n//// file: lib.emit\npublic fn g(x: int) int ensures result > 0 {\n let i = 0\n while (i < x) { i++ }\n return 1 }', /^\? (lib\.)?g — unproven: this loop needs an invariant \(lib\.emit, line 3\)/],
+];
+// [a right function, [from, to] …]: with any of these changes its promise is false
+const FAULTS = [
+  [CLIP, ['return lo', 'return hi + 1'], ['{ return lo }', '{ }'], ['{ return hi }', '{ }'], ['return x }', 'return x + 1 }'], ['return hi', 'return lo - 1'], ['lo <= hi', 'lo <= hi + 1'], ['x > hi', 'x > hi + 1']],
+  [MIN, ['a < b', 'a > b'], ['a < b', 'b < 3'], ['return a', 'return b'], ['return b', 'return a'], ['a < b', 'a - b < 0']],
+  [MAX3, ['b > m', 'b < m'], ['c > m', 'c > a'], ['m = c', 'm = b'], ['{ m = b }', '{ }'], ['let m = a', 'let m = 0']],
+  [SIGN, ['x > 0) { r', 'x >= 0) { r'], ['return -1', 'return 1'], ['x < 0) { r', 'x < 1) { r'], ['return 0', 'return 1']],
+  [ABS, ['x > -9223372036854775807 - 1', 'x > 0 || x < 5'], ['x < 0', 'x < -1'], ['0 - x', '1 - x'], ['x < 0', 'x > 0']],
+  [HURT, ['left < 0', 'left < -1'], ['hp - hit', 'hp + hit'], ['left = 0', 'left = 1'], ['hit >= 0', 'hit >= -1'], ['hp >= 0 &&', '']],
+  [WRAP, ['r < 0', 'r <= 0'], ['r + w', 'r - w'], ['x % w', 'x'], ['w > 0', 'w != 0'], ['{ r = r + w }', '{ }']],
+];
+// every operator, and ways through a function
+const PROGRAMS = [
+'+ - * / % & | ^ << >>'.split(' ').map((o,i)=>`fn a${i}(a: int, b: int) int { return a ${o} b }`).join('\n'),
+'== != < > <= >='.split(' ').map((o,i)=>`fn c${i}(a: int, b: int) bool { return a ${o} b }`).join('\n'),
+`fn n0(a: int, b: int) int { return -a + ~b }
+fn n1(a: int, b: int) bool { return !(a < b) || a == 0 && b != 3 }
+fn n2(a: int, b: int) int { if (a < b) { return a } else if (a == 7) { return 8 }
+ let c = a - b
+ c = c * 3
+ return c }
+fn n3(a: int, b: int) int { let s = 0
+ for (let i = 0; i < 5; i++) { if (i == 3) { continue }
+  s = s + a * i - b }
+ return s }
+fn n4(a: int, b: int) int { let i = 0
+ while (true) { i++
+  if (i > 8) { break } }
+ return i + a }
+fn n5(a: int, b: int) int { return n2(a, b) + n3(b, a) }
+fn n6(a: int, b: int) int { return min(a, b) * abs(a) }
+fn n7(a: int, b: int) int { let r: int = (a + b) / 2
+ return r }
+fn n8(a: int, b: int) num { let x: num = a
+ return x * 1.5 + b }
+fn n9(a: int, b: int) bool { let x: num = a
+ return x / 2.0 > b }
+fn m0(a: int, b: int) int { return floor(a * 0.5) }
+fn m1(a: int, b: int) int { let c = a
+ { let c = b
+ c = c + 1 }
+ return c }
+fn m2(a: int, b: int) int { for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) { if (j * 2 == a) { return i + j } if (i == b) { break } } }
+ return a }
+fn m3(a: int, b: int) int { a += b
+ a -= 3
+ a *= 2
+ return a }
+fn m4(a: int, b: int) int { let t: bool = a > b
+ if (t) { return 1 }
+ return 2 }`].join('\n');
+
+(async () => {
+  const browser = await chromium.launch();
+  let passed = 0, failed = 0;
+  const report = (name, ok, more) => { if (ok) { passed++; console.log('PASS  ' + name); } else { failed++; console.log('FAIL  ' + name + '\n      ' + more); } };
+  const open = async () => {
+    const page = await browser.newPage();
+    await page.route(/^https?:/, r => r.abort());
+    await page.goto('file://' + FILE);
+    await page.waitForFunction(() => typeof _promiseProve === 'function');
+    return page;
+  };
+  const on = n => !FILTER || n.includes(FILTER);
+  const page = await open();
+  const prove = src => page.evaluate(async s => { const t = _promiseProve(s), o = []; try { for (const f of t.fns) { const x = await t.one(f); o.push(x.mark + ' ' + x.text); } return o.join('\n'); } catch (e) { return String(e.stack); } finally { t.done(); } }, src);
+  const answers = async () => { for (const [n, src, want] of ANSWERS) if (on('answers: ' + n)) { const out = await prove(src); report('answers: ' + n, want.test(out), out); } };
+  const faults = async () => {
+    for (const [src, ...list] of FAULTS) for (const [a, b] of list) {
+      const n = 'faults: ' + a + ' → ' + (b || 'nothing'); if (!on(n)) continue;
+      if (src.split(a).length < 2) { report(n, false, 'not in the function'); continue; }
+      const out = await prove(src.replace(a, b)); report(n, /^✗/.test(out), out);
+    }
+  };
+  const operators = async () => {
+    const page = await open();
+    const r = await page.evaluate(src => {
+ const fns=new Parser(new Lexer(src).tokenize()).parse().body.filter(f=>f.type==='FunctionDecl').map(f=>f.name);
+ const ex=src.replace(/^fn /gm,'export fn ');
+ const real=compile(ex);if(real.errors.length)return{bad:real.errors};
+ const inst=new WebAssembly.Instance(new WebAssembly.Module(real.wasm),buildImportObject(real.imports,[]));_wasmMem=inst.exports.memory;
+ _clauseProve=[];let pr;try{pr=compile(ex)}finally{_clauseProve=null}
+ new WebAssembly.Module(pr.wasm);
+ const m=_pvRead(pr.wasm),N=(w,v)=>BigInt.asIntN(w,v),U=(w,v)=>BigInt.asUintN(w,v);
+ const V=(w,v)=>({w,v:N(w,v)});
+ const bin={add:(a,b)=>a+b,sub:(a,b)=>a-b,mul:(a,b)=>a*b,div_s:(a,b)=>a/b,rem_s:(a,b)=>b===0n?0n:a%b,and:(a,b)=>a&b,or:(a,b)=>a|b,xor:(a,b)=>a^b,shl:(a,b,w)=>a<<U(w===64?6:5,b),shr_s:(a,b,w)=>a>>U(w===64?6:5,b),shr_u:(a,b,w)=>U(w,a)>>U(w===64?6:5,b)};
+ const T={tt:true,ff:false,c:V,val:x=>x.v,isFalse:x=>x===false,and:(a,b)=>a&&b,or:(a,b)=>a||b,not:a=>!a,ite:(c,a,b)=>c?a:b,b2i:x=>V(32,x?1n:0n),i2b:x=>x.v!==0n,
+  bin:(o,a,b)=>V(a.w,bin[o](a.v,b.v,a.w)),cmp:(o,a,b)=>{const u=/_u$/.test(o),x=u?U(a.w,a.v):a.v,y=u?U(a.w,b.v):b.v;switch(o.slice(0,2)){case'eq':return x===y;case'ne':return x!==y;case'lt':return x<y;case'gt':return x>y;case'le':return x<=y;case'ge':return x>=y}},
+  conv:(k,x)=>k==='wrap'?V(32,x.v):k==='ext_s'?V(64,x.v):k==='ext_u'?V(64,U(32,x.v)):V(x.w,N(+/\d+/.exec(k)[0],x.v))};
+ const E=[0n,1n,-1n,2n,-2n,3n,7n,10n,63n,64n,100n,-(2n**63n),2n**63n-1n,2n**53n+1n,-(2n**31n)];
+ const res=[];let n=0;
+ for(const name of fns){
+  let bad=0,k=pr.functions.findIndex(f=>f.name===name),why='';
+  for(const a of E)for(const b of E){
+   n++;let want,got,stop=null;
+   try{want=inst.exports[name](a,b)}catch(e){want='stop'}
+   const imp={call:(f,as)=>{const o=buildImportObject(pr.imports,[])[f.mod][f.name];const conv=(x,t)=>t===0x7E?x.v:t===0x7F?Number(x.v):_pvNum(64,x.v);
+     const r=o(...as.map((x,i)=>conv(x,f.type.params[i])));const t=f.type.results[0];return t===undefined?undefined:t===0x7E?V(64,BigInt.asIntN(64,r)):t===0x7F?V(32,BigInt(r|0)):V(64,_pvBits(64,r))},
+    stop:(w,c)=>{if(c)stop=w},loc:()=>null,unknown:()=>V(64,0n),claim:()=>{}};
+   try{const r=_pvExec(m,T,imp,k,[V(64,a),V(64,b)]);const t=m.funcs[k].results[0];
+    got=stop?'stop':t===0x7E?r.r.v:t===0x7F?Number(r.r.v):_pvNum(64,r.r.v)}catch(e){got='ERR '+e.message+(e.pvWhy?'':e.stack.slice(0,200))}
+   if(!Object.is(want,got)){bad++;if(bad===1)why=`(${a},${b}) real ${want} here ${got}`}
+  }
+  if(bad)res.push(name+': '+bad+' wrong, '+why);
+ }
+ return{bad:res,n,fns:fns.length};
+    }, PROGRAMS);
+    report('operators: ' + r.fns + ' functions, ' + r.n + ' calls', !r.bad.length, r.bad.join('\n      '));
+  };
+  const known = async (seed, count) => {
+    const page = await open();
+    const r = await page.evaluate(async ([seed, count]) => {
+      let s=seed;const R=n=>{s=s+0x6D2B79F5|0;let x=Math.imul(s^s>>>15,1|s);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)%n},P=l=>l[R(l.length)];
+ const K=['0','1','-1','2','3','7','10','63','100','-9223372036854775807','9223372036854775807'];
+ const I=(d,v)=>{const k=d<=0?R(2):R(9);if(k===0)return P(v);if(k===1)return P(K);if(k===2)return P(['abs','-'])==='abs'?`abs(${I(d-1,v)})`:`(0 - ${I(d-1,v)})`;if(k===3)return`${P(['min','max'])}(${I(d-1,v)}, ${I(d-1,v)})`;
+  return`(${I(d-1,v)} ${P(['+','-','*','%','&','|','^','<<','>>','+','-'])} ${I(d-1,v)})`};
+ const C=(d,v)=>{const k=d<=0?0:R(5);if(k===1)return`(${C(d-1,v)} ${P(['&&','||'])} ${C(d-1,v)})`;if(k===2)return`!(${C(d-1,v)})`;return`${I(d-1,v)} ${P(['==','!=','<','>','<=','>='])} ${I(d-1,v)}`};
+ const block=(d,v)=>{let o='',n=1+R(3);for(let i=0;i<n;i++){const k=R(d>0?6:3);if(k===0)o+=`c = ${I(2,v)}\n`;else if(k===1)o+=`d = d + ${I(1,v)}\n`;else if(k===2)o+=`let e: int = ${I(1,v)} / ${I(1,v)}\n c = c ^ e\n`;
+   else if(k===3)o+=`if (${C(2,v)}) {\n${block(d-1,v)}}\n`;else if(k===4)o+=`if (${C(1,v)}) {\n${block(d-1,v)}} else {\n${block(d-1,v)}}\n`;else o+=P([`if (${C(1,v)}) { return ${I(1,v)} }\n`,`for (let i = 0; i < ${1+R(4)}; i++) {\n${block(d-1,v.concat('i'))}}\n`])}return o};
+ const cnt={};let bad=[],n=0,conf=0;
+ while(n<count&&bad.length<3){
+  const v=['a','b','c','d'],body=`let c = a\nlet d = 0\n${block(2,v)}${R(3)?'':'c = h(c)\n'}return ${I(1,v)} }`,h=`fn h(a: int) int { if (a > 5) { return a - 1 }\n return a }\n`;
+  n++;let t,outs=new Set();
+  const ins=[];for(let a=-4n;a<4n;a++)for(let b=-4n;b<4n;b++)ins.push([a,b]);
+  try{const r=compile(h+'export fn g(a: int, b: int) int {\n'+body);if(r.errors.length)throw new Error(r.errors[0]);
+   const m=new WebAssembly.Module(r.wasm),x=new WebAssembly.Instance(m,buildImportObject(r.imports,[]));_wasmMem=x.exports.memory;
+   for(const q of ins)try{outs.add(x.exports.g(...q))}catch(e){}
+  }catch(x){cnt['no: '+x.message.slice(0,60)]=(cnt['no: '+x.message.slice(0,60)]||0)+1;continue}
+  const l=[...outs].sort((a,b)=>a<b?-1:1);if(!l.length){cnt.stops=(cnt.stops||0)+1;continue}
+  const lo=l[0],hi=l[l.length-1],mid=P(l),L=x=>x===-(2n**63n)?'(-9223372036854775807 - 1)':''+x;
+  let miss=mid;while(outs.has(miss))miss=BigInt.asIntN(64,miss+1n);
+  const [ens,good]=P([[`result >= ${L(lo)}`,1],[`result <= ${L(hi)}`,1],[`result > ${L(lo)}`,0],[`result < ${L(hi)}`,0],[`result != ${L(mid)}`,0],[`result != ${L(miss)}`,1],[`result >= ${L(lo)} && result <= ${L(hi)}`,1],[l.length<9?l.map(x=>'result == '+L(x)).join(' || '):'true',1]]);
+  const src=h+`fn g(a: int, b: int) int requires a >= -4 && a < 4 && b >= -4 && b < 4 ensures ${ens} {\n`+body;
+  try{t=_promiseProve(src,{ms:1500})}catch(x){bad.push(src+x.message);continue}
+  try{const f=t.fns.find(x=>x.name==='g'),x=await t.one(f);
+   const why=(good?'true ':'false ')+x.state+(x.state==='unproven'?': '+x.why:'');cnt[why]=(cnt[why]||0)+1;
+   if(good?x.state==='broken'||x.state==='none':x.state==='proved'||x.state==='none'||/do not agree/.test(x.text))bad.push(src+'\n'+x.text);
+  }catch(x){bad.push(src+'\n'+x.stack.slice(0,600))}finally{t.done()}
+ }
+
+      return { cnt, bad };
+    }, [seed, count]);
+    console.log('      ' + JSON.stringify(r.cnt));
+    report('known: ' + count + ' random programs from ' + seed, !r.bad.length && r.cnt['true proved'] > count / 4 && r.cnt['false broken'] > count / 6, r.bad.join('\n=====\n'));
+  };
+  const ui = async () => {
+    const page = await open();
+    const out = await page.evaluate(async () => {
+      const text = () => document.getElementById('tab-output').innerText, link = w => [...document.querySelectorAll('#tab-output .run-fn')].find(x => x.textContent === w);
+      _projLoad('fn a(x: int) int requires x > 0 ensures result > 0 { return x }\nfn b(x: int) int ensures result > 0 { return x }\nexport fn run() { print(a(4)) }');
+      await compileAndRun();
+      link('Prove the promises').click();
+      for (let i = 0; i < 100 && !/Proved means/.test(text()); i++) await new Promise(r => setTimeout(r, 50));
+      const o = { first: text(), status: document.getElementById('sTxt').textContent };
+      // a hard question, stopped
+      _projLoad('fn g(a: int, b: int) int requires a > 1 && a < b && b < 4000000000 ensures a * b != 4611685975477714963 { return 1 }');
+      await compileAndRun();
+      const p = _testRun(true), t0 = performance.now();
+      await new Promise(r => setTimeout(r, 300));
+      stopProgram(); await p;
+      o.ms = performance.now() - t0; o.stopped = text(); o.now = _tpNow; o.n = document.querySelectorAll('#tab-output').length;
+      return o;
+    });
+    report('page: prove', /✓ a — proved: /.test(out.first) && /✗ b\(0\) — b broke its promise/.test(out.first) && out.status === '1 broken promise', JSON.stringify(out));
+    report('page: stop', out.ms < 2000 && /Ended before all were proved/.test(out.stopped) && out.now === null && out.n === 1, JSON.stringify(out));
+  };
+  await Promise.all([answers().then(faults), (async () => { if (on('operators')) await operators(); if (on('page')) await ui(); })(), on('known') && known(1, 900), on('known') && known(4242, 900)]);
+  await browser.close();
+  console.log('\n' + passed + '/' + (passed + failed) + ' prove tests passed');
+  process.exit(failed ? 1 : 0);
+})();

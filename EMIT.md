@@ -202,13 +202,19 @@ Found by running step 1 on headers with clauses in them:
 - anything from js, from arrays or from a call without a promise: any value of its type.
 - builtins with a fixed meaning that can be described: `abs min max` on ints, `floor ceil round sign` on nums, `absNum minNum maxNum lerp clamp`, `sqrt`. `clamp` is for nums. `sin`, `pow` and the like: any num. `random`, `now`, `randInt`, input, load and mouse: any value, each time.
 
-**A better source for the formula (an idea, not tried):** make it from the wasm that the compiler gives, not from the tree. Then scopes, wanted types and conversions are exactly what runs, and a compiler bug shows up as a broken promise in place of a false proof. The price is mapping lines and names back.
+**How it is built.** The formula comes from the wasm that the compiler gives, not from the tree: scopes, wanted types and conversions are exactly what runs. `_promiseProve(source)` compiles once more with `_clauseProve` set: a failing check is then `i32.const _PV_CLAIM-n, drop, unreachable`, and `fn.places` says which code belongs to which line. `_pvRead` reads the module, `_pvExec` follows a function with unknown inputs, `_pvOne` asks the solver (`BVSolve`) and words the answer. `_pvExec` takes the way values are built as an argument, so the tests run it with plain numbers against the real wasm.
+
+- an import gives back any value of its type. `abs min max` on ints are described exactly. Imports in `_PV_PURE` give the same unknown for the same arguments. Imports that aren't in `_PV_QUIET` may change every variable outside the function.
+- what is read from memory, and a result of num arithmetic, is any value. So a proof stays right; an input found that way is only called broken when a real run agrees.
+- a new import or wasm instruction: an unknown one stops the proof with a reason, it is never skipped.
 
 ## 9. Tests
 
 ```
 node tests/run-facts.js              every fact on this page          (--write records new results)
 node tests/run-ensures.js            the work of EMIT-TODO.txt
+node tests/run-prove.js              the proofs, planted mistakes, random programs
+node tests/run-solver.js             the solver alone: random questions, every input tried
 node tests/run-bytes.js emit-ide-1_32.html 1bb7dcb     old programs give the same bytes
 ```
 
