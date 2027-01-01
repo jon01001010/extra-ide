@@ -153,8 +153,14 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] exports: the checks stay in unless the person turns them off. say the choice. jan 1.
       File menu, "Promise checks in exports: on / off". off gives the same bytes as the
       program without the words. the line under the editor says which one was exported.
-  [ ] try random and edge inputs (0, 1, -1, smallest, largest) and shrink a failure to
-      a small one. this is called TESTED, not proved.
+  [x] try random and edge inputs (0, 1, -1, smallest, largest) and shrink a failure to
+      a small one. this is called TESTED, not proved. jan 1. "Test the promises" in the
+      output of RUN. it found abs(smallest int) and Math.abs of it. each call gets a fresh
+      program, loops have a step limit, and nothing outside really happens: a call that
+      gets to the canvas, sound, network or page ends there, and the result says so.
+  [ ] test functions that take a list, a region or a js value, and those that await.
+      today the result says that they aren't tested.
+  [ ] show js values, lists and regions in the message of a broken promise.
 
 3. PROVE IT: whole numbers, no loops
   [ ] turn each path through the function into a formula: requires, the ifs taken, the

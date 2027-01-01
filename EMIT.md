@@ -190,6 +190,8 @@ Found by running step 1 on headers with clauses in them:
 8. The editor's list of coloured words is separate (`_emitKw`), and so is HELP.
 9. A program without clauses must give the same bytes (`tests/run-bytes.js`).
 
+**The tester** (section `TEST THE PROMISES`) compiles the program again with `_clauseTest` set: functions with clauses are exported, and every function and loop takes a step from the hidden global `$fuel`. Use it on whatever the prover says: an input that breaks a promise here can't be in a proof.
+
 ## 8. What the prover must get right
 
 - ints are 64-bit wrapping numbers, in the solver too.

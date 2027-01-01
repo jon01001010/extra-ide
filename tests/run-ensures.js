@@ -6,7 +6,8 @@
 //   4. the number of arguments of a call
 //   6. read: what requires and ensures may look like 
 //   7. check: they are checked on entry and at every return; blame: a broken requires
-//      names the line of the call; export: they stay in unless turned off; run: what the RUN button says about them
+//      names the line of the call; export: they stay in unless turned off; tested: the
+//      tester with its edge cases and random inputs; run: what the RUN button says about them
 //   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed, null and 0,
 //      rounding nan and infinity, the warning for a row that is not cut
 //
@@ -303,6 +304,47 @@ const TESTS = [
       if (ok) { passed++; console.log('PASS  ' + label); }
       else { failed++; console.log('FAIL  ' + label + '\n      ' + info); }
     }
+  }
+  // the tester: what it finds, what it says it did not do; never the word proved
+  const TESTED = [
+    ['abs', 'fn g(x: int) int ensures result >= 0 { if (x < 0) { return 0 - x }\n return x }', /^✗ g\(-9223372036854775808\) — g broke its promise: result >= 0/],
+    ['a failure is made small', 'fn g(x: int, y: int) int ensures result < 1000 { return x }', /^✗ g\(1000, 0\) — /],
+    ['numbers of the program', 'fn g(x: int) int ensures result != 7 { if (x == 123456) { return 7 }\n return 1 }', /^✗ g\(123456\) — /],
+    ['texts of the program', 'fn g(s: str, b: bool) str ensures result != "hi bob" { if (s == "bob" && b) { return "hi " + s }\n return "" }', /^✗ g\("bob", true\) — /],
+    ['a num, finite first', 'fn g(a: num) num ensures result < 50.0 { return a }', /^✗ g\(5\d(\.\d+)?\) — /],
+    ['nan last', 'fn g(a: num) num ensures result >= 0.0 { return a * a }', /^✗ g\(NaN\) — /],
+    ['promises that hold', 'fn g(x: int, lo: int, hi: int) int requires lo <= hi ensures result >= lo && result <= hi { if (x < lo) { return lo }\n if (x > hi) { return hi }\n return x }', /^✓ g — kept its promises with 1000 inputs$/],
+    ['stops', 'fn g(a: int) int ensures result <= 10 { let q: int = 10 / a\n return q }', /^✓ g — kept its promises with \d+ inputs; 1 stopped, like g\(0\): divide by zero$/],
+    ['a loop that never ends', 'fn g(x: int) int ensures result > 0 { while (x > 50) { }\n return 1 }', /stopped, like g\(100\): it runs on and on$/],
+    ['a wrong call further in', 'fn h(x: int) int requires x != 9 { return x }\nfn g(x: int) requires x > 2 { h(x) }', /^✗ g\(9\) — h was called wrongly on line 2/],
+    ['nothing meets requires', 'fn g(x: int) requires x > 5 && x < 5 { }', /^– g — not tested: none of \d+ inputs met what it requires$/],
+    ['drawing is not done', 'fn g(x: int) requires x > 5 { circle(x, 1, 1) }', /^– g — not tested: it uses circle\(\), which would really happen$/],
+    ['the page is not touched', 'fn g(x: int) int ensures result == x { if (x > 50) { document.title = "x" }\n print(x)\n return x }', /^✓ g — kept its promises with \d+ inputs; \d+ got as far as document and ended there$/],
+    ['js that changes nothing runs', 'fn g(x: int) int ensures result >= 0 { return Math.abs(x % 100) }', /^✓ g — kept/],
+    ['each call starts afresh', 'mut m = 0\nfn g(x: int) int ensures result == 1 { m = m + 1\n return m }', /^✓ g — kept/],
+    ['js values and await', 'fn g(o: js) int ensures result > 0 { return 1 }\nfn h(x: int) int ensures result > 0 { await sleepMs(1)\n return 1 }', /^– g — not tested: no values can be made up yet for o, which is a js value\n– h — not tested: it waits \(await\)$/],
+    ['other files', '//// file: main.emit\nimport lib\nexport fn run() { lib.g(1) }\n//// file: lib.emit\npublic fn g(x: int) int ensures result > 0 { return x }', /^✗ (lib\.)?g\(0\) — g broke its promise: result > 0 \(lib\.emit, line 1\)/],
+  ];
+  for (const [label, src, want] of TESTED) {
+    if (FILTER && ('tested: ' + label).indexOf(FILTER) < 0) continue;
+    const go = () => page.evaluate(s => { const t = _promiseTest(s); try { return t.fns.map(f => t.one(f)).map(x => x.mark + ' ' + x.text).join('\n'); } finally { t.done(); } }, src);
+    const out = await go(), again = await go();
+    if (want.test(out.split(label === 'a wrong call further in' ? /^.*\n(?=✗)/ : '\0').pop()) && out === again && !/prove/i.test(out)) { passed++; console.log('PASS  tested: ' + label); }
+    else { failed++; console.log('FAIL  tested: ' + label + '\n      ' + out + (out === again ? '' : '\n      then ' + again)); }
+  }
+  if (!FILTER || 'tested: in the page'.includes(FILTER)) {
+    const out = await page.evaluate(async () => {
+      const title = document.title;
+      _projLoad('fn g(x: int) int ensures result > 0 { return x }\nexport fn run() { print(g(4)) }');
+      await compileAndRun();
+      const link = [...document.querySelectorAll('#tab-output .run-fn')].find(x => x.textContent === 'Test the promises');
+      link.click(); await new Promise(r => setTimeout(r, 800));
+      const t = document.getElementById('tab-output').innerText, n = document.querySelectorAll('#tab-output').length;
+      _projLoad('export fn run() { print(4) }'); await compileAndRun();
+      return { t, n, same: title === document.title, plain: document.getElementById('tab-output').innerText };
+    });
+    const ok = /✗ g\(0\) — g broke its promise/.test(out.t) && /Tested, not proved/.test(out.t) && out.n === 1 && out.same && !/promise/i.test(out.plain);
+    if (ok) { passed++; console.log('PASS  tested: in the page'); } else { failed++; console.log('FAIL  tested: in the page\n      ' + JSON.stringify(out)); }
   }
   await browser.close();
   console.log('\n' + passed + '/' + (passed + failed) + ' ensures tests passed');

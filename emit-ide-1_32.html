@@ -412,6 +412,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>ensures</code> is checked at every <code>return</code>. <code>result</code> is the returned value, and a parameter means the value it had when the function was called. A function that throws gives no result, so nothing is checked then.</p>
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
+<p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there. Functions that take a list, a region or a JS value, or that <code>await</code>, are not tested yet.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code> and <code>result</code> are ordinary names.</p>
 
@@ -9866,6 +9867,7 @@ function _clauseIf(fn,c,shown){
   c.expr.clause=c.kind;
   return new IfStmt(no,new BlockStmt([new ThrowStmt(m,L)],L),null,L);
 }
+var _clauseTest=false; /* the compile of TEST THE PROMISES */
 var _clauseOff=false; /* an export without the checks: the same bytes as without the words */
 function _clauseInto(fn,list){
   Object.defineProperty(fn,'clauses',{value:list});
@@ -9951,6 +9953,17 @@ function _clauseInto(fn,list){
   };
   A.annotate=function(prog){
     for(const n of prog.body)for(const c of n.clauses||[])if(c.loc.file)c.message.value=c.message.value.replace(/\(line (\d+)\)$/,(m,l)=>'('+c.loc.file+', line '+l+')');
+    if(_clauseTest){
+      const L=prog.body[0].loc,step=()=>{const x=new ExprStmt(new IntLiteral('0',L),L);x.fuel=true;return x};
+      (function scan(x){
+        if(!x||typeof x!=='object')return;
+        if(Array.isArray(x)){x.slice().forEach(scan);return}
+        for(const k in x)if(k!=='loc'&&x[k]&&typeof x[k]==='object')scan(x[k]);
+        if(x.type==='FunctionDecl'||x.type==='WhileStmt'||x.type==='ForStmt')x.body.statements.unshift(step());
+        if(x.type==='FunctionDecl'&&x.clauses)x.exported=true;
+      })(prog.body);
+      prog.body.push(new VarDecl('$fuel','int',new IntLiteral('1000000',L),true,L));
+    }
     const asks=prog.body.filter(n=>(n.clauses||[]).some(c=>c.from));
     if(asks.length)prog.body.push(new VarDecl('$at','str',new StringLiteral('',asks[0].loc),true,asks[0].loc));
     for(const n of asks){
@@ -9982,6 +9995,12 @@ function _clauseInto(fn,list){
     return emit0.apply(this,arguments);
   };
   G.genStmt=function(s){
+    if(s.fuel){ /* one step less; at 0 the program stops */
+      const g=eu32(this.globalMap.get('$fuel').idx);
+      this.emit(0x23,...g,Op.i64_const,...ei64(1),0x7d);this.emit(0x24,...g);this.emit(0x23,...g,0x50);
+      this.emit(Op.if,0x40);this.emit(0x00);this.emit(Op.end);
+      return;
+    }
     if(s.promise){
       const at=new Map(this.localMap),ps=this.curFn.params,changed=new Set();
       (function scan(x){
@@ -10982,8 +11001,197 @@ try{
   }
 }catch(e){_showLibError(e,out);return}
 setStatus('idle','Compiling\u2026');
-try{const r=compile(source,target);lastFuncs=r.functions;lastImports=r.imports;_projMarkErrors(r.errors);let o=_projWarnHtml();o+=sp('info','Done in '+r.elapsed.toFixed(1)+'ms')+'\n';let statsLine=_projStats(r)+r.stats.tokens+' tok \u2192 '+r.stats.funcs+' fn';if(r.stats.imports)statsLine+=', '+r.stats.imports+' imports';statsLine+=' \u2192 '+r.stats.bytes+'B';o+=sp('dim',statsLine)+'\n';if(r.injected&&r.injected.length){o+=sp('imp','\u2728 Auto: '+r.injected.join(', '))+'\n'}if(r.autoJs&&r.autoJs.length){o+=sp('info','\u26a1 JS: '+r.autoJs.join(', '))+'\n'}o+='\n';if(r.imports.length&&!(r.injected&&r.injected.length===r.imports.length)){o+=sp('imp','Imports: '+_importsSummary(r.imports))+'\n\n'}if(r.warnings&&r.warnings.length){r.warnings.forEach(function(w){o+='  <span style="color:var(--yellow)">\u26a0 '+h(w)+'</span>\n'});o+='\n'}if(r.errors.length){o+=sp('err','\u2717 '+r.errors.length+' type error'+(r.errors.length>1?'s':'')+' \u2014 fix before running')+'\n';r.errors.forEach(function(e){var pr=_projErrRef(e);if(pr){o+='  '+_projErrSpan(pr,e)+'\n';return}var m=e.match(/^(\d+):/);if(m){o+='  <span class="err clickable-err" onclick="jumpToLine('+m[1]+')">'+h(e)+'</span>\n'}else{o+='  '+sp('err',e)+'\n'}});o+='\n'}else{o+=sp('ok','\u2713 Types OK')+'\n\n';var cdnsNeeded=new Set();r.imports.forEach(function(imp){var fnCdn=_fnToCdn[imp.name];if(!fnCdn)return;/* If any explicitly-used lib provides this function (either listed in fns or matching the lib name itself), skip — the explicit use wins. */ var providedByExplicit=Array.from(_explicitCdns).some(function(cdn){var lib=LIBS.find(function(l){return l.cdn===cdn});if(!lib)return false;if(lib.fns.split(' ').indexOf(imp.name)!==-1)return true;/* Also match by lib name (canvas-confetti's lib.name is 'confetti' and exposes window.confetti) */ var bare=lib.name.replace('.js','').replace('-','');return bare===imp.name||lib.name===imp.name});if(!providedByExplicit)cdnsNeeded.add(fnCdn)});for(var cdn of cdnsNeeded){await _loadLib(cdn)}try{const impLog=[];const importObj=buildImportObject(r.imports,impLog);const mod=await WebAssembly.compile(r.wasm);const inst=await WebAssembly.instantiate(mod,importObj);_wasmMem=inst.exports.memory;o+=sp('ok','\u2713 WASM OK')+'\n\n';var _ie=_emitInitRun(inst);if(_ie){var _iex=new Error(_ie);_iex.emitInitFail=true;throw _iex}const exports=Object.entries(inst.exports).filter(([k,v])=>typeof v==='function'&&k!=='frame'&&!k.startsWith('onclick_')&&!k.startsWith('ontimer_')&&!k.startsWith('onhttp_')&&k!=='memory'&&k.indexOf('.')<0 /* exports of non-entry modules (game.physics.step) are for the host, not auto-run */);if(exports.length){o+=sp('info','\u2500\u2500 Results \u2500\u2500')+'\n';for(const[name,fn]of exports){const fd=r.functions.find(f=>f.name===name);const params=fd?.node?.params||[];const tests=genArgs(params);for(const args of tests){impLog.length=0;try{const rv=_emitCallExport(inst,name,args);let line=sp('ok','\u2713')+' '+name+'('+args.join(',')+') = '+rv;if(impLog.length){line+='\n';for(const call of impLog)line+='    '+sp('imp','\u2192 '+call.fn+'('+call.args.join(', ')+')')+'\n'}o+=line+'\n'}catch(e){const no=_runNo(name,params,args,e);o+=no?sp('dim','– '+name+'('+args.join(',')+') skipped: it '+no)+'\n':sp('err','\u2717')+' '+name+' \u2192 '+h(e.message)+'\n'}}}o+='\n'+sp('dim','Tap to call:')+'\n';for(const[name]of exports){const fd=r.functions.find(f=>f.name===name);const ps=fd?.node?.params?.map(p=>p.name+':'+p.type).join(',')||'';o+='<span class="run-fn" onclick="callFn(\''+name+'\')">'+h(name)+'</span>('+h(ps)+')\n'}}window._wi=inst;window._impLog=impLog;setStatus('ok','Done',r.stats.bytes+'B');try{var _ac=window._doneAc||(window._doneAc=new (window.AudioContext||window.webkitAudioContext)());if(_ac.state==='suspended')_ac.resume();var _o=_ac.createOscillator();_o.frequency.value=880;_o.type='sine';var _g=_ac.createGain();_g.gain.value=0.1;_o.connect(_g);_g.connect(_ac.destination);_o.start();_o.stop(_ac.currentTime+0.05)}catch(e){};}catch(e){if(e&&e.emitInitFail){o+=_emitInitErrHtml(e.message);setStatus('err','Error');window._wi=null;_animRunning=false}else{o+=sp('err','\u2717 '+e.message)+'\n';if(_wasmBlockedMsg(e))o+=sp('info',_wasmBlockedMsg(e))+'\n';setStatus('err','WASM error');}}}if(r.errors.length)setStatus('err',r.errors.length+' type error'+(r.errors.length>1?'s':''));var _outPre=document.createElement('div');_outPre.className='output';_outPre.innerHTML=o;out.insertBefore(_outPre,out.firstChild);document.getElementById('tab-wasm').innerHTML=hexDump(r.wasm);document.getElementById('tab-ast').textContent=JSON.stringify(r.ast,null,2);document.getElementById('tab-tokens').textContent=r.tokens.map(t=>t.toString()).join('\n');document.getElementById('runDot').classList.add('show');if(window.innerWidth<768)showView('run')}catch(e){var em=e.message;_projMarkErrors([em]);var pr=_projErrRef(em),lm=pr?null:em.match(/(\d+):(\d+)/);if(pr){out.innerHTML=_projErrSpan(pr,'\u2717 '+em)}else if(lm){out.innerHTML='<span class="err clickable-err" onclick="jumpToLine('+lm[1]+')">\u2717 '+h(em)+'</span>'}else{out.innerHTML=sp('err','\u2717 '+em)};if(_projNotes.length)out.innerHTML+='\n'+_projWarnHtml();setStatus('err','Error');if(window.innerWidth<768)showView('run')}}
+try{const r=compile(source,target);lastFuncs=r.functions;lastImports=r.imports;_projMarkErrors(r.errors);let o=_projWarnHtml();o+=sp('info','Done in '+r.elapsed.toFixed(1)+'ms')+'\n';let statsLine=_projStats(r)+r.stats.tokens+' tok \u2192 '+r.stats.funcs+' fn';if(r.stats.imports)statsLine+=', '+r.stats.imports+' imports';statsLine+=' \u2192 '+r.stats.bytes+'B';o+=sp('dim',statsLine)+'\n';if(r.injected&&r.injected.length){o+=sp('imp','\u2728 Auto: '+r.injected.join(', '))+'\n'}if(r.autoJs&&r.autoJs.length){o+=sp('info','\u26a1 JS: '+r.autoJs.join(', '))+'\n'}o+='\n';if(r.imports.length&&!(r.injected&&r.injected.length===r.imports.length)){o+=sp('imp','Imports: '+_importsSummary(r.imports))+'\n\n'}if(r.warnings&&r.warnings.length){r.warnings.forEach(function(w){o+='  <span style="color:var(--yellow)">\u26a0 '+h(w)+'</span>\n'});o+='\n'}if(r.errors.length){o+=sp('err','\u2717 '+r.errors.length+' type error'+(r.errors.length>1?'s':'')+' \u2014 fix before running')+'\n';r.errors.forEach(function(e){var pr=_projErrRef(e);if(pr){o+='  '+_projErrSpan(pr,e)+'\n';return}var m=e.match(/^(\d+):/);if(m){o+='  <span class="err clickable-err" onclick="jumpToLine('+m[1]+')">'+h(e)+'</span>\n'}else{o+='  '+sp('err',e)+'\n'}});o+='\n'}else{o+=sp('ok','\u2713 Types OK')+'\n\n';var cdnsNeeded=new Set();r.imports.forEach(function(imp){var fnCdn=_fnToCdn[imp.name];if(!fnCdn)return;/* If any explicitly-used lib provides this function (either listed in fns or matching the lib name itself), skip — the explicit use wins. */ var providedByExplicit=Array.from(_explicitCdns).some(function(cdn){var lib=LIBS.find(function(l){return l.cdn===cdn});if(!lib)return false;if(lib.fns.split(' ').indexOf(imp.name)!==-1)return true;/* Also match by lib name (canvas-confetti's lib.name is 'confetti' and exposes window.confetti) */ var bare=lib.name.replace('.js','').replace('-','');return bare===imp.name||lib.name===imp.name});if(!providedByExplicit)cdnsNeeded.add(fnCdn)});for(var cdn of cdnsNeeded){await _loadLib(cdn)}try{const impLog=[];const importObj=buildImportObject(r.imports,impLog);const mod=await WebAssembly.compile(r.wasm);const inst=await WebAssembly.instantiate(mod,importObj);_wasmMem=inst.exports.memory;o+=sp('ok','\u2713 WASM OK')+'\n\n';var _ie=_emitInitRun(inst);if(_ie){var _iex=new Error(_ie);_iex.emitInitFail=true;throw _iex}const exports=Object.entries(inst.exports).filter(([k,v])=>typeof v==='function'&&k!=='frame'&&!k.startsWith('onclick_')&&!k.startsWith('ontimer_')&&!k.startsWith('onhttp_')&&k!=='memory'&&k.indexOf('.')<0 /* exports of non-entry modules (game.physics.step) are for the host, not auto-run */);if(exports.length){o+=sp('info','\u2500\u2500 Results \u2500\u2500')+'\n';for(const[name,fn]of exports){const fd=r.functions.find(f=>f.name===name);const params=fd?.node?.params||[];const tests=genArgs(params);for(const args of tests){impLog.length=0;try{const rv=_emitCallExport(inst,name,args);let line=sp('ok','\u2713')+' '+name+'('+args.join(',')+') = '+rv;if(impLog.length){line+='\n';for(const call of impLog)line+='    '+sp('imp','\u2192 '+call.fn+'('+call.args.join(', ')+')')+'\n'}o+=line+'\n'}catch(e){const no=_runNo(name,params,args,e);o+=no?sp('dim','– '+name+'('+args.join(',')+') skipped: it '+no)+'\n':sp('err','\u2717')+' '+name+' \u2192 '+h(e.message)+'\n'}}}o+='\n'+sp('dim','Tap to call:')+'\n';for(const[name]of exports){const fd=r.functions.find(f=>f.name===name);const ps=fd?.node?.params?.map(p=>p.name+':'+p.type).join(',')||'';o+='<span class="run-fn" onclick="callFn(\''+name+'\')">'+h(name)+'</span>('+h(ps)+')\n'}}if(r.ast.body.some(f=>f.clauses))o+='\n<span class="run-fn" onclick="_testRun()">Test the promises</span> with edge cases and random inputs\n';window._wi=inst;window._impLog=impLog;setStatus('ok','Done',r.stats.bytes+'B');try{var _ac=window._doneAc||(window._doneAc=new (window.AudioContext||window.webkitAudioContext)());if(_ac.state==='suspended')_ac.resume();var _o=_ac.createOscillator();_o.frequency.value=880;_o.type='sine';var _g=_ac.createGain();_g.gain.value=0.1;_o.connect(_g);_g.connect(_ac.destination);_o.start();_o.stop(_ac.currentTime+0.05)}catch(e){};}catch(e){if(e&&e.emitInitFail){o+=_emitInitErrHtml(e.message);setStatus('err','Error');window._wi=null;_animRunning=false}else{o+=sp('err','\u2717 '+e.message)+'\n';if(_wasmBlockedMsg(e))o+=sp('info',_wasmBlockedMsg(e))+'\n';setStatus('err','WASM error');}}}if(r.errors.length)setStatus('err',r.errors.length+' type error'+(r.errors.length>1?'s':''));var _outPre=document.createElement('div');_outPre.className='output';_outPre.innerHTML=o;out.insertBefore(_outPre,out.firstChild);document.getElementById('tab-wasm').innerHTML=hexDump(r.wasm);document.getElementById('tab-ast').textContent=JSON.stringify(r.ast,null,2);document.getElementById('tab-tokens').textContent=r.tokens.map(t=>t.toString()).join('\n');document.getElementById('runDot').classList.add('show');if(window.innerWidth<768)showView('run')}catch(e){var em=e.message;_projMarkErrors([em]);var pr=_projErrRef(em),lm=pr?null:em.match(/(\d+):(\d+)/);if(pr){out.innerHTML=_projErrSpan(pr,'\u2717 '+em)}else if(lm){out.innerHTML='<span class="err clickable-err" onclick="jumpToLine('+lm[1]+')">\u2717 '+h(em)+'</span>'}else{out.innerHTML=sp('err','\u2717 '+em)};if(_projNotes.length)out.innerHTML+='\n'+_projWarnHtml();setStatus('err','Error');if(window.innerWidth<768)showView('run')}}
 const isInt=t=>t==='int'||t==='i64'||t==='js'||t==='arr'||t==='numarr'||t==='strarr';const isNum=t=>t==='num'||t==='f64'||t==='f32';
+// ═══ TEST THE PROMISES ═══
+// Output → "Test the promises": every function with requires / ensures is called with edge values, with the
+// numbers and texts of the program and their neighbours, and with random ones. The first broken promise is made
+// smaller until no smaller input breaks it. This only says what happened with those inputs: it is a test, NOT a
+// proof. The same program gives the same inputs each time. It needs a compile of its own (_clauseTest), where the
+// functions can be called from here and a step counter stops those that run on ($fuel). Each call gets a fresh
+// program, so nothing is left over from the one before.
+// What would really happen outside (drawing, sound, the network, the page) is not done: a call that gets there ends
+// there, and the result says so. The program on the screen is stopped first: both use the same runtime.
+var _TP_STD=/^(print|printNum|printStr|log|abs|min|max|sqrt|sin|cos|tan|asin|acos|atan|ln|exp|pow|floor|ceil|round|sign|absNum|minNum|maxNum|lerp|clamp|dist|collides|random|randInt|now|PI|TAU|E|toJsArray|fnRef|toStr|toNum|toInt|isNull|typeOf|jsLen|jsAt|jsGet|jsKeys|emptyObj|newArray|getItem|setItem|getNumItem|setNumItem|push|pop|arrayLen|intToStr|numToStr|strLen|strConcat|substr|strEq|charAt)$/;
+var _TP_JS=/^(Math|Number|String|Boolean|Object|Array|JSON|BigInt|Map|Set|Date|RegExp|Symbol|Intl|parseInt|parseFloat|isNaN|isFinite|NaN|Infinity|undefined|encodeURIComponent|decodeURIComponent)$/;
+function _tpOutside(name){var e=new Error(name);e.outside=name;throw e}
+function _tpImports(r){
+  const o=buildImportObject(r.imports,[]);
+  for(const i of r.imports){
+    const m=o[i.module];if(!m||!m[i.name])continue;
+    if(i.module==='std'){
+      if(/^(print|printNum|printStr|log)$/.test(i.name))m[i.name]=()=>{};
+      else if(!i.name.startsWith('__')&&!_TP_STD.test(i.name))m[i.name]=()=>_tpOutside(i.name+'()');
+    }else if(i.module==='js'){if(!_TP_JS.test(i.name))m[i.name]=()=>_tpOutside(i.name+'()')}
+    else if(i.name==='__jsGlobal'){
+      const f=m[i.name];
+      m[i.name]=p=>{const n=_readStr(p);if(!_TP_JS.test(n)&&window[n]!==undefined)_tpOutside(n);return f(p)};
+    }
+  }
+  return o;
+}
+function _tpShow(v,t){return t==='str'?JSON.stringify(v):t==='bool'?(v?'true':'false'):Object.is(v,-0)?'-0':String(v)}
+// One call. → {kind: 'ok' | 'no' (requires turned it down) | 'broken' | 'stop' | 'outside', msg}
+function _tpCall(t,f,args){
+  try{
+    const inst=new WebAssembly.Instance(t.mod,_tpImports(t.r));
+    _wasmMem=inst.exports.memory;
+    const bad=_emitInitRun(inst);
+    if(bad)return{kind:'stop',msg:bad};
+    _emitCallExport(inst,f.name,args.map((v,i)=>f.params[i].type==='str'?_writeStr(v):f.params[i].type==='bool'?+v:v));
+    return{kind:'ok'};
+  }catch(e){
+    if(e&&e.outside)return{kind:'outside',msg:e.outside};
+    const m=_errMsg(e);
+    if(m.startsWith((f.modName||f.name)+' was called wrongly: '))return{kind:'no'};
+    if(/^\S+ (broke its promise: |was called wrongly )/.test(m))return{kind:'broken',msg:m};
+    return{kind:'stop',msg:m==='unreachable'?'it runs on and on':/call stack/i.test(m)?'it calls itself too deeply':m};
+  }
+}
+function _tpPools(prog,f){
+  const I=new Set(),N=new Set(),T=new Set(['','a','A',' ','0','abc','hello world','é😀']),W=v=>BigInt.asIntN(64,v);
+  for(const v of [0n,1n,-1n,2n,-2n,3n,10n,100n])I.add(v);
+  const max=2n**63n-1n;
+  for(const v of [-max-1n,max,-max,max-1n,2n**31n,-(2n**31n)-1n,2n**53n+1n])I.add(v);
+  for(const v of [0,1,-1,0.5,-0.5,2,-2,0.1,100,-100,1e-9,1e9,-1e9,1e300,-1e300,-0])N.add(v);
+  let n=0;
+  const scan=x=>{
+    if(!x||typeof x!=='object'||n>40)return;
+    if(Array.isArray(x)){x.forEach(scan);return}
+    if(x.type==='ThrowStmt')return; /* the texts of the promises themselves */
+    if(x.type==='IntLiteral'){n++;const v=BigInt(x.value);for(const y of [v,v-1n,v+1n,-v]){I.add(W(y));N.add(Number(y))}}
+    else if(x.type==='FloatLiteral'){n++;const v=Number(x.value);for(const y of [v,-v,v-1,v+1,v*1.001,v*0.999])N.add(y)}
+    else if(x.type==='StringLiteral'&&x.value.length<100){n++;T.add(x.value)}
+    for(const k in x)if(k!=='loc'&&x[k]&&typeof x[k]==='object')scan(x[k]);
+  };
+  scan(f.body);(f.clauses||[]).forEach(c=>scan(c.expr));scan(prog.body.filter(x=>x!==f));
+  return{int:[...I],num:[...N],str:[...T],bool:[false,true]};
+}
+function _tpRandom(rnd,t,pool){
+  if(rnd()<0.35)return pool[Math.floor(rnd()*pool.length)];
+  if(t==='bool')return rnd()<0.5;
+  if(t==='int'){ /* small ones as often as large ones */
+    const bits=1+Math.floor(rnd()**1.5*63);let v=0n;
+    for(let i=0;i<3;i++)v=v<<22n|BigInt(Math.floor(rnd()*4194304));
+    v=BigInt.asUintN(bits,v);return rnd()<0.5?-v:v;
+  }
+  if(t==='num'){const v=(rnd()*2-1)*10**Math.floor(rnd()**2*12);return rnd()<0.3?Math.round(v):v}
+  let s='';for(let i=Math.floor(rnd()*9);i>0;i--)s+='abcAB01 .-_é'[Math.floor(rnd()*12)];
+  return s;
+}
+function* _tpSmaller(v,t){
+  if(t==='bool'){if(v)yield false;return}
+  if(t==='str'){
+    if(!v)return;
+    yield'';const c=Array.from(v);
+    for(let n=c.length>>1;n>0;n>>=1)for(let i=0;i<c.length;i+=n)yield c.slice(0,i).concat(c.slice(i+n)).join('');
+    return;
+  }
+  if(t==='int'){
+    if(v===0n)return;
+    yield 0n;if(v<0n&&v>-(2n**63n))yield -v;
+    for(let d=v/2n;d!==0n;d/=2n)yield v-d;
+    yield v-(v>0n?1n:-1n);
+    return;
+  }
+  if(v===0)return;
+  yield 0;if(v<0)yield -v;
+  if(!isFinite(v)){yield v>0?1e300:-1e300;return}
+  if(Math.trunc(v)!==v)yield Math.trunc(v);
+  for(let d=v/2,i=0;i<60&&d!==0;d/=2,i++)if(Math.abs(v-d)<Math.abs(v)&&(Number.isInteger(v-d)||i<4))yield v-d;
+}
+function _tpOne(t,f){
+  const ps=f.params,name=f.modName||f.name,no=ps.find(p=>!/^(int|num|str|bool)$/.test(p.type)),res={name,tried:0,ok:0,no:0,stop:0,outside:0};
+  if(f.isAsync)return Object.assign(res,{skip:'it waits (await)'});
+  if(no)return Object.assign(res,{skip:"no values can be made up yet for "+no.name+', which is '+(no.type==='js'?'a js value':(/^arr/.test(no.type)?'an ':'a ')+no.type.replace(/^region<(.*)>$/,'region of $1'))});
+  const pool=_tpPools(t.r.ast,f);let seed=1;
+  const rnd=()=>{seed=seed+0x6D2B79F5|0;let x=Math.imul(seed^seed>>>15,1|seed);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296};
+  const seen=new Set(),end=performance.now()+2000,key=a=>a.map((v,i)=>_tpShow(v,ps[i].type)).join();
+  const run=args=>{
+    const k=key(args);if(seen.has(k))return null;
+    seen.add(k);
+    const c=_tpCall(t,f,args);
+    res.tried++;
+    if(c.kind!=='broken')res[c.kind]++;
+    if(c.kind==='outside')res.what=c.msg;
+    if(c.kind==='stop'&&!res.stopAt){res.stopAt=args;res.stopMsg=c.msg}
+    return c;
+  };
+  const found=(args,c)=>{
+    const same=m=>m.replace(/, with [^]*$/,''),what=same(c.msg);
+    for(let go=true,left=600;go&&left>0;){
+      go=false;
+      for(let i=0;i<args.length&&!go;i++)for(const v of _tpSmaller(args[i],ps[i].type)){
+        if(left--<=0)break;
+        const a=args.slice();a[i]=v;
+        const d=_tpCall(t,f,a);
+        if(d.kind==='broken'&&same(d.msg)===what){args=a;c=d;go=true;break}
+      }
+    }
+    res.args=args;res.msg=c.msg;
+    return res;
+  };
+  // every combination of the edge values when there are few, else a part of them; then random ones
+  const pools=ps.map(p=>pool[p.type]),all=pools.reduce((n,p)=>n*p.length,1);
+  const tries=function*(){
+    if(all<=700)for(let n=0;n<all;n++){let k=n;yield pools.map(p=>{const v=p[k%p.length];k=Math.floor(k/p.length);return v})}
+    else for(let n=0;n<500;n++)yield pools.map(p=>p[Math.floor(rnd()*p.length)]);
+    if(ps.length)for(let n=0;n<3000;n++)yield ps.map(p=>_tpRandom(rnd,p.type,pool[p.type]));
+  };
+  for(const args of tries()){
+    const c=run(args);
+    if(c&&c.kind==='broken')return found(args,c);
+    if(res.ok>=1000||performance.now()>end)break;
+  }
+  // infinity and nan last: they break most promises about nums, and the others say more
+  const ni=ps.map((p,i)=>p.type==='num'?i:-1).filter(i=>i>=0);
+  for(const i of ni)for(const v of [1/0,-1/0,NaN]){
+    const c=run(ps.map((p,j)=>j===i?v:p.type==='num'?1:p.type==='int'?1n:p.type==='str'?'a':true));
+    if(c&&c.kind==='broken'){res.odd=true;return found(ps.map((p,j)=>j===i?v:p.type==='num'?1:p.type==='int'?1n:p.type==='str'?'a':true),c)}
+  }
+  return res;
+}
+function _tpText(r,f){
+  const call=a=>r.name+'('+a.map((v,i)=>_tpShow(v,f.params[i].type)).join(', ')+')',s=n=>n+' input'+(n===1?'':'s');
+  if(r.skip)return{mark:'–',text:r.name+' — not tested: '+r.skip};
+  if(r.args)return{mark:'✗',text:call(r.args)+' — '+r.msg};
+  if(!r.ok&&!r.stop&&r.outside)return{mark:'–',text:r.name+' — not tested: it uses '+r.what+', which would really happen'};
+  if(!r.ok&&!r.stop)return{mark:'–',text:r.name+' — not tested: none of '+s(r.tried)+' met what it requires'};
+  return{mark:r.ok?'✓':'–',text:r.name+' — '+(r.ok?'kept its promises with '+s(r.ok):'never came to its end')+
+    (r.stop?'; '+r.stop+' stopped, like '+call(r.stopAt)+': '+r.stopMsg:'')+(r.outside?'; '+r.outside+' got as far as '+r.what+' and ended there':'')};
+}
+function _promiseTest(source){
+  let r;
+  _clauseTest=true;
+  try{r=compile(source,'wasm32')}finally{_clauseTest=false}
+  if(r.errors.length)throw new Error(r.errors[0]);
+  const t={r,mod:new WebAssembly.Module(r.wasm)},mem=_wasmMem,out=document.getElementById('tab-output'),aside=document.createElement('div');
+  if(out){out.id='';aside.id='tab-output';aside.style.display='none';document.body.appendChild(aside)} /* messages of the runtime */
+  const done=()=>{if(out){aside.remove();out.id='tab-output'}_wasmMem=mem};
+  return{fns:r.ast.body.filter(f=>f.type==='FunctionDecl'&&f.clauses),one:f=>{const x=_tpOne(t,f);return Object.assign(x,_tpText(x,f))},done};
+}
+async function _testRun(){
+  const out=document.getElementById('tab-output'),line=(c,s)=>{const d=document.createElement('div');d.className=c;d.style.whiteSpace='pre-wrap';d.textContent=s;box.appendChild(d)};
+  stopProgram();
+  const old=out.querySelector('.emit-promises');if(old)old.remove();
+  const box=document.createElement('div');box.className='emit-promises';box.style.padding='0 12px 12px';out.appendChild(box);
+  line('info','── Promises, tested ──');
+  let t,bad=0;
+  try{t=_promiseTest(_projText())}catch(e){line('err','✗ '+_errMsg(e));setStatus('err','Not tested');return}
+  try{
+    for(const f of t.fns){
+      setStatus('idle','Testing '+(f.modName||f.name)+'…');
+      await new Promise(go=>setTimeout(go,0));
+      const x=t.one(f);
+      if(x.args)bad++;
+      line(x.args?'err':x.mark==='✓'?'ok':'dim',x.mark+' '+x.text);
+    }
+  }finally{t.done()}
+  line('dim','Tested, not proved: other inputs may still break a promise. The program was stopped; Run starts it again.');
+  window._wi=null;
+  setStatus(bad?'err':'ok',bad?bad+' broken promise'+(bad>1?'s':''):'Promises tested');
+  box.scrollIntoView({block:'nearest'});
+}
 // RUN makes its arguments up, so nobody is to blame when `requires` turns them down. → what it requires, or ''.
 // A wrong call further in names its line, so it doesn't start like this; one that comes back through js has other values.
 function _runNo(name,params,args,e){
