@@ -499,7 +499,7 @@ export fn f(a: num) num { return 1.0 / -a }
 
 @@ floor nan, inf, huge | 0/0;1/0;-1/0;1e30;-1.5;2.5
 export fn f(a: num) int { return floor(a) }
-=> TRAP The number NaN cannot be converted to a BigInt because it is not an integer ; TRAP The number Infinity cannot be converted to a BigInt because it is not an integer ; TRAP The number -Infinity cannot be converted to a BigInt because it is not an integer ; 5076964154930102272n ; -2n ; 2n
+=> TRAP floor() of nan: it is not a number ; TRAP floor() of infinity: it has no whole number ; TRAP floor() of infinity: it has no whole number ; TRAP floor() of 1e+30: too big for an int ; -2n ; 2n
 
 @@ round | 2.5;-2.5;0.49999999999999994
 export fn f(a: num) int { return round(a) }
@@ -1461,10 +1461,10 @@ export fn f(x: int) int { let a = newArray(2)
  return getItem(a, 0) }
 => 9007199254740993n
 
-@@ bug floor nan caught
+@@ floor nan caught
 export fn f() int { let z = 0.0
  try { return floor(z / z) } catch (e) { return 7 } }
-=> TRAP The number NaN cannot be converted to a BigInt because it is not an integer
+=> 7n
 
 @@ floor nan in num arg
 export fn f() int { let z = 0.0

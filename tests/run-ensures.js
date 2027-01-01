@@ -4,7 +4,8 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed, null and 0
+//   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed, null and 0,
+//      rounding nan and infinity, the warning for a row that is not cut
 //
 //   node tests/run-ensures.js [path/to/emit-ide.html] [filter]
 //
@@ -17,7 +18,8 @@ const FILE = path.resolve(args[0] && /\.html$/.test(args[0]) ? args.shift() : pa
 const FILTER = args[0] || '';
 let passed = 0, failed = 0;
 
-// [label, source, expected]: a string / RegExp is the compile error; an array holds [argument, result] pairs of f
+// [label, source, expected]: a string / RegExp is the compile error; an array holds [argument, result] pairs of f;
+// { warn } is a warning (null: none) of a program without errors
 const TESTS = [
   ['ret: if and else both return', 'export fn f(x: int) int { if (x > 0) { return 1 } else { return 2 } }', [[5, 1], [-5, 2]]],
   ['ret: else if chain', 'export fn f(x: int) int { if (x > 0) { return 1 } else if (x < 0) { return 2 } else { return 3 } }', [[5, 1], [-5, 2], [0, 3]]],
@@ -154,6 +156,12 @@ const TESTS = [
   ['null err: a result bool?', 'fn g() bool? { return null }\nexport fn f(x: int) int { return 1 }', /The result of g\(\) has the type bool\?, but a bool can't be null — use js, which holds a bool or null/],
   ['null err: given to a num', 'fn h(a: num) num { return a }\nexport fn f(x: int) num { return h(null) }', /^2:36: h\(\): parameter a is num, which is never null$/],
   ['null err: given to a builtin num', 'export fn f(x: int) num { return sqrt(null) }', /which is never null/],
+  ['round: try catches nan, infinity and too big', 'export fn f(k: int) int { let z = 0.0\n let n = 0\n try { let a = floor(z / z) } catch (e) { n = n + 1 }\n try { let a = ceil(-1.0 / z) } catch (e) { n = n + 10 }\n try { let a = round(1e300) } catch (e) { n = n + 100 }\n try { let a = sign(z / z) } catch (e) { n = n + 1000 }\n return n }', [[0, 1111]]],
+  ['round: caught through a function', 'fn g(x: num) int { let a = floor(x)\n return a + 1 }\nexport fn f(k: int) int { let z = 0.0\n try { return g(z / z) } catch (e) { return 7 } }', [[0, 7]]],
+  ['round: plain numbers are as before', 'export fn f(k: int) int { try { return floor(-2.5) * 1000 + ceil(2.1) * 100 + round(2.5) * 10 + sign(-3.0) } catch (e) { return 7 } }', [[0, -2671]]],
+  ['row warn: (y / 4) * w + x', 'export fn f(y: int) int { let g = newArray(99)\n return g[(y / 4) * 8 + 1] }', { warn: /^2:\d+: This index multiplies a division that is not whole.*Write floor\(a \/ b\) \* w/ }],
+  ['row warn: x + w * (y / 4 + 1), in a region', 'region r: int[99]\nexport fn f(y: int) { r[1 + 8 * (y / 4 + 1)] = 1 }', { warn: /^2:\d+: This index multiplies/ }],
+  ['row warn: none for floor, x / 4 alone, (y / 4) * w alone', 'region r: int[99]\nexport fn f(y: int) int { return r[floor(y / 4) * 8 + 1] + r[y * 8 + y / 4] + r[(y / 4) * 8] + r[(y + 1) / 2] }', { warn: null }],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],
@@ -186,14 +194,16 @@ const TESTS = [
       let r;
       try { r = compile(src, 'wasm32'); } catch (e) { return { errors: [e.message] }; }
       if (r.errors.length) return { errors: r.errors };
+      if (!calls) return { errors: [], warnings: r.warnings || [] };
       try {
         const i = await WebAssembly.instantiate(await WebAssembly.compile(r.wasm), buildImportObject(r.imports, []));
         _wasmMem = i.exports.memory; window._wi = i;
         return { errors: [], out: calls.map(c => { const v = i.exports.f(BigInt(c)); return v === undefined ? 'none' : String(v); }) };
       } catch (e) { return { errors: [], broken: e.message }; }
-    }, { src, calls: Array.isArray(want) ? want.map(w => w[0]) : [] });
+    }, { src, calls: Array.isArray(want) ? want.map(w => w[0]) : want.warn !== undefined ? null : [] });
     let ok;
     if (Array.isArray(want)) ok = !got.errors.length && !got.broken && want.every((w, i) => got.out[i] === (w[1] === undefined ? 'none' : String(w[1])));
+    else if (want.warn !== undefined) ok = !got.errors.length && (want.warn ? got.warnings.length === 1 && want.warn.test(got.warnings[0]) : !got.warnings.length);
     else if (typeof want === 'number') ok = got.errors.length === want;
     else ok = got.errors.length > 0 && want.test(got.errors[0]);
     if (ok) { passed++; console.log('PASS  ' + label); }

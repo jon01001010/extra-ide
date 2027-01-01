@@ -2143,6 +2143,7 @@ _jsConvFn=(function(f){return function(c){
         if(!isArr(ot))return this.aRest(e,e.object);
         if(e.jsConv)delete e.jsConv;
         this.a(e.index);
+        this.rowCheck(e.index);
         const it=this.whole(e.index);
         if(it==='js')this.conv(e.index,'int');
         else if(!this.isI(it))this.fail("An array index must be an int, but this is "+it+(this.isN(it)?" — declare it as int (let i: int = a / b) or round it: floor(x)":""),e.index.loc||e.loc);
@@ -2347,7 +2348,7 @@ _jsConvFn=(function(f){return function(c){
       case'CallExpr':{
         if(e.jsCall||e.callee.type!=='IdentifierExpr')return true;
         var node=this.lookupFuncNode(e.callee.name);
-        return !!(node&&node.tryAware);
+        return !!(node&&(node.tryAware||(node.type==='ImportDecl'&&node.module==='std'&&/^(floor|ceil|round|sign)$/.test(node.name)))); /* see _toInt */
       }
     }
     return false;
@@ -3150,7 +3151,7 @@ compile=function(source,target){
     throw e;
   }
   if(fr.multi)errors=errors.map(place);
-  return{wasm,ast,tokens,errors,imports:codegen.imports,functions:codegen.functions,injected:inj.injected,autoJs:inj.autoJs,elapsed:performance.now()-t0,stats:{tokens:tokens.length,decls:ast.body.length,funcs:codegen.functions.length,imports:codegen.imports.length,bytes:wasm.length},warnings:lk.warnings,files:files,modules:_emitModTable(fr)};
+  return{wasm,ast,tokens,errors,imports:codegen.imports,functions:codegen.functions,injected:inj.injected,autoJs:inj.autoJs,elapsed:performance.now()-t0,stats:{tokens:tokens.length,decls:ast.body.length,funcs:codegen.functions.length,imports:codegen.imports.length,bytes:wasm.length},warnings:(lk.warnings||[]).concat([...new Set(ast.warnings||[])].map(place)),files:files,modules:_emitModTable(fr)};
 };
 // A cheap index of the project for the editor (autocomplete): lexes and parses only, never throws.
 //   { entry: 'main', modules: { 'game.physics': { path, publics: [{name, kind:'fn'|'var', params:[{name,type}],
@@ -3772,6 +3773,7 @@ function _rgPatchModule(b,I){
   function kindOf(t){var s=_rgScalar(t);return s?_RG_SCALAR[s].kind:'void'}
   P.rgIdx=function(x,what){
     this.a(x);
+    this.rowCheck(x);
     var t=this.whole(x);
     if(t==='js')this.conv(x,'int');
     else if(!this.isI(t))this.fail((what||'An index')+' must be an int, but this is '+t+(this.isN(t)?' — declare it as int (let i: int = a / b) or round it: floor(x)':''),x.loc);
@@ -7391,7 +7393,7 @@ function buildImportObject(imports,outputLog){
         case'sin':s.sin=function(x){return Math.sin(x)};break;
         case'cos':s.cos=function(x){return Math.cos(x)};break;
         case'pow':s.pow=function(b,e){return Math.pow(b,e)};break;
-        case'floor':s.floor=function(x){return BigInt(Math.floor(x))};break;
+        case'floor':s.floor=function(x){return _toInt(Math.floor(x),'floor')};break;
         case'random':s.random=function(){return Math.random()};break;
         // Time
         case'now':s.now=function(){return BigInt(Date.now())};break;
@@ -7899,9 +7901,9 @@ function buildImportObject(imports,outputLog){
         case'lerp':s.lerp=function(a,b,t){return a+(b-a)*t};break;
         case'clamp':s.clamp=function(val,lo,hi){return Math.min(Math.max(val,lo),hi)};break;
         // Math — extras
-        case'ceil':s.ceil=function(x){return BigInt(Math.ceil(Number(x)))};break;
-        case'round':s.round=function(x){return BigInt(Math.round(Number(x)))};break;
-        case'sign':s.sign=function(x){return BigInt(Math.sign(Number(x)))};break;
+        case'ceil':s.ceil=function(x){return _toInt(Math.ceil(Number(x)),'ceil')};break;
+        case'round':s.round=function(x){return _toInt(Math.round(Number(x)),'round')};break;
+        case'sign':s.sign=function(x){return _toInt(Math.sign(Number(x)),'sign')};break;
         case'absNum':s.absNum=function(x){return Math.abs(x)};break;
         case'minNum':s.minNum=function(a,b){return Math.min(a,b)};break;
         case'maxNum':s.maxNum=function(a,b){return Math.max(a,b)};break;
@@ -8134,6 +8136,11 @@ function _tryRecord(e,what){
   if(e===null||e===undefined||(typeof e!=='object'&&typeof e!=='function')){var x=new Error((what?what+' ':'')+String(e));x.thrown=e;e=x}
   _pendErr=e;_pendHas=true;
   return true;
+}
+function _toInt(n,f){ // the int that a rounding gives; an error when there is none
+  if(n>=-0x8000000000000000&&n<0x8000000000000000)return BigInt(n);
+  _emitThrow(new RangeError(f+'() of '+(n!==n?'nan: it is not a number':n===1/0||n===-1/0?'infinity: it has no whole number':n+': too big for an int')));
+  return 0n;
 }
 function _emitThrow(v){
   if(_tryRecord(v))return;
@@ -10023,6 +10030,20 @@ function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|st
     return l&&r?(e.div?2:Math.max(l,r)):0;
   }
   function hasJs(e){return !!e.jsConv||(e.type==='UnaryExpr'?hasJs(e.operand):e.type==='BinaryExpr'&&isN(e.exprType)&&(hasJs(e.left)||hasJs(e.right)))}
+  // grid[(y / 4) * w + x]: the row is not cut before it is multiplied, so y = 6 looks halfway down row 1. A warning.
+  P.rowCheck=function(e){
+    const sum=x=>x.type==='BinaryExpr'&&(x.op==='+'||x.op==='-')&&!x.strCat;
+    const terms=x=>sum(x)?[...terms(x.left),...terms(x.right)]:[x];
+    const factors=x=>x.type==='BinaryExpr'&&x.op==='*'?[...factors(x.left),...factors(x.right)]:[x];
+    const divides=x=>x.div?x:sum(x)?divides(x.left)||divides(x.right):null;
+    if(!e||e.type!=='BinaryExpr'||!sum(e)||kind(e)!==2)return;
+    for(const t of terms(e)){
+      const f=factors(t),d=f.length>1&&f.map(divides).find(Boolean);
+      if(!d)continue;
+      (this.prog0.warnings||(this.prog0.warnings=[])).push((d.loc?d.loc.line+':'+d.loc.col+': ':'')+'This index multiplies a division that is not whole: 6 / 4 is 1.5 here, so it can land between two rows. Write floor(a / b) * w if you want the whole row');
+      return;
+    }
+  };
   P.whole=function(e){
     if(!e||e.jsConv||!isN(e.exprType)||kind(e)!==2)return e&&e.exprType;
     if(e.type==='UnaryExpr')this.whole(e.operand);
