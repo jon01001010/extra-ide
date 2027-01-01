@@ -43,6 +43,10 @@ select{font-family:var(--mono);font-size:11px;font-weight:500;background:var(--b
 .ln.lp2{color:#ff6b2b;background:rgba(255,107,43,.14);border-right:2px solid rgba(255,107,43,.7)}
 .ln.lp3{color:#ff8f5e;background:rgba(255,107,43,.22);border-right:2px solid rgba(255,107,43,.9)}
 .ln.lp4{color:#ffb890;background:rgba(255,184,144,.30);border-right:2px solid rgba(255,184,144,1)}
+.gutter.pv{padding-left:14px}
+.ln[data-pv]{position:relative;opacity:1}
+.ln[data-pv]::before{content:attr(data-pv);position:absolute;left:-10px;font-weight:700}
+.ln[data-pv="✓"]::before{color:var(--green)}.ln[data-pv="✗"]::before{color:var(--red)}
 .ln.fn-line{color:var(--cyan);opacity:.7;border-right:2px solid rgba(45,212,191,.3)}
 .ed-code{flex:1;position:relative;overflow:hidden}
 textarea#editor{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--bg);color:rgba(0,0,0,0);-webkit-text-fill-color:transparent;caret-color:var(--fg);font-family:var(--mono);font-size:12px;line-height:1.7;padding:12px 10px;border:none;outline:none;resize:none;tab-size:2;white-space:pre;overflow:auto;-webkit-overflow-scrolling:touch;z-index:2}
@@ -413,7 +417,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
 <p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there.</p>
-<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; loops that don't count to a fixed number, nums, texts, lists, regions, recursion and <code>await</code> can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
+<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; loops that don't count to a fixed number, nums, texts, lists and regions can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. Calls are followed into the function. Where that can't be done, because it calls itself or has such a loop in it, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. The answers also stand beside the line numbers until the text changes. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code> and <code>result</code> are ordinary names.</p>
 
@@ -9902,6 +9906,8 @@ function _clauseInto(fn,list){
     head.push(b);
     if(fn.returnType==='void')st.push(new ReturnStmt(null,L));
   }
+  const ask=list.filter(c=>c.kind==='requires').length;
+  if(ask)Object.defineProperty(head[ask-1],'lastAsk',{value:true});
   st.unshift(...head);
 }
 (function(){
@@ -10025,6 +10031,11 @@ function _clauseInto(fn,list){
   G.genStmt=function(s){
     if(_clauseProve&&s.claim){ /* a mark in place of the message: see _pvExec */
       this.emit(Op.i32_const,...ei32(_PV_CLAIM-_clauseProve.push(s.claim)+1),Op.drop,0x00);
+      return;
+    }
+    if(_clauseProve&&s.lastAsk&&!s.placed){ /* the end of requires: see _pvExec */
+      s.placed=true;this.genStmt(s);s.placed=false;
+      this.emit(Op.i32_const,...ei32(_PV_ASKED),Op.drop);
       return;
     }
     if(_clauseProve&&this.places&&s.loc&&!s.placed){
@@ -11311,6 +11322,15 @@ function _promiseTest(source){
 }
 stopProgram=(f=>function(){if(_tpNow)_tpNow.done();return f.apply(this,arguments)})(stopProgram);
 compileAndRun=(f=>function(){if(_tpNow)_tpNow.done();return f.apply(this,arguments)})(compileAndRun);
+// The answers of the last proof, beside the functions. They are about this text: any change takes them away.
+var _pvMarks=null; /* {text, list: [{path, line, mark, text}]} */
+updGutter=(f=>function(){
+  f.apply(this,arguments);
+  if(_pvMarks&&_pvMarks.text!==_projText())_pvMarks=null;
+  const on=_pvMarks?_pvMarks.list.filter(x=>x.path===_proj.files[_proj.active].path):[],ln=gutter.children;
+  gutter.classList.toggle('pv',on.length>0);
+  for(const x of on){const l=ln[x.line-1];if(l){l.dataset.pv=x.mark;l.title=x.text}}
+})(updGutter);
 async function _testRun(prove){ /* prove: see PROVE THE PROMISES */
   const out=document.getElementById('tab-output'),line=(c,s)=>{const d=document.createElement('div');d.className=c;d.style.whiteSpace='pre-wrap';d.textContent=s;box.appendChild(d)};
   stopProgram();
@@ -11318,6 +11338,7 @@ async function _testRun(prove){ /* prove: see PROVE THE PROMISES */
   const box=document.createElement('div');box.className='emit-promises';box.style.padding='0 12px 12px';out.appendChild(box);
   line('info',prove?'── Promises, proved or not ──':'── Promises, tested ──');
   let t,bad=0,good=0;
+  if(prove){_pvMarks={text:_projText(),list:[]};updGutter()}
   try{t=(prove?_promiseProve:_promiseTest)(_projText())}catch(e){line('err','✗ '+_errMsg(e));setStatus('err',prove?'Not proved':'Not tested');return}
   try{
     for(const f of t.fns){
@@ -11327,6 +11348,7 @@ async function _testRun(prove){ /* prove: see PROVE THE PROMISES */
       const x=await t.one(f);
       if(x.args)bad++;
       if(x.mark==='✓')good++;
+      if(prove&&_pvMarks){_pvMarks.list.push({path:f.loc.file||_proj.files[0].path,line:f.loc.line,mark:x.mark,text:x.text});updGutter()}
       line(x.args?'err':x.mark==='✓'?'ok':'dim',x.mark+' '+x.text);
     }
   }catch(e){if(e!==_TP_OFF)throw e;line('dim','Ended before all were '+(prove?'proved.':'tested.'));setStatus('idle','Stopped');return}
@@ -12443,6 +12465,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 // (_PV_CLAIM) in place of the message; _pvExec follows the code with unknown inputs and gives, for each mark, the
 // condition to get there. The solver is asked if that condition can be met.
 // The compiled function, followed step by step with unknown inputs. See PROVE THE PROMISES.
+var _PV_ASKED=-600000000; /* i32.const of this, drop: what the function requires is checked */
 var _PV_CLAIM=-700000000; /* i32.const of this minus n, drop: promise check n fails here */
 function _pvRead(b){
   const m={types:[],imports:[],funcs:[],globals:[],codes:[]};let p=8;
@@ -12483,12 +12506,18 @@ function _pvWhy(reason,loc){const e=new Error(reason);e.pvWhy=true;e.loc=loc;ret
 // T: how values are built (formulas, or plain numbers in the tests). h: what the caller of this knows:
 //   unknown(wasmType, {why, name, loc}) → any value      call(import, args, loc) → value, null = not known
 //   claim(n, pc, calls)   stop(what, cond, loc)   loc(fn, offset) → place in the program
+//   trust: functions that are not followed when they are called: what they require is checked, then they give back
+//   any value that keeps their promise ({asks, ensures: number of the function that checks it, result(type, loc)})
 // One state goes through the function: pc (when does this place run), locals, globals, stack. Where ways meet
 // the values become "if this way then a else b", so the formula stays as small as the function.
 function _pvExec(m,T,h,fn,args){
+  const active=[];
+  try{return _pvFollow(m,T,h,fn,args,active)}catch(e){if(e.pvWhy&&!e.in)e.in=active.slice();throw e}
+}
+function _pvFollow(m,T,h,fn,args,active){
   const W=t=>t===0x7E||t===0x7C?64:32,b=m.bytes,ni=m.imports.length;
   let st,steps=0;
-  const calls=[],active=[];
+  const calls=[];let assume=0;
   const copy=s=>({pc:s.pc,locals:s.locals.slice(),globals:s.globals.slice()});
   const join=l=>{ /* l: [{pc, locals, globals, vals}] */
     l=l.filter(s=>!T.isFalse(s.pc));
@@ -12506,14 +12535,22 @@ function _pvExec(m,T,h,fn,args){
     if(vs.every(v=>v!==null))return _pvFloat(op,w,vs);
     return null;
   };
-  function run(fi,args){
+  function trust(fi,args,t){
+    const type=m.funcs[fi-ni],loc=calls[calls.length-1].loc;
+    if(t.asks)run(fi,args,true);
+    st.globals=st.globals.map((g,i)=>m.globals[i].mut?h.unknown(m.globals[i].type,{why:'global',n:i}):g);
+    const r=type.results.length?t.result(type.results[0],loc):undefined;
+    if(t.ensures>=0){assume++;run(t.ensures+ni,(r===undefined?[]:[r]).concat(args));assume--}
+    return r;
+  }
+  function run(fi,args,head){
     if(fi<ni){
       const f=m.imports[fi],r=h.call(f,args,calls[calls.length-1],st);
       return r;
     }
     const code=m.codes[fi-ni],type=m.funcs[fi-ni];
-    if(active.includes(fi))throw _pvWhy('it calls itself',calls[calls.length-1].loc);
     active.push(fi);
+    if(active.indexOf(fi)<active.length-1&&!head)throw _pvWhy('it calls itself',calls[calls.length-1].loc);
     st.locals=args.concat(code.locals.map(t=>T.c(W(t),0n)));
     const at0=code.at;let p=at0;
     const leb=()=>{let r=0,s=0,c;do{c=b[p++];r+=(c&127)*2**s;s+=7}while(c&128);return r};
@@ -12631,7 +12668,7 @@ function _pvExec(m,T,h,fn,args){
         case 0x10:{
           const f=leb(),t=f<ni?m.imports[f].type:m.funcs[f-ni],as=t.params.length?stack.splice(-t.params.length):[];
           calls.push({fn:f,loc:here()});
-          const keep=st.locals,r=run(f,as);
+          const keep=st.locals,to=f>=ni&&h.trust&&h.trust.get(f-ni),r=to?trust(f,as,to):run(f,as);
           st.locals=keep;calls.pop();
           if(t.results.length)push(r===undefined||r===null?T.c(W(t.results[0]),0n):r);
           break;
@@ -12645,7 +12682,8 @@ function _pvExec(m,T,h,fn,args){
         case 0x24:st.globals[leb()]=pop();break;
         case 0x41:{
           const v=sleb();
-          if(v<=BigInt(_PV_CLAIM)&&b[p]===0x1A){p++;h.claim(_PV_CLAIM-Number(v),st.pc,calls.slice());kill();break}
+          if(v===BigInt(_PV_ASKED)&&b[p]===0x1A){p++;if(head){active.pop();return}break}
+          if(v<=BigInt(_PV_CLAIM)&&b[p]===0x1A){p++;if(!assume)h.claim(_PV_CLAIM-Number(v),st.pc,calls.slice());kill();break}
           push(T.c(32,v));break;
         }
         case 0x42:push(T.c(64,sleb()));break;
@@ -12714,6 +12752,21 @@ function _pvAt(l){return l?(l.file?l.file+', ':'')+'line '+l.line:''}
 // One function → {state: 'proved' | 'broken' | 'unproven' | 'unprovable' | 'none', …}. Only 'proved' says something
 // about every input. p: {r, m, claims} the compile for this; t: the tester, which runs what the solver finds.
 async function _pvOne(p,t,f,o){
+  // A call that can't be followed (it calls itself, or has an open loop in it) is taken by its promise instead.
+  const trust=new Map(),fns=p.r.functions;
+  for(;;){
+    try{return await _pvTry(p,t,f,o,trust)}
+    catch(e){
+      if(!e.pvWhy)throw e;
+      const ni=p.m.imports.length,l=(e.in||[]).slice(1).map(k=>k-ni).filter(k=>!trust.has(k)&&!/\$ensures$/.test(fns[k].name)).reverse();
+      const k=l.find(k=>fns[k].node.clauses)??l[0];
+      if(k===undefined)return{name:f.modName||f.name,f,state:'unproven',why:e.message,loc:e.loc};
+      const c=fns[k].node.clauses||[],name=fns[k].node.modName||fns[k].name;
+      trust.set(k,{name,own:fns[k].name===f.name,promise:c.some(x=>x.kind==='ensures'),asks:c.some(x=>x.kind==='requires'),ensures:fns.findIndex(x=>x.name===fns[k].name+'$ensures')});
+    }
+  }
+}
+async function _pvTry(p,t,f,o,trust){
   const T=_pvTerms(),ask=async c=>{
     const a=await T.check([c],o);
     if(t.off)throw _TP_OFF;
@@ -12734,7 +12787,9 @@ async function _pvOne(p,t,f,o){
     for(const [a,b,e] of p.r.functions[k].places||[])if(a<=at&&at<b&&(!best||b-a<best[1]-best[0]))best=[a,b,e];
     return best?best[2]:null;
   };
+  for(const q of trust.values())q.result=(w,loc)=>unknown(w,{why:'call',loc,name:q.name,promise:q.promise});
   const h={
+    trust,
     loc:(k,at)=>{const e=place(k,at-(p.skip||0));return e?Object.assign({e},e.loc):null},
     unknown,
     unknownBool:why=>{const v=T.bv('u'+fresh++);blurs.set(v,why);return v},
@@ -12766,15 +12821,13 @@ async function _pvOne(p,t,f,o){
         if(name==='max')return T.ite(T.cmp('gt_s',a,b),a,b);
       }
       const num=i.mod==='std'&&_PV_PURE.test(name),quiet=num||_PV_QUIET.test(name);
-      if(!quiet)st.globals=st.globals.map((g,k)=>p.m.globals[k].mut?unknown(p.m.globals[k].type,{why:'js',loc,name:_pvName(loc&&loc.e)||name}):g);
+      if(!quiet)st.globals=st.globals.map((g,k)=>p.m.globals[k].mut?unknown(p.m.globals[k].type,{why:'js',loc,varies:true,name:/^__await/.test(name)?'other code, while it waits,':_pvName(loc&&loc.e)||name}):g);
       if(out===undefined)return null;
       const why={why:num?'num':quiet?(/^(random|randInt|now|getItem|getNumItem)$/.test(name)?'js':'list'):'js',loc,name:quiet?name+'()':_pvName(loc&&loc.e)||name};
       return num?once(name+as.map(T.id),()=>unknown(out,why)):unknown(out,why);
     },
   };
-  if(f.isAsync)return Object.assign(res,{state:'unproven',why:'it waits (await)'});
-  try{_pvExec(p.m,T,h,fn,params)}
-  catch(e){if(!e.pvWhy)throw e;return Object.assign(res,{state:'unproven',why:e.message,loc:e.loc})}
+  _pvExec(p.m,T,h,fn,params);
   const args=model=>f.params.map((q,i)=>q.type==='int'?BigInt.asIntN(64,model.get('p'+i)||0n):q.type==='bool'?!!model.get('p'+i):undefined);
   const own=T.not(taken);
   if(!T.isTrue(own)&&(await ask(own)).answer==='unsat')return Object.assign(res,{state:'none',why:'no input meets what it requires'});
@@ -12788,19 +12841,20 @@ async function _pvOne(p,t,f,o){
     if(a.answer==='unsat')x={state:'proved'};
     else if(a.answer!=='sat')x={state:'unproven',why:'ran out of time',c};
     else{
-      const in_=T.vars(c.pc).map(v=>blurs.get(v)).filter(Boolean),js=in_.find(b=>b.why==='js'),odd=js||in_[0];
+      const in_=T.vars(c.pc).map(v=>blurs.get(v)).filter(Boolean),js=in_.find(b=>b.why==='js'),odd=js||in_.find(b=>b.why==='call')||in_[0];
       if(plain){
         const v=args(a.model),d=await _tpCall(t,f.test,v);
         if(d.kind==='broken'){const s={};await _tpSmallest(t,f.test,v,d,s);x={state:'broken',args:s.args,msg:s.msg,c}}
       }
       if(!x)x=js?{state:'unprovable',js,c}:{state:'unproven',why:!odd?'the solver and the run do not agree, which is a mistake in this page':
         odd.why==='num'?'it needs nums, which can\'t be proved yet':odd.why==='global'?'it depends on a variable outside the function':
+        odd.why==='call'?'it depends on what '+odd.name+'() gives back, and '+(odd.promise?'its promise doesn\'t say enough':'that has no ensures'):
         odd.why==='param'?'it depends on '+odd.name+', and a '+odd.type+" can't be proved about yet":'it depends on what is in a text, a list or a region',loc:odd&&odd.loc,c};
     }
     all=worse(x,all);
     if(all.state==='broken')break;
   }
-  Object.assign(res,all,{stops:[]});
+  Object.assign(res,all,{stops:[],trust:[...trust.values()].filter(q=>q.promise&&!q.own).map(q=>q.name)});
   for(const s of stops.values()){
     const a=await ask(s.pc);
     if(a.answer==='unsat')continue;
@@ -12813,10 +12867,10 @@ function _pvText(x){
   const call=a=>x.name+'('+a.map((v,i)=>_tpShow(v,x.f.params[i].type)).join(', ')+')',at=l=>l&&l.line?' ('+_pvAt(l)+')':'';
   const which=x.c&&x.f.clauses.length>1?', for '+x.c.c.text:'';
   const stop=(x.stops||[]).map(s=>(s.sure?' It can stop: ':' It may stop: ')+s.what+at(s.loc)+(s.args&&s.args.length?', like '+call(s.args):'')+'.').join('');
-  if(x.state==='proved')return{mark:'✓',text:x.name+' — proved: it keeps its promises for every input'+(x.f.clauses.some(c=>c.kind==='requires')?' that meets what it requires':'')+'.'+stop};
+  if(x.state==='proved')return{mark:'✓',text:x.name+' — proved: it keeps its promises for every input'+(x.f.clauses.some(c=>c.kind==='requires')?' that meets what it requires':'')+(x.trust.length?', if '+x.trust.join(' and ')+(x.trust.length>1?' keep theirs':' keeps its own'):'')+'.'+stop};
   if(x.state==='broken')return{mark:'✗',text:call(x.args)+' — '+x.msg};
   if(x.state==='none')return{mark:'–',text:x.name+' — nothing to prove: '+x.why};
-  if(x.state==='unprovable')return{mark:'?',text:x.name+' — unprovable: it depends on what '+(x.js.name||'js')+' gives back'+at(x.js.loc)+which+'. It is checked while it runs.'+stop};
+  if(x.state==='unprovable')return{mark:'?',text:x.name+' — unprovable: it depends on '+(x.js.varies?'a variable outside that '+x.js.name+' may change':'what '+(x.js.name||'js')+' gives back')+at(x.js.loc)+which+'. It is checked while it runs.'+stop};
   return{mark:'?',text:x.name+' — unproven: '+x.why+at(x.loc)+which+'. It is checked while it runs.'+stop};
 }
 function _promiseProve(source,o){

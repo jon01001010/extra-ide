@@ -195,7 +195,7 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       are followed too, except recursion.
   [x] a requires that no input can meet proves anything. jan 1. "nothing to prove: no
       input meets what it requires".
-  [ ] show the answer beside the function. it goes away when the code changes.
+  [x] show the answer beside the function. it goes away when the code changes. jan 1.
 
 4. TESTS (tests/run-prove.js)
   [x] clamp, min, max and sign are proved. jan 1.
@@ -217,17 +217,21 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   why there are limits: some questions can't be answered for every program by any tool,
   and a proof only covers what emit can see and describe exactly.
   in all of these the function still runs and its promise is still checked.
-  [ ] calls. why: going into every body makes the formula explode, and recursion has no
+  [x] calls. why: going into every body makes the formula explode, and recursion has no
       bottom. do: use the promise of the called function: prove its requires at the
       call, then rely on its ensures. without a promise its result can be anything.
-  [ ] js, libraries, canvas, async, script blocks. why: emit can't see inside. do: any
+      jan 1. a call is followed where that is possible. the promise is used for a
+      function that calls itself or has an open loop: "proved, if count keeps its own".
+  [x] js, libraries, canvas, async, script blocks. why: emit can't see inside. do: any
       value of its type comes back. js can also call back into emit, so globals and
-      regions can be anything after it. it may throw: then nothing is returned.
+      regions can be anything after it. it may throw: then nothing is returned. jan 1.
   [ ] trusted promises for js. the person may write requires / ensures on an import. it
       is checked at every call while it runs, and a proof that uses it says "proved, if
       NAME keeps its promise". never just "proved".
-  [ ] globals. why: any function might change them between two lines. do: work out which
-      globals each function changes, and forget only those after a call.
+  [x] globals. why: any function might change them between two lines. do: work out which
+      globals each function changes, and forget only those after a call. jan 1. followed
+      calls change exactly what they change. after js, await or a call taken by its
+      promise every global can be anything. that is safe, and can be made finer later.
   [ ] loops. why: a loop runs any number of times. do: the person writes an invariant:
       true before, kept by each turn. without one: unproven, "this loop needs an
       invariant", with the line. later: guess the easy ones, such as 0 <= i <= n.

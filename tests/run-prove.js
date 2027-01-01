@@ -40,7 +40,17 @@ const ANSWERS = [
   ['any loop', 'fn g(n: int) int ensures result >= 0 { let i = 0\n while (i < n) { i++ }\n return i }', /^\? g — unproven: this loop needs an invariant \(line 2\)\. It is checked while it runs\. Tested with \d+ inputs: kept\.$/],
   ['a call', 'fn g(x: int) int ensures result < 2000 { if (x < 1000) { return h(x) }\n return 0 }\nfn h(x: int) int requires x < 1000 { return x }', /^✓ g — .*\n✓ h/],
   ['a wrong call', 'fn g(x: int) int ensures true { return h(x) }\nfn h(x: int) int requires x < 1000 { return x }', /^✗ g\(1000\) — h was called wrongly on line 1: it requires x < 1000/],
-  ['it calls itself', 'fn g(n: int) int ensures result >= 0 { if (n <= 0) { return 0 }\n return g(n - 1) }', /^\? g — unproven: it calls itself \(line 2\)/],
+  ['it calls itself', 'fn g(n: int) int ensures result >= 0 { if (n <= 0) { return 0 }\n return g(n - 1) }', /^✓ g — proved: it keeps its promises for every input\.$/],
+  ['it calls itself wrongly', 'fn g(n: int) int requires n >= 0 ensures result >= 0 { return g(n - 1) }', /^✗ g\(0\) — g was called wrongly on line 1: it requires n >= 0/],
+  ['it calls itself, and the promise is false', 'fn g(n: int) int ensures result > 0 { if (n <= 0) { return 0 }\n return g(n - 1) }', /^✗ g\(0\) — /],
+  ['it calls itself, and the step is wrong', 'fn g(n: int) int requires n >= 0 && n < 50 ensures result == n { if (n == 0) { return 0 }\n return g(n - 1) + 2 }', /^✗ g\(1\) — /],
+  ['it calls itself without a promise', 'fn h(n: int) int { if (n <= 0) { return 0 }\n return h(n - 1) }\nfn g(n: int) int ensures result >= 0 { return h(n) }', /^\? g — unproven: it depends on what h\(\) gives back, and that has no ensures \(line 3\)/],
+  ['two that call each other', 'fn a(n: int) int ensures result >= 0 { if (n < 1) { return 0 }\n return b(n - 1) }\nfn b(n: int) int ensures result >= 0 { return a(n) }', /^✓ a — .*\n✓ b — /],
+  ['it relies on a promise', 'fn h(n: int) int requires n >= 0 ensures result >= 0 { let i = 0\n while (i < n) { i++ }\n return i }\nfn g(n: int) int ensures result >= 0 { if (n < 0) { return 0 }\n return h(n) }', /\n✓ g — proved: it keeps its promises for every input, if h keeps its own\.$/],
+  ['the promise it relies on is too weak', 'fn h(n: int) int ensures result >= 0 { let i = 0\n while (i < n) { i++ }\n return i }\nfn g(n: int) int requires n >= 0 ensures result == n { return h(n) }', /\n\? g — unproven: it depends on what h\(\) gives back, and its promise doesn't say enough/],
+  ['what a loop needs is proved at the call', 'fn h(n: int) int requires n >= 0 ensures result >= 0 { let i = 0\n while (i < n) { i++ }\n return i }\nfn g(n: int) int ensures result >= 0 { return h(n) }', /\n✗ g\(-1\) — h was called wrongly on line 4/],
+  ['a loop without a promise, cut off after it', 'fn h(n: int) int { let i = 0\n while (i < n) { i++ }\n return i }\nfn g(n: int) int ensures result >= 0 && result <= 9 { return min(max(h(n), 0), 9) }', /^✓/],
+  ['a variable that such a call may change', 'mut m = 0\nfn h(n: int) int { let i = 0\n while (i < n) { i++\n m = 5 }\n return i }\nfn g(n: int) int ensures result == 0 { m = 0\n h(n)\n return m }', /^(✗ g\(1\)|\? g — unproven)/],
   ['js, with the rest proved around it', 'import fn roll() int from "js"\nfn g() int ensures result >= 0 && result <= 9 { return min(max(roll(), 0), 9) }', /^✓/],
   ['js decides', 'import fn roll() int from "js"\nfn g() int ensures result >= 0 { return roll() }', /^\? g — unprovable: it depends on what roll\(\) gives back \(line 2\)\. It is checked while it runs\.$/],
   ['js that changes nothing', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.max(x % 100, 0)\n return r }', /^\? g — unprovable: it depends on what Math\.max\(\) gives back \(line 1\)/],
@@ -60,7 +70,9 @@ const ANSWERS = [
   ['nothing meets requires', 'fn g(x: int) int requires x > 5 && x < 5 ensures result == 1 { return 2 }', /^– g — nothing to prove: no input meets what it requires$/],
   ['throw', 'fn g(x: int) int ensures result > 0 { if (x <= 0) { throw "no" }\n return x }', /^✓/],
   ['try', 'fn g(x: int) int ensures result > 0 { try { return 1 } catch (e) { return 2 } }', /^(✓|\? g — unproven: it uses try)/],
-  ['await', 'fn g(x: int) int ensures result == x { await sleep(1)\n return x }', /^\? g — unproven: it waits \(await\)/],
+  ['await', 'fn g(x: int) int ensures result == x { await sleep(1)\n return x }', /^✓ g — proved/],
+  ['a variable after await', 'mut m = 0\nfn g(x: int) int ensures result == x { m = x\n await sleep(1)\n return m }', /^\? g — unprovable: it depends on a variable outside that other code, while it waits, may change\. It is checked/],
+  ['js may change a variable', 'import fn poke(a: int) from "js"\nmut m = 0\nfn g(x: int) int ensures result == x { m = x\n poke(1)\n return m }', /^\? g — unprovable: it depends on a variable outside that poke\(\) may change \(line 4\)/],
   ['other files', '//// file: main.emit\nimport lib\nexport fn run() { lib.g(1) }\n//// file: lib.emit\npublic fn g(x: int) int ensures result > 0 {\n let i = 0\n while (i < x) { i++ }\n return 1 }', /^\? (lib\.)?g — unproven: this loop needs an invariant \(lib\.emit, line 3\)/],
 ];
 // [a right function, [from, to] …]: with any of these changes its promise is false
@@ -216,6 +228,11 @@ fn m4(a: int, b: int) int { let t: bool = a > b
       link('Prove the promises').click();
       for (let i = 0; i < 100 && !/Proved means/.test(text()); i++) await new Promise(r => setTimeout(r, 50));
       const o = { first: text(), status: document.getElementById('sTxt').textContent };
+      const marks = () => [...document.querySelectorAll('#gutter .ln')].map(l => l.dataset.pv || '.').join('');
+      o.marks = marks(); o.title = document.querySelectorAll('#gutter .ln')[1].title;
+      ed.value += '\n'; ed.dispatchEvent(new Event('input')); o.gone = marks();
+      _projLoad('//// file: main.emit\nimport lib\nexport fn run() { }\n//// file: lib.emit\n\npublic fn g(x: int) int ensures result == x { return x }');
+      await compileAndRun(); await _testRun(true); o.main = marks(); _projSetActive(1); o.lib = marks();
       // a hard question, stopped
       _projLoad('fn g(a: int, b: int) int requires a > 1 && a < b && b < 4000000000 ensures a * b != 4611685975477714963 { return 1 }');
       await compileAndRun();
@@ -226,6 +243,7 @@ fn m4(a: int, b: int) int { let t: bool = a > b
       return o;
     });
     report('page: prove', /✓ a — proved: /.test(out.first) && /✗ b\(0\) — b broke its promise/.test(out.first) && out.status === '1 broken promise', JSON.stringify(out));
+    report('page: marks', /^✓✗\.+$/.test(out.marks) && /broke its promise/.test(out.title) && /^\.+$/.test(out.gone) && /^\.+$/.test(out.main) && /^\.✓\.*$/.test(out.lib), JSON.stringify([out.marks, out.title, out.gone, out.main, out.lib]));
     report('page: stop', out.ms < 2000 && /Ended before all were proved/.test(out.stopped) && out.now === null && out.n === 1, JSON.stringify(out));
   };
   await Promise.all([answers().then(faults), (async () => { if (on('operators')) await operators(); if (on('page')) await ui(); })(), on('known') && known(1, 900), on('known') && known(4242, 900)]);
