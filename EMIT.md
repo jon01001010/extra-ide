@@ -204,6 +204,10 @@ Found by running step 1 on headers with clauses in them:
 
 **How it is built.** The formula comes from the wasm that the compiler gives, not from the tree: scopes, wanted types and conversions are exactly what runs. `_promiseProve(source)` compiles once more with `_clauseProve` set: a failing check is then `i32.const _PV_CLAIM-n, drop, unreachable`, and `fn.places` says which code belongs to which line. `_pvRead` reads the module, `_pvExec` follows a function with unknown inputs, `_pvOne` asks the solver (`BVSolve`) and words the answer. `_pvExec` takes the way values are built as an argument, so the tests run it with plain numbers against the real wasm.
 
+**Loops.** `while (c) invariant I { … }` is written out by the parser as `while (true) { if (!I) throw  if (!c) break  … }`, so it is checked while it runs. `_pvExec` goes through such a loop three times: with the values from before it (I must hold), with everything the loop can change unknown (I is taken as true, then comes one turn), and with the values after that turn (I must hold again). `_pvSets` finds what a loop can change, also through the functions it calls.
+
+**Calls.** A call is followed. Where that fails (it calls itself, or has an open loop) `trust` has it taken by its promise. An import with a promise always is: `import fn f(n: int) int from "js" ensures result > 0` becomes a function `f` that calls the import `f$js`.
+
 - an import gives back any value of its type. `abs min max` on ints are described exactly. Imports in `_PV_PURE` give the same unknown for the same arguments. Imports that aren't in `_PV_QUIET` may change every variable outside the function.
 - what is read from memory, and a result of num arithmetic, is any value. So a proof stays right; an input found that way is only called broken when a real run agrees.
 - a new import or wasm instruction: an unknown one stops the proof with a reason, it is never skipped.

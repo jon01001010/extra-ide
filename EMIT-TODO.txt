@@ -237,14 +237,21 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       globals each function changes, and forget only those after a call. jan 1. followed
       calls change exactly what they change. after js, await or a call taken by its
       promise every global can be anything. that is safe, and can be made finer later.
-  [ ] loops. why: a loop runs any number of times. do: the person writes an invariant:
+  [x] loops. why: a loop runs any number of times. do: the person writes an invariant:
       true before, kept by each turn. without one: unproven, "this loop needs an
-      invariant", with the line. later: guess the easy ones, such as 0 <= i <= n.
-  [ ] recursion and ending. why: no tool can say for every program if it stops. do: say
+      invariant", with the line. jan 1. while and for, several are allowed:
+        while (i < n) invariant i >= 0 && i <= n { i++ }
+      checked at every turn while it runs. 8482 random loops compared with real runs,
+      697 of them proved, none wrong. no name for the place in a for of loop yet.
+  [ ] guess the easy invariants, such as 0 <= i <= n.
+  [x] the tester let confirm(...), settimeout(...) and fetch(...) really happen, up to a
+      thousand times. found with the loops, jan 1. now it stops there and says so.
+  [x] recursion and ending. why: no tool can say for every program if it stops. do: say
       "if it returns, the promise holds", on the page and in HELP. later, maybe: a
-      number that gets smaller each turn, as proof that it ends.
-  [ ] multiplying or dividing two unknown ints. why: too many 64-bit cases. do: the time
-      limit, then unproven, "ran out of time".
+      number that gets smaller each turn, as proof that it ends. jan 1: the page and the
+      help say it, and functions that call themselves are proved by their own promise.
+  [x] multiplying or dividing two unknown ints. why: too many 64-bit cases. do: the time
+      limit, then unproven, "ran out of time". jan 1, with a test.
   [ ] num. why: decimals round, 0.1 + 0.2 is not 0.3, and nan is not equal to itself.
       do: tested first. then try the solver's floats on small functions, and measure.
   [ ] strings. do: tested first. then only length and equal, if that is worth it.
@@ -255,8 +262,9 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       planted fault found.
   [ ] useless promises. why: the page can't know what was meant. do: warn when a promise
       is always true whatever the body does (ensures true), or never says result.
-  [ ] what we trust: the parser, the formula maker, the solver, WasmCodegen and the
+  [x] what we trust: the parser, the formula maker, the solver, WasmCodegen and the
       browser. the proof is about the emit source, not the wasm bytes. say it in HELP.
+      jan 1. the formula is now made from the wasm itself, so WasmCodegen is checked too.
 
   these can't go away: whether every program ends, what js does inside, what was meant.
 

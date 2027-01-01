@@ -417,9 +417,9 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
 <p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there.</p>
-<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; loops that don't count to a fixed number, nums, texts, lists and regions can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has such a loop in it, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. The answers also stand beside the line numbers until the text changes. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
+<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; loops without an invariant that don't count to a fixed number, nums, texts, lists and regions can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has such a loop in it, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. A loop needs an <code>invariant</code>: something that is true before every turn and after the last one, such as <code>while (i &lt; n) invariant i &gt;= 0 &amp;&amp; i &lt;= n { … }</code>. It goes between the <code>)</code> and the <code>{</code> of a <code>while</code> or <code>for</code>, and there can be several. It is checked at every turn while the program runs. The proof shows that it holds at the start and that no turn can break it; after the loop, only the invariant is known. The answers also stand beside the line numbers until the text changes. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
-<p>Elsewhere <code>requires</code>, <code>ensures</code> and <code>result</code> are ordinary names.</p>
+<p>Elsewhere <code>requires</code>, <code>ensures</code>, <code>invariant</code> and <code>result</code> are ordinary names.</p>
 
 <h2>Names are case-insensitive</h2>
 <p><code>Hero</code>, <code>hero</code> and <code>HERO</code> are one name &mdash; for variables, functions, parameters, structs and fields, regions, modules (<code>import Game.Physics</code> finds <code>game/physics.emit</code>), keywords and types (<code>FN</code>, <code>Let</code>, <code>Int</code>, <code>TRUE</code>), builtins (<code>PrintStr</code>), and every block of the Drawer (<code>Sprite Hero:</code>, <code>On Hit Hero Coin</code>, <code>pressed("a")</code>). A name is shown as it is declared. Two names in one scope that differ only by case (<code>let hero</code> and <code>let Hero</code>) are an error. JavaScript names are looked up exactly first, then ignoring case (<code>three.scene()</code> finds <code>THREE.Scene</code>); when an object has two properties that differ only by case, write the exact one. Strings are never changed.</p>
@@ -9870,6 +9870,7 @@ function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|st
 // Who called wrongly: a call in the program sets the global $at to ' on line 7' right before it, and the function
 // takes it at once into $from and empties $at. Empty means that the call came from outside: js, a button or RUN.
 // fn.clauses lists them (hidden from the walkers: they would visit them twice).
+_emitKw.add('invariant');
 function _isClauseWord(t){return t.type===TT.IDENTIFIER&&(t.value==='requires'||t.value==='ensures')}
 function _clauseIf(fn,c,shown){
   const L=c.loc,id=n=>new IdentifierExpr(n,L),add=(a,b)=>new BinaryExpr('+',a,b,L);
@@ -9887,6 +9888,23 @@ function _clauseIf(fn,c,shown){
   Object.defineProperty(c,'fn',{value:fn});
   Object.defineProperty(t,'claim',{value:c});
   return new IfStmt(no,new BlockStmt([t],L),null,L);
+}
+// The check of an invariant. The message gets the name of the function when that is known (parseFn).
+function _invIf(c){
+  const L=c.loc,add=(a,b)=>new BinaryExpr('+',a,b,L),names=new Set();
+  (function see(e,up){
+    if(!e||typeof e!=='object')return;
+    if(Array.isArray(e)){e.forEach(x=>see(x));return}
+    if(e.type==='IdentifierExpr'){if(!up)names.add(e.name);return}
+    see(e.object,true);see(e.callee,true);
+    for(const k in e)if(!/^(loc|object|callee|property)$/.test(k))see(e[k]);
+  })(c.expr);
+  let m=c.message=new StringLiteral(' broke an invariant: '+c.text+' (line '+L.line+')',L);
+  [...names].forEach((n,i)=>{m=add(add(m,new StringLiteral((i?', ':', with ')+n+' = ',L)),Object.assign(new Z('ShowExpr',L),{operand:new IdentifierExpr(n,L)}))});
+  c.expr.clause=c.kind;
+  const t=new ThrowStmt(m,L);
+  Object.defineProperty(t,'claim',{value:c});
+  return new IfStmt(new UnaryExpr('!',c.expr,L),new BlockStmt([t],L),null,L);
 }
 var _clauseTest=false; /* the compile of TEST THE PROMISES */
 var _clauseProve=null; /* the compile of PROVE THE PROMISES: collects the promise checks, in order */
@@ -9935,6 +9953,62 @@ function _clauseInto(fn,list){
     _clauseInto(f,list);
     (this.jsFns=this.jsFns||[]).push(f);
     return d;
+  };
+  // while (i < n) invariant i <= n { … }   (also for, and several of them): true before each turn and after the last.
+  // Written out as   while (true) { if (!(i <= n)) { throw … }  if (!(i < n)) { break }  … }
+  // so break, continue and the i++ of a for loop keep their meaning.
+  const block0=P.parseBlock,fn0=P.parseFn,isInv=t=>t.type===TT.IDENTIFIER&&t.value==='invariant';
+  P.parseBlock=function(){
+    const t=this.cur();
+    if(!isInv(t))return block0.apply(this,arguments);
+    if(!this.loopHead)throw this.err('invariant belongs to a loop: while (…) invariant … { }');
+    this.loopHead=false;
+    const list=[];
+    while(isInv(this.cur())){
+      const w=this.cur(),from=this.p+1;
+      this.adv();
+      const was=this.clause;
+      this.clause={kind:'invariant',from};
+      const expr=this.parseExpr();
+      this.clause=was;this.match(TT.SEMICOLON);
+      this.lookOnly(expr,'invariant');
+      list.push({kind:'invariant',expr,text:this.clauseText(from),loc:{line:w.line,col:w.col}});
+    }
+    const b=block0.apply(this,arguments);
+    Object.defineProperty(b,'headInvs',{value:list});
+    return b;
+  };
+  P.withInvariants=f0=>function(){
+    const was=this.loopHead;
+    this.loopHead=true;
+    const r=f0.apply(this,arguments);
+    this.loopHead=was;
+    (function put(P,n){ /* for (… of …) is a block with the loop in it */
+      if(n.type==='BlockStmt'){n.statements.forEach(x=>put(P,x));return}
+      if(n.type!=='WhileStmt'&&n.type!=='ForStmt'||n.invs)return;
+      const b=n.body,l=b.headInvs||(b.statements.find(x=>x&&x.headInvs)||{}).headInvs;
+      Object.defineProperty(n,'invs',{value:l||[]});
+      if(!l)return;
+      (P.invs=P.invs||[]).push(...l);
+      if(_clauseOff)return;
+      const L=n.loc,head=l.map(c=>_invIf(c));
+      Object.defineProperty(head[head.length-1],'lastInv',{value:true});
+      if(n.condition)head.push(new IfStmt(new UnaryExpr('!',n.condition,L),new BlockStmt([new BreakStmt(L)],L),null,L));
+      n.condition=new BoolLiteral(true,L);
+      n.body=new BlockStmt(head.concat(b),L);
+    })(this,r);
+    return r;
+  };
+  P.parseFn=function(){
+    const was=this.invs,head=this.loopHead;
+    this.invs=null;this.loopHead=false;
+    const f=fn0.apply(this,arguments),l=this.invs;
+    this.invs=was;this.loopHead=head;
+    if(l){
+      for(const c of l){Object.defineProperty(c,'fn',{value:f});if(c.message)c.message.value=f.name+c.message.value}
+      if(f.clauses)f.clauses.push(...l);else Object.defineProperty(f,'clauses',{value:l});
+    }
+    return f;
   };
   // The text of a clause, as it is written.
   P.clauseText=function(from){
@@ -9998,7 +10072,7 @@ function _clauseInto(fn,list){
     return e.exprType;
   };
   A.annotate=function(prog){
-    for(const n of prog.body)for(const c of n.clauses||[])if(c.loc.file)c.message.value=c.message.value.replace(/\(line (\d+)\)$/,(m,l)=>'('+c.loc.file+', line '+l+')');
+    for(const n of prog.body)for(const c of n.clauses||[])if(c.loc.file&&c.message)c.message.value=c.message.value.replace(/\(line (\d+)\)$/,(m,l)=>'('+c.loc.file+', line '+l+')');
     if(_clauseTest){
       const L=prog.body[0].loc,step=()=>{const x=new ExprStmt(new IntLiteral('0',L),L);x.fuel=true;return x};
       (function scan(x){
@@ -10051,9 +10125,9 @@ function _clauseInto(fn,list){
       this.emit(Op.i32_const,...ei32(_PV_CLAIM-_clauseProve.push(s.claim)+1),Op.drop,0x00);
       return;
     }
-    if(_clauseProve&&s.lastAsk&&!s.placed){ /* the end of requires: see _pvExec */
-      s.placed=true;this.genStmt(s);s.placed=false;
-      this.emit(Op.i32_const,...ei32(_PV_ASKED),Op.drop);
+    if(_clauseProve&&(s.lastAsk||s.lastInv)&&!s.marked){ /* the end of requires, or of the invariants: see _pvExec */
+      s.marked=true;this.genStmt(s);s.marked=false;
+      this.emit(Op.i32_const,...ei32(s.lastAsk?_PV_ASKED:_PV_TURN),Op.drop);
       return;
     }
     if(_clauseProve&&this.places&&s.loc&&!s.placed){
@@ -10128,6 +10202,7 @@ function _clauseInto(fn,list){
     const x=decl?new VarDecl(name,type,item,mut,nl):new ExprStmt(new AssignExpr(new IdentifierExpr(name,nl),item,nl),nl);
     return new BlockStmt([src,new ForStmt(new VarDecl(I,'int',new IntLiteral('0',el),true,el),new BinaryExpr('<',id(I),len,el),step,new BlockStmt([x,body],l),l)],l);
   };
+  P.parseFor=P.withInvariants(P.parseFor);P.parseWhile=P.withInvariants(P.parseWhile);
   const walk0=TypeAnnotator.prototype.walk;
   TypeAnnotator.prototype.walk=function(n){
     const f=n&&n.type==='VarDecl'&&n.forOf;
@@ -11090,7 +11165,10 @@ function _tpImports(r){
       if(/^(print|printNum|printStr|log)$/.test(i.name)||i.name==='sleep')m[i.name]=()=>i.name==='sleep'?_js_returnWrap(Promise.resolve()):undefined;
       else if(!i.name.startsWith('__')&&!_TP_STD.test(i.name))m[i.name]=()=>_tpOutside(i.name+'()');
     }else if(i.module==='js'){const n=i.name.replace('$js','');if(!_TP_JS.test(n))m[i.name]=()=>_tpOutside(n+'()')}
-    else if(i.name==='__jsGlobal'){
+    else if(i.name==='__jsCallG'){ /* name(…) */
+      const f=m[i.name];
+      m[i.name]=(p,...a)=>{const n=_readStr(p);if(!_TP_JS.test(n))_tpOutside(n+'()');return f(p,...a)};
+    }else if(i.name==='__jsGlobal'){
       const f=m[i.name];
       m[i.name]=p=>{const n=_readStr(p);if(!_TP_JS.test(n)&&window[n]!==undefined)_tpOutside(n);return f(p)};
     }
@@ -11179,7 +11257,7 @@ async function _tpCall(t,f,args){
     if(e&&e.outside)return{kind:'outside',msg:e.outside};
     const m=_errMsg(e);
     if(m.startsWith((f.modName||f.name)+' was called wrongly: '))return{kind:'no'};
-    if(/^\S+ (broke its promise: |was called wrongly )/.test(m))return{kind:'broken',msg:m};
+    if(/^\S+ (broke its promise: |broke an invariant: |was called wrongly )/.test(m))return{kind:'broken',msg:m};
     return{kind:'stop',msg:m==='unreachable'?'it runs on and on':/call stack/i.test(m)?'it calls itself too deeply':m};
   }
 }
@@ -12484,6 +12562,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = api; else 
 // condition to get there. The solver is asked if that condition can be met.
 // The compiled function, followed step by step with unknown inputs. See PROVE THE PROMISES.
 var _PV_ASKED=-600000000; /* i32.const of this, drop: what the function requires is checked */
+var _PV_TURN=-600000001; /* the same: the invariants of this loop are checked */
 var _PV_CLAIM=-700000000; /* i32.const of this minus n, drop: promise check n fails here */
 function _pvRead(b){
   const m={types:[],imports:[],funcs:[],globals:[],codes:[]};let p=8;
@@ -12518,12 +12597,44 @@ function _pvRead(b){
 }
 var _PV_BIN=['add','sub','mul','div_s','div_u','rem_s','rem_u','and','or','xor','shl','shr_s','shr_u','rotl','rotr'];
 var _PV_CMP=['eq','ne','lt_s','lt_u','gt_s','gt_u','le_s','le_u','ge_s','ge_u'];
+// Where the next instruction starts.
+function _pvNext(b,p){
+  const op=b[p++],leb=()=>{while(b[p++]&128);};
+  if(op>=2&&op<=4||op===0x3F||op===0x40)p++;
+  else if(op===0x0C||op===0x0D||op===0x10||op>=0x20&&op<=0x24||op===0x41||op===0x42||op===0xFC)leb();
+  else if(op===0x0E){let n=0,s=0,c;do{c=b[p++];n|=(c&127)<<s;s+=7}while(c&128);for(;n-->=0;)leb()}
+  else if(op===0x11||op>=0x28&&op<=0x3E){leb();leb()}
+  else if(op===0x43)p+=4;else if(op===0x44)p+=8;
+  return p;
+}
+// What a piece of code can change: the locals, and the globals, also through the functions it calls. Js may call
+// back into the program, so after an import that isn't calm every global may be changed.
+function _pvSets(m,at,end,calm){
+  const b=m.bytes,ni=m.imports.length,num=p=>{let r=0,s=0,c;do{c=b[p++];r|=(c&127)<<s;s+=7}while(c&128);return r},locals=new Set(),globals=new Set(),seen=new Set();
+  const all=()=>m.globals.forEach((g,i)=>{if(g.mut)globals.add(i)});
+  (function go(at,end,top){
+    for(let p=at;p<end;p=_pvNext(b,p)){
+      const op=b[p];
+      if(top&&(op===0x21||op===0x22))locals.add(num(p+1));
+      else if(op===0x24)globals.add(num(p+1));
+      else if(op===0x11)all();
+      else if(op===0x10){
+        const f=num(p+1);
+        if(seen.has(f))continue;
+        seen.add(f);
+        if(f>=ni)go(m.codes[f-ni].at,m.codes[f-ni].end);else if(!calm(m.imports[f]))all();
+      }
+    }
+  })(at,end,true);
+  return{locals,globals};
+}
 var _PV_FCMP=['eq','ne','lt','gt','le','ge'];
 var _PV_FUN=['abs','neg','ceil','floor','trunc','nearest','sqrt'],_PV_FBIN=['add','sub','mul','div','min','max','copysign'];
 function _pvWhy(reason,loc){const e=new Error(reason);e.pvWhy=true;e.loc=loc;return e}
 // T: how values are built (formulas, or plain numbers in the tests). h: what the caller of this knows:
 //   unknown(wasmType, {why, name, loc}) → any value      call(import, args, loc) → value, null = not known
 //   claim(n, pc, calls)   stop(what, cond, loc)   loc(fn, offset) → place in the program
+//   calm(import): it changes nothing of the program
 //   trust: functions that are not followed when they are called: what they require is checked, then they give back
 //   any value that keeps their promise ({asks, ensures: number of the function that checks it, result(type, loc)})
 // One state goes through the function: pc (when does this place run), locals, globals, stack. Where ways meet
@@ -12556,7 +12667,8 @@ function _pvFollow(m,T,h,fn,args,active){
   function trust(fi,args,t){
     const type=m.funcs[fi-ni],loc=calls[calls.length-1].loc;
     if(t.asks)run(fi,args,true);
-    st.globals=st.globals.map((g,i)=>m.globals[i].mut?h.unknown(m.globals[i].type,{why:'global',n:i}):g);
+    const code=m.codes[fi-ni],may=_pvSets(m,code.at,code.end,h.calm).globals;
+    st.globals=st.globals.map((g,i)=>may.has(i)?h.unknown(m.globals[i].type,{why:'global',n:i}):g);
     const r=type.results.length?t.result(type.results[0],loc):undefined;
     if(t.ensures>=0){assume++;run(t.ensures+ni,(r===undefined?[]:[r]).concat(args));assume--}
     return r;
@@ -12594,20 +12706,28 @@ function _pvFollow(m,T,h,fn,args,active){
       stack.push(...r.vals);delete r.vals;st=r;
     };
     const skip=()=>{ /* nothing gets here: on to the else or the end of this block */
-      let deep=0;
-      for(;;){
-        opAt=p;const op=b[p++];
-        if(op===2||op===3||op===4){deep++;p++}
-        else if(op===0x0B){if(!deep){p--;return}deep--}
-        else if(op===5){if(!deep){p--;return}}
-        else if(op===0x0C||op===0x0D||op===0x10||(op>=0x20&&op<=0x26)||op===0xFC)leb();
-        else if(op===0x0E){for(let n=leb();n-->=0;)leb()}
-        else if(op===0x11){leb();leb()}
-        else if(op>=0x28&&op<=0x3E){leb();leb()}
-        else if(op===0x3F||op===0x40)p++;
-        else if(op===0x41||op===0x42)sleb();
-        else if(op===0x43)p+=4;else if(op===0x44)p+=8;
+      for(let deep=0;;p=_pvNext(b,p)){
+        const op=b[p];
+        if(op>=2&&op<=4)deep++;
+        else if(op===0x0B){if(!deep--)return}
+        else if(op===5&&!deep)return;
       }
+    };
+    // At the end of the invariants, three times: with the values from before the loop (they have to be true), with
+    // any values (they are taken as true, and then comes one turn), and after that turn (they have to be true).
+    const turn=()=>{
+      let k=frames.length-1;
+      while(k>=0&&frames[k].kind!=='loop')k--;
+      const f=frames[k];
+      const again=()=>{frames.length=k+1;stack.length=f.base;p=f.at};
+      if(f.phase==='any'){assume--;f.phase='turn';return}
+      if(f.phase==='after'){f.phase='done';again();kill();return}
+      let end=f.at;
+      for(let deep=0;;end=_pvNext(b,end)){const op=b[end];if(op>=2&&op<=4)deep++;else if(op===0x0B&&!deep--)break}
+      const may=_pvSets(m,f.at,end,h.calm),why={why:'loop',loc:f.loc},types=type.params.concat(code.locals);
+      st.locals=st.locals.map((v,i)=>may.locals.has(i)?h.unknown(types[i],why):v);
+      st.globals=st.globals.map((v,i)=>may.globals.has(i)?h.unknown(m.globals[i].type,why):v);
+      f.phase='any';assume++;again();
     };
     while(frames.length){
       if(dead())skip();
@@ -12668,7 +12788,13 @@ function _pvFollow(m,T,h,fn,args,active){
         }
         case 0x0B:{
           const f=frames[frames.length-1];
-          if(f.kind==='loop'&&f.back.length){
+          if(f.kind==='loop'&&f.phase==='any'){assume--;f.phase='done'} /* the invariants can't be true at all */
+          if(f.kind==='loop'&&f.phase&&f.back.length&&f.phase!=='done'){
+            const r=join(f.back);
+            f.back=[];f.phase='after';
+            if(r){stack.length=f.base;delete r.vals;st=r;p=f.at;break}
+          }
+          if(f.kind==='loop'&&f.back.length&&!f.phase){
             const r=join(f.back);
             if(r&&r.pc!==f.pc&&++f.soft>40)throw _pvWhy('this loop needs an invariant',f.loc);
             if(r){
@@ -12700,8 +12826,9 @@ function _pvFollow(m,T,h,fn,args,active){
         case 0x24:st.globals[leb()]=pop();break;
         case 0x41:{
           const v=sleb();
+          if(v===BigInt(_PV_TURN)&&b[p]===0x1A){p++;turn();break}
           if(v===BigInt(_PV_ASKED)&&b[p]===0x1A){p++;if(head){active.pop();return}break}
-          if(v<=BigInt(_PV_CLAIM)&&b[p]===0x1A){p++;if(!assume)h.claim(_PV_CLAIM-Number(v),st.pc,calls.slice());kill();break}
+          if(v<=BigInt(_PV_CLAIM)&&b[p]===0x1A){p++;if(!assume)h.claim(_PV_CLAIM-Number(v),st.pc,calls.slice(),frames.some(f=>f.phase==='after'));kill();break}
           push(T.c(32,v));break;
         }
         case 0x42:push(T.c(64,sleb()));break;
@@ -12813,6 +12940,7 @@ async function _pvTry(p,t,f,o,trust){
   for(const q of trust.values())q.result=(w,loc)=>unknown(w,{why:'call',loc,name:q.name,promise:q.promise});
   const h={
     trust,
+    calm:i=>/^__throw|^__regionFail$/.test(i.name)||i.mod==='std'&&/^(abs|min|max)$/.test(i.name)||i.mod==='std'&&_PV_PURE.test(i.name)||_PV_QUIET.test(i.name),
     loc:(k,at)=>{const e=place(k,at-(p.skip||0));return e?Object.assign({e},e.loc):null},
     unknown,
     unknownBool:why=>{const v=T.bv('u'+fresh++);blurs.set(v,why);return v},
@@ -12823,12 +12951,12 @@ async function _pvTry(p,t,f,o,trust){
       const k=what+_pvAt(loc),s=stops.get(k);
       if(s)s.pc=T.or(s.pc,c);else stops.set(k,{what,loc,pc:c});
     },
-    claim:(n,pc,calls)=>{
+    claim:(n,pc,calls,after)=>{
       const c=p.claims[n];
-      if(!calls.length){taken=T.or(taken,pc);return} /* its own requires: what comes in keeps to it */
+      if(!calls.length&&c.kind==='requires'){taken=T.or(taken,pc);return} /* its own requires: what comes in keeps to it */
       if(T.isFalse(pc))return;
-      const from=c.kind==='requires'?calls[calls.length-1].loc:null,k=n+_pvAt(from),s=claims.get(k);
-      if(s)s.pc=T.or(s.pc,pc);else claims.set(k,{c,from,pc});
+      const from=c.kind==='requires'?calls[calls.length-1].loc:null,k=n+_pvAt(from)+!!after,s=claims.get(k);
+      if(s)s.pc=T.or(s.pc,pc);else claims.set(k,{c,from,pc,after});
     },
     call:(i,as,at,st)=>{
       const name=i.name,loc=at&&at.loc,out=i.type.results[0];
@@ -12864,13 +12992,14 @@ async function _pvTry(p,t,f,o,trust){
     if(a.answer==='unsat')x={state:'proved'};
     else if(a.answer!=='sat')x={state:'unproven',why:'ran out of time',c};
     else{
-      const in_=T.vars(c.pc).map(v=>blurs.get(v)).filter(Boolean),js=in_.find(b=>b.why==='js'),odd=js||in_.find(b=>b.why==='call')||in_[0];
+      const in_=T.vars(c.pc).map(v=>blurs.get(v)).filter(Boolean),js=in_.find(b=>b.why==='js'),odd=js||in_.find(b=>b.why==='loop')||in_.find(b=>b.why==='call')||in_[0];
       if(plain){
         const v=args(a.model),d=await _tpCall(t,f.test,v);
         if(d.kind==='broken'){const s={};await _tpSmallest(t,f.test,v,d,s);x={state:'broken',args:s.args,msg:s.msg,c}}
       }
       if(!x)x=js?{state:'unprovable',js,c}:{state:'unproven',why:!odd?'the solver and the run do not agree, which is a mistake in this page':
         odd.why==='num'?'it needs nums, which can\'t be proved yet':odd.why==='global'?'it depends on a variable outside the function':
+        odd.why==='loop'?(c.after&&c.c.kind==='invariant'?'one turn of the loop may end with this invariant broken':'the invariant of the loop doesn\'t say enough'):
         odd.why==='call'?'it depends on what '+odd.name+'() gives back, and '+(odd.promise?'its promise doesn\'t say enough':'that has no ensures'):
         odd.why==='param'?'it depends on '+odd.name+', and a '+odd.type+" can't be proved about yet":'it depends on what is in a text, a list or a region',loc:odd&&odd.loc,c};
     }
@@ -12890,7 +13019,7 @@ function _pvText(x){
   const call=a=>x.name+'('+a.map((v,i)=>_tpShow(v,x.f.params[i].type)).join(', ')+')',at=l=>l&&l.line?' ('+_pvAt(l)+')':'';
   const which=x.c&&x.f.clauses.length>1?', for '+x.c.c.text:'';
   const stop=(x.stops||[]).map(s=>(s.sure?' It can stop: ':' It may stop: ')+s.what+at(s.loc)+(s.args&&s.args.length?', like '+call(s.args):'')+'.').join('');
-  if(x.state==='proved')return{mark:'✓',text:x.name+' — proved: it keeps its promises for every input'+(x.f.clauses.some(c=>c.kind==='requires')?' that meets what it requires':'')+(x.trust.length?', if '+x.trust.join(' and ')+(x.trust.length>1?' keep theirs':' keeps its own'):'')+'.'+stop};
+  if(x.state==='proved')return{mark:'✓',text:x.name+' — proved: it keeps its '+(x.f.clauses.every(c=>c.kind==='invariant')?'invariants':'promises')+' for every input'+(x.f.clauses.some(c=>c.kind==='requires')?' that meets what it requires':'')+(x.trust.length?', if '+x.trust.join(' and ')+(x.trust.length>1?' keep theirs':' keeps its own'):'')+'.'+stop};
   if(x.state==='broken')return{mark:'✗',text:call(x.args)+' — '+x.msg};
   if(x.state==='js')return{mark:'?',text:x.name+' — unprovable: it is js. Its promise is checked at every call, and other proofs rely on it.'};
   if(x.state==='none')return{mark:'–',text:x.name+' — nothing to prove: '+x.why};
@@ -20667,6 +20796,15 @@ function _ncCanon(text){
         }
         continue;
       }
+      if(key==='invariant'&&isP(prev,')')&&next&&next.k!=='p'||key==='invariant'&&isP(prev,')')&&(isP(next,'(')||isP(next,'!')||isP(next,'-'))){ /* while (…) invariant … invariant … { */
+        for(var h=i,hd=0;h<T.length;h++){
+          var ht=T[h],hp=T[h-1];
+          if(ht.k==='p'){if(ht.v==='{'&&!hd)break;if(ht.v==='('||ht.v==='['||ht.v==='{')hd++;else if(ht.v===')'||ht.v===']'||ht.v==='}')hd--}
+          else if(!hd&&isW(ht,'invariant')&&(h===i||!hp.clauseWord&&(hp.k!=='p'||hp.v===')'||hp.v===']'))){set(f,ht.o,'invariant');ht.done=ht.clauseWord=true}
+        }
+        continue;
+      }
+      if(t.clauseWord)continue;
       if((key==='let'||key==='mut'||key==='const')&&isW(next)){
         var vd=declare(f,scope,next,'var');
         /* the initialiser does not see the name it declares: let notyf = new Notyf() — Notyf is the JS class */
