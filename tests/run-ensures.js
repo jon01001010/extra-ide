@@ -209,6 +209,13 @@ const TESTS = [
   ['check: another file is named', '//// file: main.emit\nimport lib\nexport fn f(x: int) str { try { lib.g(x) } catch (e) { return e.message }\n return "fine" }\n//// file: lib.emit\npublic fn g(x: int) int\n ensures result > x { return x }', [[5, 'g broke its promise: result > x (lib.emit, line 2), with result = 5, x = 5']]],
   ['check: a function that calls itself', 'export fn f(n: int) int requires n >= 0 ensures result >= n { if (n < 2) { return 1 }\n return n * f(n - 1) }', [[5, 120]]],
   ['check err: a try at the end that falls through', 'export fn f(x: int) int ensures result > 0 { try { print(1) } catch (e) { return 2 } }', /can reach its end without a return/],
+  // promises on imported js (the functions are defined below, before the tests)
+  ['js: kept', 'import fn jsR(n: int) int from "js" requires n > 0 ensures result >= 1 && result <= N\nfn k() int { return 3 }\nexport fn f(x: int) int { return jsR(x) + k() }', [[5n, 8n]]],
+  ['js: on lines of their own', says('import fn jsR(n: int) int from "js"\n requires n > 6\n ensures result >= 1', 'JSR(x)'), [[7, 'fine'], [5, 'jsR was called wrongly on line 4: it requires n > 6 (line 2), with n = 5']]],
+  ['js: broken by js', says('import fn jsNeg(n: int) int from "js" ensures result >= 1 || n == 2', 'jsNeg(x)'), [[2, 'fine'], [5, 'jsNeg broke its promise: result >= 1 || n == 2 (line 1), with result = -5, n = 5']]],
+  ['js: returns nothing', says('import fn jsV(s: str) from "js" requires s != ""', 'jsV("a")\n jsV("")'), [[1, 'jsV was called wrongly on line 3: it requires s != "" (line 1), with s = ""']]],
+  ['js: str, num, bool', 'import fn jsS(s: str) str from "js" ensures result.length > 0\nimport fn jsBig() num from "js" ensures result > 2.0\nimport fn jsYes() bool from "js" ensures result\nexport fn f(x: int) str { return jsS("a") + jsBig() + jsYes() }', [[1n, 'aa2.5true']]],
+  ['js: in another file', '//// file: main.emit\nimport lib\nexport fn f(x: int) str { try { return "" + lib.two(x) } catch (e) { return e.message } }\n//// file: lib.emit\nimport fn jsR(n: int) int from "js" requires n > 0\n  ensures result == n\npublic fn two(x: int) int { return jsR(x) * 2 }', [[5, '10'], [0, 'jsR was called wrongly in lib.emit, line 3: it requires n > 0 (lib.emit, line 1), with n = 0']]],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],
@@ -235,6 +242,7 @@ const TESTS = [
   await page.route(/^https?:/, r => r.abort());
   await page.goto('file://' + FILE);
   await page.waitForFunction(() => typeof compileAndRun === 'function' && typeof _projLoad === 'function');
+  await page.evaluate(() => { Object.assign(window, { jsR: n => n, jsNeg: n => -n, jsV: s => {}, jsS: s => s + s, jsBig: () => 2.5, jsYes: () => true }); });
   for (const [label, src, want] of TESTS) {
     if (FILTER && label.indexOf(FILTER) < 0) continue;
     const got = await page.evaluate(async ({ src, calls }) => {

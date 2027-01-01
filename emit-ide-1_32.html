@@ -417,7 +417,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
 <p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there.</p>
-<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; loops that don't count to a fixed number, nums, texts, lists and regions can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. Calls are followed into the function. Where that can't be done, because it calls itself or has such a loop in it, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. The answers also stand beside the line numbers until the text changes. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
+<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; loops that don't count to a fixed number, nums, texts, lists and regions can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has such a loop in it, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. The answers also stand beside the line numbers until the text changes. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code> and <code>result</code> are ordinary names.</p>
 
@@ -8132,7 +8132,7 @@ function buildImportObject(imports,outputLog){
             return(impNode?.returnType==='int'||impNode?.returnType==='js')?0n:0;
           }
         }
-      })(imp.name,imp.node);
+      })(imp.name.replace('$js',''),imp.node);
     } else {
       obj[imp.module][imp.name]=function(){var args=[].slice.call(arguments);_log(outputLog,imp.name,args)};
     }
@@ -9915,8 +9915,26 @@ function _clauseInto(fn,list){
   Lexer.prototype.tokenize=function(){const ts=tokenize0.call(this);ts.src=this.s;return ts};
   P.parse=function(){
     const r=parse0.apply(this,arguments);
+    r.body.push(...this.jsFns||[]);
     r.body.push(...r.body.filter(n=>n.type==='FunctionDecl'&&n.promise).map(n=>n.promise));
     return r;
+  };
+  // import fn roll(n: int) int from "js" requires n > 0 ensures result >= 1
+  // becomes a function roll with these clauses that calls the import, which is then named roll$js. So js is
+  // checked at every call like any function; what it does inside can't be proved (see PROVE THE PROMISES).
+  const import0=P.parseImport;
+  P.parseImport=function(){
+    const d=import0.apply(this,arguments);
+    if(d.type!=='ImportDecl'||!_isClauseWord(this.cur()))return d;
+    const L=d.loc,ps=d.params.map(p=>Object.assign({},p)),list=this.parseClauses(ps,d.returnType);
+    const call=new CallExpr(new IdentifierExpr(d.name+'$js',L),ps.map(p=>new IdentifierExpr(p.name,L)),L);
+    const f=new FunctionDecl(d.name,ps,d.returnType,new BlockStmt([d.returnType==='void'?new ExprStmt(call,L):new ReturnStmt(call,L)],L),false,L);
+    d.name+='$js';
+    if(d.returnType!=='void')d.returnType='js'; /* a plain import fn … int gives a handle; here the value is turned into its type */
+    Object.defineProperty(f,'fromJs',{value:true});
+    _clauseInto(f,list);
+    (this.jsFns=this.jsFns||[]).push(f);
+    return d;
   };
   // The text of a clause, as it is written.
   P.clauseText=function(from){
@@ -11071,7 +11089,7 @@ function _tpImports(r){
     if(i.module==='std'){
       if(/^(print|printNum|printStr|log)$/.test(i.name)||i.name==='sleep')m[i.name]=()=>i.name==='sleep'?_js_returnWrap(Promise.resolve()):undefined;
       else if(!i.name.startsWith('__')&&!_TP_STD.test(i.name))m[i.name]=()=>_tpOutside(i.name+'()');
-    }else if(i.module==='js'){if(!_TP_JS.test(i.name))m[i.name]=()=>_tpOutside(i.name+'()')}
+    }else if(i.module==='js'){const n=i.name.replace('$js','');if(!_TP_JS.test(n))m[i.name]=()=>_tpOutside(n+'()')}
     else if(i.name==='__jsGlobal'){
       const f=m[i.name];
       m[i.name]=p=>{const n=_readStr(p);if(!_TP_JS.test(n)&&window[n]!==undefined)_tpOutside(n);return f(p)};
@@ -12754,6 +12772,12 @@ function _pvAt(l){return l?(l.file?l.file+', ':'')+'line '+l.line:''}
 async function _pvOne(p,t,f,o){
   // A call that can't be followed (it calls itself, or has an open loop in it) is taken by its promise instead.
   const trust=new Map(),fns=p.r.functions;
+  const rely=k=>{
+    const c=fns[k].node.clauses||[],name=fns[k].node.modName||fns[k].name;
+    trust.set(k,{name,own:fns[k].name===f.name,promise:c.some(x=>x.kind==='ensures'),asks:c.some(x=>x.kind==='requires'),ensures:fns.findIndex(x=>x.name===fns[k].name+'$ensures')});
+  };
+  if(f.fromJs)return{name:f.modName||f.name,f,state:'js'};
+  fns.forEach((x,k)=>{if(x.node.fromJs)rely(k)});
   for(;;){
     try{return await _pvTry(p,t,f,o,trust)}
     catch(e){
@@ -12761,8 +12785,7 @@ async function _pvOne(p,t,f,o){
       const ni=p.m.imports.length,l=(e.in||[]).slice(1).map(k=>k-ni).filter(k=>!trust.has(k)&&!/\$ensures$/.test(fns[k].name)).reverse();
       const k=l.find(k=>fns[k].node.clauses)??l[0];
       if(k===undefined)return{name:f.modName||f.name,f,state:'unproven',why:e.message,loc:e.loc};
-      const c=fns[k].node.clauses||[],name=fns[k].node.modName||fns[k].name;
-      trust.set(k,{name,own:fns[k].name===f.name,promise:c.some(x=>x.kind==='ensures'),asks:c.some(x=>x.kind==='requires'),ensures:fns.findIndex(x=>x.name===fns[k].name+'$ensures')});
+      rely(k);
     }
   }
 }
@@ -12869,6 +12892,7 @@ function _pvText(x){
   const stop=(x.stops||[]).map(s=>(s.sure?' It can stop: ':' It may stop: ')+s.what+at(s.loc)+(s.args&&s.args.length?', like '+call(s.args):'')+'.').join('');
   if(x.state==='proved')return{mark:'✓',text:x.name+' — proved: it keeps its promises for every input'+(x.f.clauses.some(c=>c.kind==='requires')?' that meets what it requires':'')+(x.trust.length?', if '+x.trust.join(' and ')+(x.trust.length>1?' keep theirs':' keeps its own'):'')+'.'+stop};
   if(x.state==='broken')return{mark:'✗',text:call(x.args)+' — '+x.msg};
+  if(x.state==='js')return{mark:'?',text:x.name+' — unprovable: it is js. Its promise is checked at every call, and other proofs rely on it.'};
   if(x.state==='none')return{mark:'–',text:x.name+' — nothing to prove: '+x.why};
   if(x.state==='unprovable')return{mark:'?',text:x.name+' — unprovable: it depends on '+(x.js.varies?'a variable outside that '+x.js.name+' may change':'what '+(x.js.name||'js')+' gives back')+at(x.js.loc)+which+'. It is checked while it runs.'+stop};
   return{mark:'?',text:x.name+' — unproven: '+x.why+at(x.loc)+which+'. It is checked while it runs.'+stop};
@@ -20523,17 +20547,19 @@ function _ncCanon(text){
   }
   // The clauses of a function header: T[j] is what follows the ) of the parameters. They see the parameters first,
   // and `result` in ensures is the returned value, whatever else has that name. → the index of the body's {, or null
-  function _ncHeader(f,scope,params,j){
+  function _ncHeader(f,scope,params,j,imp){ /* imp: an import has no body; its clauses end at the next declaration */
     var T=f.toks;
     function isP(t,v){return!!t&&t.k==='p'&&t.v===v}
     function word(t){var k=t&&t.k==='w'?_ncKey(t.v):'';return k==='requires'||k==='ensures'?k:''}
     if(isP(T[j],'->'))j++;
-    if(!word(T[j])){j++;if(isP(T[j],'?'))j++}
+    if(imp){for(var e=j+6;j<e&&!word(T[j]);)j++}
+    else if(!word(T[j])){j++;if(isP(T[j],'?'))j++}
     if(!word(T[j]))return null;
     var S=new Scope(scope,'block',f),kind='',deep=0,mine=false;
     params.forEach(function(q){var k=_ncKey(q.v);if(!S.decls.has(k))S.decls.set(k,{name:q.v,key:k,file:f,line:q.line,col:q.col,kind:'param',tok:q});if(k==='result')mine=true});
     for(;j<T.length;j++){
       var t=T[j],p=T[j-1],w=word(t);
+      if(imp&&kind&&!deep&&t.k==='w'&&t.line!==p.line&&/^(fn|let|mut|const|export|public|import|package|struct|region|use|sprite|sound|music|map|controls)$/.test(_ncKey(t.v)))return j;
       if(t.k==='p'){
         if(t.v==='{'&&!deep)return j;
         if(t.v==='('||t.v==='['||t.v==='{')deep++;else if(t.v===')'||t.v===']'||t.v==='}')deep--;
@@ -20545,7 +20571,7 @@ function _ncCanon(text){
       if(isP(T[j+1],':')&&(isP(p,'{')||isP(p,',')))t.done=true; /* a key of an object */
       else if(_ncKey(t.v)==='result'&&!mine&&kind==='ensures'){set(f,t.o,'result');t.done=true}
     }
-    return null;
+    return imp&&kind?j:null;
   }
   // ── pass 1: scopes and declarations ──
   function Scope(parent,kind,f){this.parent=parent;this.kind=kind;this.decls=new Map();this.file=f}
@@ -20632,8 +20658,8 @@ function _ncCanon(text){
           /* the body: the next { after the return type (not for import fn … from "m") */
           var k2=j,ok=!isImp;
           while(ok&&k2<T.length&&!isP(T[k2],'{')){var r=T[k2];if(isW(r,'requires')||isW(r,'ensures'))break;if(r.k==='s'||isW(r,'from')||isW(r,'fn')||isW(r,'let')||isW(r,'mut')){ok=false;break}k2++}
-          var hc=ok?_ncHeader(f,scope,params,j):null;   /* requires / ensures */
-          if(hc!==null){k2=hc;ok=true}
+          var hc=ok||isImp?_ncHeader(f,scope,params,j,isImp):null;   /* requires / ensures */
+          if(hc!==null){k2=hc;ok=!isImp}
           if(ok)params.forEach(function(q){pending.push({tok:q,kind:'param'})});
           /* the parameter tokens are resolved (their types) in pass 2 with the outer scope; the names are done */
           for(var z=i+1;z<j;z++)if(!T[z].scope)T[z].scope=scope;
