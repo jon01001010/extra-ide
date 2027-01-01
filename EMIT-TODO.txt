@@ -229,10 +229,10 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       is checked at every call while it runs, and a proof that uses it says "proved, if
       NAME keeps its promise". never just "proved". jan 1. written after the from:
         import fn roll(n: int) int from "js" requires n > 0 ensures result >= 1
-  [ ] found while doing that, older than this branch: a plain import fn f() int from "js"
-      gives back a handle and not the number. print shows the number, but r <= 5 is false
-      and a str comes out empty. with a promise on it it is right. making it right for
-      all changes programs that use the handle, so look at those first.
+  [x] found while doing that, older than this branch: a plain import fn f() int from "js"
+      gave back a handle and not the number, so r <= 5 was false; num, bool and str came
+      out as nan, false and empty. jan 1. now it has the written type. an int can still
+      hold a js object, so creatething() int goes on working.
   [x] globals. why: any function might change them between two lines. do: work out which
       globals each function changes, and forget only those after a call. jan 1. followed
       calls change exactly what they change. after js, await or a call taken by its

@@ -223,6 +223,11 @@ const TESTS = [
   ['inv err: not a loop', 'export fn f(x: int) int { if (x > 1) invariant x > 0 { }\n return 1 }', /^1:38: invariant belongs to a loop/],
   ['inv err: it changes something', 'export fn f(x: int) int { while (x > 0) invariant x = 3 { x = x - 1 }\n return 1 }', /A clause only looks: invariant can't change a variable/],
   ['inv err: an int', 'export fn f(x: int) int { while (x > 0) invariant x { x = x - 1 }\n return 1 }', /^1:51: What invariant says must be a bool, but this is an int/],
+  ['js plain: int', 'import fn jsR(n: int) int from "js"\nexport fn f(x: int) str { let r = jsR(x)\n let q: int = jsR(x)\n return "" + r + (r <= 5) + (q + 1) + jsR(x) }', [[5, '5true65']]],
+  ['js plain: an int that is an object', 'import fn jsO() int from "js"\nimport fn jsW(o: int) int from "js"\nexport fn f(x: int) str { let p: int = jsO()\n p.w = x\n return "" + p.w + jsW(p) + (jsW(jsO()) + 1) }', [[5, '554']]],
+  ['js plain: num, bool, str', 'import fn jsBig() num from "js"\nimport fn jsYes() bool from "js"\nimport fn jsS(s: str) str from "js"\nexport fn f(x: int) str { if (!jsYes()) { return "no" }\n return "" + (jsBig() + 1) + jsS("a").length }', [[5, '3.52']]],
+  ['js plain: a str that can be null', 'import fn jsS(s: str) str? from "js"\nimport fn jsN() str? from "js"\nexport fn f(x: int) str { return (jsS("a") ?? "none") + (jsN() ?? "none") }', [[5, 'aanone']]],
+  ['js err: a promise on a builtin', 'import fn sqrt(x: num) num from "std" ensures result >= 0.0\nexport fn f(x: int) num { return sqrt(9.0) }', /A promise on an import works for from "js"/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],
@@ -249,7 +254,7 @@ const TESTS = [
   await page.route(/^https?:/, r => r.abort());
   await page.goto('file://' + FILE);
   await page.waitForFunction(() => typeof compileAndRun === 'function' && typeof _projLoad === 'function');
-  await page.evaluate(() => { Object.assign(window, { jsR: n => n, jsNeg: n => -n, jsV: s => {}, jsS: s => s + s, jsBig: () => 2.5, jsYes: () => true }); });
+  await page.evaluate(() => { Object.assign(window, { jsR: n => n, jsNeg: n => -n, jsV: s => {}, jsS: s => s + s, jsBig: () => 2.5, jsO: () => ({ w: 3 }), jsW: o => o.w, jsN: () => null, jsYes: () => true }); });
   for (const [label, src, want] of TESTS) {
     if (FILTER && label.indexOf(FILTER) < 0) continue;
     const got = await page.evaluate(async ({ src, calls }) => {

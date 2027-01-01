@@ -80,6 +80,7 @@ const ANSWERS = [
   ['useless: only looks at what comes in', 'fn h(x: int) int ensures x < 90 || x > 3 || k(x) > 0 { return x }\nfn k(x: int) int { return x }\nfn j(x: num) num ensures 2 > 1 { return x }', /^✓ h .*adds nothing.*\n✓ j .*adds nothing/],
   ['not useless', 'mut g = 0\nfn h(x: int) int ensures result == x ensures g == 1 { g = 1\n return x }', /^✓ h — proved: it keeps its promises for every input\.$/],
   ['breaks, but js would really happen', 'fn h(x: int) int ensures x < 90 { return roll() }', /^\? h — unproven: h\(\d+\) — this should break it, but that was not run: it uses roll\(\), which would really happen\./],
+  ['js plain import: the line of the call', 'import fn roll(n: int) int from "js"\nfn g() int ensures result > 0 {\n return roll(2) }', /^\? g — unprovable: it depends on what roll\(\) gives back \(line 3\)/],
   ['js decides', 'import fn roll() int from "js"\nfn g() int ensures result >= 0 { return roll() }', /^\? g — unprovable: it depends on what roll\(\) gives back \(line 2\)\. It is checked while it runs\.$/],
   ['js that changes nothing', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.max(x % 100, 0)\n return r }', /^\? g — unprovable: it depends on what Math\.max\(\) gives back \(line 1\)/],
   ['js breaks it', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.min(x, 5)\n return r }', /^✗ g\(-1\) — /],

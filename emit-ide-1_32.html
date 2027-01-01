@@ -9939,18 +9939,27 @@ function _clauseInto(fn,list){
   };
   // import fn roll(n: int) int from "js" requires n > 0 ensures result >= 1
   // becomes a function roll with these clauses that calls the import, which is then named roll$js. So js is
-  // checked at every call like any function; what it does inside can't be proved (see PROVE THE PROMISES).
+  // checked at every call like any function (and without clauses it is made too, to turn the value into its type); what it does inside can't be proved (see PROVE THE PROMISES).
   const import0=P.parseImport;
   P.parseImport=function(){
     const d=import0.apply(this,arguments);
-    if(d.type!=='ImportDecl'||!_isClauseWord(this.cur()))return d;
+    if(d.type!=='ImportDecl')return d;
+    const plain=!_isClauseWord(this.cur());
+    if(d.module!=='js'){
+      if(!plain)throw this.err('A promise on an import works for from "js" — around another one, write a fn that calls it');
+      return d;
+    }
+    if(plain&&/^(void|js\??)$/.test(d.returnType))return d;
     const L=d.loc,ps=d.params.map(p=>Object.assign({},p)),list=this.parseClauses(ps,d.returnType);
     const call=new CallExpr(new IdentifierExpr(d.name+'$js',L),ps.map(p=>new IdentifierExpr(p.name,L)),L);
-    const f=new FunctionDecl(d.name,ps,d.returnType,new BlockStmt([d.returnType==='void'?new ExprStmt(call,L):new ReturnStmt(call,L)],L),false,L);
+    const id=n=>new IdentifierExpr(n,L),body=d.returnType==='void'?[new ExprStmt(call,L)]:d.returnType!=='str?'?[new ReturnStmt(call,L)]:[
+      new VarDecl('$v',null,call,false,L), /* null stays null */
+      new IfStmt(new BinaryExpr('==',id('$v'),new NullLiteral(L),L),new BlockStmt([new ReturnStmt(new NullLiteral(L),L)],L),null,L),
+      new VarDecl('$s','str',id('$v'),false,L),new ReturnStmt(id('$s'),L)];
+    const f=new FunctionDecl(d.name,ps,d.returnType,new BlockStmt(body,L),false,L);
     d.name+='$js';
-    if(d.returnType!=='void')d.returnType='js'; /* a plain import fn … int gives a handle; here the value is turned into its type */
-    Object.defineProperty(f,'fromJs',{value:true});
-    _clauseInto(f,list);
+    if(d.returnType!=='void')d.returnType='js'; /* then the value is turned into the written type. An int can still be a js object */
+    if(!plain){Object.defineProperty(f,'fromJs',{value:true});_clauseInto(f,list)}
     (this.jsFns=this.jsFns||[]).push(f);
     return d;
   };
@@ -12675,7 +12684,7 @@ function _pvFollow(m,T,h,fn,args,active){
   }
   function run(fi,args,head){
     if(fi<ni){
-      const f=m.imports[fi],r=h.call(f,args,calls[calls.length-1],st);
+      const f=m.imports[fi],r=h.call(f,args,calls[calls.length-1],st,calls[calls.length-2]);
       return r;
     }
     const code=m.codes[fi-ni],type=m.funcs[fi-ni];
@@ -12958,7 +12967,8 @@ async function _pvTry(p,t,f,o,trust){
       const from=c.kind==='requires'?calls[calls.length-1].loc:null,k=n+_pvAt(from)+!!after,s=claims.get(k);
       if(s)s.pc=T.or(s.pc,pc);else claims.set(k,{c,from,pc,after});
     },
-    call:(i,as,at,st)=>{
+    call:(i,as,at,st,from)=>{
+      if(from&&at.loc&&/\$js(\(\))?$/.test(_pvName(at.loc.e)))at=from; /* the js behind import fn f: what counts is the call of f */
       const name=i.name,loc=at&&at.loc,out=i.type.results[0];
       if(/^__throw/.test(name)||name==='__regionFail'){
         if(name==='__regionFail')h.stop('outside the region',st.pc,loc);

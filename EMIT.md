@@ -206,7 +206,7 @@ Found by running step 1 on headers with clauses in them:
 
 **Loops.** `while (c) invariant I { … }` is written out by the parser as `while (true) { if (!I) throw  if (!c) break  … }`, so it is checked while it runs. `_pvExec` goes through such a loop three times: with the values from before it (I must hold), with everything the loop can change unknown (I is taken as true, then comes one turn), and with the values after that turn (I must hold again). `_pvSets` finds what a loop can change, also through the functions it calls.
 
-**Calls.** A call is followed. Where that fails (it calls itself, or has an open loop) `trust` has it taken by its promise. An import with a promise always is: `import fn f(n: int) int from "js" ensures result > 0` becomes a function `f` that calls the import `f$js`.
+**Calls.** A call is followed. Where that fails (it calls itself, or has an open loop) `trust` has it taken by its promise. An import with a promise always is: `import fn f(n: int) int from "js" ensures result > 0` becomes a function `f` that calls the import `f$js`. A plain import with a result type is made the same way since Jan 1, to turn the value into that type; `void` and `js` ones are left as they are. An `int` keeps a js object as a handle.
 
 - an import gives back any value of its type. `abs min max` on ints are described exactly. Imports in `_PV_PURE` give the same unknown for the same arguments. Imports that aren't in `_PV_QUIET` may change every variable outside the function.
 - what is read from memory, and a result of num arithmetic, is any value. So a proof stays right; an input found that way is only called broken when a real run agrees.
