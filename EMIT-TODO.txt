@@ -117,7 +117,7 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] parse requires and ensures between the return type and the block. any number of
       each, in any order. store them on FunctionDecl. jan 1. they also stand in front of
       the body as ordinary statements, so names, files, js, async and try work in them
-      without extra code. nothing checks them yet: a warning says so until part 2.
+      without extra code.
   [x] they are words only in that place, so old programs that use them as names work.
   [x] result means the returned value, only inside ensures. an error if the function
       returns nothing, or if a parameter is called result.
@@ -136,14 +136,18 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [x] old programs give the same bytes as before (tests/run-bytes.js).
 
 2. CHECK IT WHILE IT RUNS
-  [ ] requires is checked on entry, ensures at every return, also the early ones.
-  [ ] the result is computed once, kept, checked, then returned.
-  [ ] a parameter in ensures means its value on ENTRY, also if the body changed it.
-  [ ] a failure says the function, the clause, its line, and the values:
-        clamp broke its promise at 3: result >= lo, with x = 5, lo = 9, hi = 2
+  [x] requires is checked on entry, ensures at every return, also the early ones. jan 1.
+      ensures became a function of its own, clamp$ensures, so names of the body can't get
+      in its way. a broken promise is an error that try catches, but not the function's
+      own try. a function that throws gives no result, so its ensures isn't checked.
+  [x] the result is computed once, kept, checked, then returned.
+  [x] a parameter in ensures means its value on ENTRY, also if the body changed it.
+  [x] a failure says the function, the clause, its line, and the values:
+        clamp broke its promise: result >= lo (line 3), with result = 5, x = 5, lo = 9
+      values of int, num, bool and str are shown. js, lists and regions are not, yet.
   [ ] blame the right side: a broken requires points at the caller.
-  [ ] RUN calls every exported function by itself, with 1, 5 and 10. when requires says
-      no to those, skip the call and say so. nobody is to blame.
+  [x] RUN calls every exported function by itself, with 1, 5 and 10. when requires says
+      no to those, skip the call and say so. nobody is to blame. jan 1.
   [ ] exports: the checks stay in unless the person turns them off. say the choice.
   [ ] try random and edge inputs (0, 1, -1, smallest, largest) and shrink a failure to
       a small one. this is called TESTED, not proved.

@@ -4,7 +4,8 @@
 //   2. block scopes: an inner variable does not touch the outer one of the same name
 //   3. a ?? b
 //   4. the number of arguments of a call
-//   6. read: what requires and ensures may look like (nothing runs them yet)
+//   6. read: what requires and ensures may look like 
+//   7. check: they are checked on entry and at every return; run: what the RUN button says about them
 //   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed, null and 0,
 //      rounding nan and infinity, the warning for a row that is not cut
 //
@@ -18,6 +19,9 @@ const args = process.argv.slice(2);
 const FILE = path.resolve(args[0] && /\.html$/.test(args[0]) ? args.shift() : path.join(__dirname, '..', 'emit-ide-1_32.html'));
 const FILTER = args[0] || '';
 let passed = 0, failed = 0;
+
+// a program whose f gives the message of a broken promise in `call`, or "fine"
+const says = (src, call) => src + '\nexport fn f(x: int) str { try { ' + call + ' } catch (e) { return e.message }\n return "fine" }';
 
 // [label, source, expected]: a string / RegExp is the compile error; an array holds [argument, result] pairs of f;
 // { warn } is a warning (null: none) of a program without errors
@@ -167,13 +171,11 @@ const TESTS = [
   ['read: after ->, without a result type, with ; and comments', 'fn g(x: int) requires (x > 0); { }\nexport fn f(x: int) -> int // a promise {\n /* requires nothing { */ requires x > 0; ensures result == x // {\n{ g(x)\n return x }', [[5, 5]]],
   ['read: the words are ordinary names elsewhere', 'let Ensures = 3\nfn requires(ensures: int) int { let result = ensures\n return result + Ensures }\nexport fn f(requires: int) int requires requires > 0 { return requires(requires) }', [[5, 10]]],
   ['read: parameters and result come before globals of any case', 'let X = "a"\nlet Result = true\nexport fn f(x: int) int REQUIRES x > 0 Ensures RESULT > 0 && x < 9 { return x }', [[5, 5]]],
-  ['read: a let of the body stays out of the clause', 'let limit = 9\nexport fn f(x: int) int requires x < limit ensures result > limit { let limit = 2\n let result = x + limit\n return result }', [[5, 7]]],
-  ['read: js, strings, objects and lists', 'export fn f(x: int) int requires Number.isInteger(x) && check({x: x, Y: "a{b"}) requires [1, 2].length == 2 ensures Math.abs(result) > 0 { return x }', [[5, 5]]],
+  ['read: a let of the body stays out of the clause', 'let limit = 9\nexport fn f(x: int) int requires x < limit ensures result < limit { let limit = 2\n let result = x + limit\n return result }', [[5, 7]]],
+  ['read: js, strings, objects and lists', 'export fn f(x: int) int requires Number.isInteger(x) && Object.keys({x: x, Y: "a{b"}).length == 2 requires [1, 2].length == 2 ensures Math.abs(result) > 0 { return x }', [[5, 5]]],
   ['read: results of other types', 'fn a(o: js) js ensures result != null { return o }\nfn b() str? ensures result == null || result != "" { return null }\nfn c() numarr ensures result.length > 1 { return [1.5, 2.5] }\nexport fn f(x: int) int { return x }', [[5, 5]]],
   ['read: regions', 'struct Ball { x: int, y: int }\nregion balls: Ball[9]\nregion q: int[9]\nexport fn f(x: int) int requires balls[x].x == 0 && q.length > x ensures q[result] == 0 { return x }', [[5, 5]]],
   ['read: names of other files', '//// file: main.emit\nimport game.rules\nexport fn f(x: int) int\n  requires rules.OK(x) && x < rules.limit\n  ensures Rules.ok(Result)\n{ return x }\n//// file: game/rules.emit\npackage game\npublic let Limit = 9\npublic fn ok(x: int) bool requires x < LIMIT { return x > 0 }', [[5, 5]]],
-  ['read: nothing checks them yet, and a warning says so', '\nexport fn f(x: int) int requires x > 0 { return x }', { warn: /^2:\d+: requires and ensures are only read for now/ }],
-  ['read: the warning names its file', '//// file: main.emit\nimport lib\nexport fn f(x: int) int { return lib.g(x) }\n//// file: lib.emit\npublic fn g(x: int) int\n requires x > 0 { return x }', { warn: /^lib\.emit:2:2: requires/ }],
   ['read err: a private name of another file', '//// file: main.emit\nimport lib\nexport fn f(x: int) int requires lib.hid > x { return x }\n//// file: lib.emit\nlet hid = 9', /main\.emit:2:\d+: "hid" is private/],
   ['read err: a clause that is not a bool', 'export fn f(x: int) int\n requires x\n{ return x }', /^2:11: What requires says must be a bool, but this is an int — write x != 0/],
   ['read err: an assignment', 'export fn f(x: int) int requires x = 3 { return x }', /A clause only looks: requires can't change a variable \(to compare, write ==\)/],
@@ -185,6 +187,22 @@ const TESTS = [
   ['read err: no condition', 'export fn f(x: int) requires { }', /requires needs a condition before the \{/],
   ['read err: half a condition', 'export fn f(x: int) int\n requires x >\n{ return 1 }', /^3:1: The requires clause stops too early/],
   ['read err: a word like it', 'export fn f(x: int) int require x > 1 { return 1 }', /"require" means nothing here — a promise is written requires/],
+  ['check: promises that hold', 'fn g(x: int, lo: int, hi: int) int\n  requires lo <= hi\n  ensures result >= lo && result <= hi\n{ if (x < lo) { return lo }\n if (x > hi) { return hi }\n return x }\nexport fn f(x: int) int { return g(x, 1, 3) }', [[5, 3], [0, 1], [2, 2]]],
+  ['check: a broken requires', says('fn g(x: int, hi: int) int\n requires x <= hi // "fine"\n{ return x }', 'g(x, 2)'), [[5, 'g was called wrongly: it requires x <= hi (line 2), with x = 5, hi = 2']]],
+  ['check: a broken ensures, with the values on entry', says('fn g(x: int, lo: int) int\n ensures result >= lo &&\n   result < 6\n{ x = x + 1\n lo = 77\n return x }', 'g(x, 1)'), [[5, 'g broke its promise: result >= lo && result < 6 (line 2), with result = 6, x = 5, lo = 1'], [4, 'fine']]],
+  ['check: early returns', says('fn g(x: int) int ensures result > 0 { if (x > 3) { return 0 - x }\n return 1 }', 'g(x)'), [[5, 'g broke its promise: result > 0 (line 1), with result = -5, x = 5'], [1, 'fine']]],
+  ['check: a function without a result, at its end and at return', says('mut m = 0\nfn g(x: int) ensures m > x { m = x\n if (x == 5) { return }\n m = m + x }', 'g(x)'), [[5, 'g broke its promise: m > x (line 2), with x = 5'], [0, 'g broke its promise: m > x (line 2), with x = 0'], [7, 'fine']]],
+  ['check: its own try does not catch its promise, finally runs first', says('mut m = 0\nfn g(x: int) int ensures m == 8 ensures result < 3 { try { return x } catch (e) { return 1 } finally { m = 8 } }', 'g(x)'), [[5, 'g broke its promise: result < 3 (line 2), with result = 5, x = 5'], [1, 'fine']]],
+  ['check: names of the body stay out of it', 'let limit = 9\nexport fn f(x: int) int ensures result == x && x < limit { let limit = 2\n let result = x\n if (x > 1) { let x = 1\n return result }\n return x }', [[5, 5]]],
+  ['check: the value is worked out once', 'mut m = 0\nfn tick() int { m = m + 1\n return m }\nexport fn f(x: int) int ensures result > 0 ensures result < 9 { return tick() }', [[5, 1], [5, 2]]],
+  ['check: str, num, bool', says('fn g(s: str, n: num) bool ensures result { return s == "a" }', 'g("b", 1.5)'), [[5, 'g broke its promise: result (line 1), with result = false, s = "b", n = 1.5']]],
+  ['check: js and lists', says('fn a(o: js) js ensures result == o { return o }\nfn g(l: numarr) numarr ensures result.length == 2 { return l }', 'g([1.5])'), [[5, 'g broke its promise: result.length == 2 (line 2)']]],
+  ['check: a region parameter', says('region q: int[9]\nfn g(r: region int, i: int) int ensures r[i] == result { r[i] = 4\n i = i + 1\n return 3 }', 'g(q, x)'), [[5, 'g broke its promise: r[i] == result (line 2), with result = 3, i = 5']]],
+  ['check: a callback from js, a throw of its own', 'fn g(x: int) int requires x < 2 { return x }\nfn h(x: int) int ensures result > 9 { throw "mine" }\nexport fn f(x: int) str { try { if (x == 1) { h(1) }\n [1, 2].map(fnRef(g)) } catch (e) { return e.message }\n return "fine" }', [[1, 'mine'], [5, 'g was called wrongly: it requires x < 2 (line 1), with x = 2']]],
+  ['check err: ?? in a clause', 'export fn f(x: int) requires x ?? 0 == 5 { }', /What requires says must be a bool, but this is an int/],
+  ['check: another file is named', '//// file: main.emit\nimport lib\nexport fn f(x: int) str { try { lib.g(x) } catch (e) { return e.message }\n return "fine" }\n//// file: lib.emit\npublic fn g(x: int) int\n ensures result > x { return x }', [[5, 'g broke its promise: result > x (lib.emit, line 2), with result = 5, x = 5']]],
+  ['check: a function that calls itself', 'export fn f(n: int) int requires n >= 0 ensures result >= n { if (n < 2) { return 1 }\n return n * f(n - 1) }', [[5, 120]]],
+  ['check err: a try at the end that falls through', 'export fn f(x: int) int ensures result > 0 { try { print(1) } catch (e) { return 2 } }', /can reach its end without a return/],
   ['cond err: an int', 'export fn f(n: int) int {\n if (n) { return 1 }\n return 0 }', /^2:6: A condition must be a bool, but this is an int — write n != 0$/],
   ['cond err: a num, in while', 'export fn f(n: int) { let a = 0.5\n while (a) { a = 0.0 } }', /^2:9: A condition must be a bool, but this is a num — write a != 0\.0$/],
   ['cond err: a str', 'export fn f(n: int) { let s = "x"\n if (s) { print(1) } }', /this is a str — write s != ""/],
@@ -221,7 +239,7 @@ const TESTS = [
       try {
         const i = await WebAssembly.instantiate(await WebAssembly.compile(r.wasm), buildImportObject(r.imports, []));
         _wasmMem = i.exports.memory; window._wi = i;
-        return { errors: [], out: calls.map(c => { const v = i.exports.f(BigInt(c)); return v === undefined ? 'none' : String(v); }) };
+        return { errors: [], out: calls.map(c => { const v = i.exports.f(BigInt(c)); return v === undefined ? 'none' : typeof v === 'number' && r.functions.find(n => n.name === 'f').node.returnType === 'str' ? _readStr(v) : String(v); }) };
       } catch (e) { return { errors: [], broken: e.message }; }
     }, { src, calls: Array.isArray(want) ? want.map(w => w[0]) : want.warn !== undefined ? null : [] });
     let ok;
@@ -231,6 +249,18 @@ const TESTS = [
     else ok = got.errors.length > 0 && want.test(got.errors[0]);
     if (ok) { passed++; console.log('PASS  ' + label); }
     else { failed++; console.log('FAIL  ' + label + '\n      ' + JSON.stringify(got).slice(0, 600)); }
+  }
+  // RUN: made-up arguments that requires turns down are skipped; a wrong call further in is a mistake
+  const RUN = [
+    ['run: made-up arguments are skipped', 'export fn f(x: int) int requires x > 4 { return x }', [/– f\(1\) skipped: it requires x > 4$/m, /✓ f\(5\) = 5/]],
+    ['run: a broken promise is an error', 'export fn f(x: int, y: num) int ensures result < 9 { return x }', [/✓ f\(2,1\) = 2/, /✗ f → f broke its promise: result < 9 \(line 1\), with result = 10, x = 10, y = 5/]],
+    ['run: a wrong call further in is an error', 'export fn f(n: int) int requires n >= 0 { if (n == 5) { return f(0 - n) }\n return n }', [/✓ f\(1\) = 1/, /✗ f → f was called wrongly: it requires n >= 0 \(line 1\), with n = -5/]],
+  ];
+  for (const [label, src, want] of RUN) {
+    if (FILTER && label.indexOf(FILTER) < 0) continue;
+    const out = await page.evaluate(async s => { _projLoad(s); await compileAndRun(); return document.getElementById('tab-output').innerText; }, src);
+    if (want.every(w => w.test(out))) { passed++; console.log('PASS  ' + label); }
+    else { failed++; console.log('FAIL  ' + label + '\n      ' + out.slice(0, 600)); }
   }
   await browser.close();
   console.log('\n' + passed + '/' + (passed + failed) + ' ensures tests passed');

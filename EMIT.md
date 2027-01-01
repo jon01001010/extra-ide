@@ -176,7 +176,7 @@ The last wrapper in the file runs first. Find the parts by their headings, since
 
 ## 7. What `requires` / `ensures` will run into
 
-**Jan 1: the reading is built** (section `requires / ensures` in the compiler, `_ncHeader` in the case pass), and 1 to 7 are solved. A clause stands in front of the body as an ordinary statement with `clause` set on it, `ensures` in a block of its own that declares `result`, so everything that walks a body finds it. Nothing runs them yet. The list is kept because it says why it is built this way.
+**Jan 1: this is built and checked while the program runs** (section `requires / ensures` in the compiler, `_ncHeader` in the case pass), and 1 to 7 are solved. `requires` is an `if` that throws, in front of the body. `ensures` is a function of its own, `name$ensures(result, …parameters…)`, called at every return after the try blocks are left, with the values that the parameters had on entry. Both are ordinary code, so everything that walks a program finds them. The list is kept because it says why it is built this way.
 
 Found by running step 1 on headers with clauses in them:
 
