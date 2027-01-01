@@ -150,7 +150,9 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       or RUN has no line, so none is given.
   [x] RUN calls every exported function by itself, with 1, 5 and 10. when requires says
       no to those, skip the call and say so. nobody is to blame. jan 1.
-  [ ] exports: the checks stay in unless the person turns them off. say the choice.
+  [x] exports: the checks stay in unless the person turns them off. say the choice. jan 1.
+      File menu, "Promise checks in exports: on / off". off gives the same bytes as the
+      program without the words. the line under the editor says which one was exported.
   [ ] try random and edge inputs (0, 1, -1, smallest, largest) and shrink a failure to
       a small one. this is called TESTED, not proved.
 

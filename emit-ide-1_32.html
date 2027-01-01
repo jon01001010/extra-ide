@@ -335,7 +335,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 </head>
 <body>
 <div class="app">
-  <div class="header"><div class="logo">EMIT<sub>v0.4</sub></div><div class="hdr-r"><button class="hdr-btn" onclick="newFile()" title="New">+</button><button class="hdr-btn run" onclick="compileAndRun()" title="Run"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><button class="hdr-btn" onclick="stopProgram()" title="Stop">■</button><select id="exportSel" onchange="doExport(this.value);this.value=''"><option value="">File…</option><option value="import">Open .emit</option><option value="emit">Save .emit</option><option value="newfile">New file in project…</option><option value="find">Find / replace…</option><option value="drawer">Drawer…</option><option value="wasm">Export .wasm</option><option value="html">Export .html</option><option value="htmloff">Export .html (offline)</option><option value="js">Export .js</option><option value="jsoff">Export .js (offline)</option></select><select id="example"><option value="">Example…</option><option value="basics">Demo</option><option value="pong">Breaker</option><option value="draw">Draw</option><option value="art">Art</option><option value="cube3d">3D</option><option value="babylon">Babylon</option><option value="orbit">Orbit</option><option value="confetti">Confetti</option><option value="particles">Particles</option><option value="words">Colors</option><option value="countdown">Countdown</option><option value="clock">Clock</option><option value="npm">npm</option><option value="strings">Strings</option><option value="callbacks">Callbacks</option><option value="ui">UI</option><option value="snake">Snake</option><option value="chat">Chat</option><option value="sound">Music</option><option value="sfx">Sound</option><option value="algo">Algo</option><option value="game">Game</option><option value="memory">Memory</option><option value="modules">Modules</option></select><button class="hdr-btn" onclick="_drawerOpen()" title="Drawer" aria-label="Drawer">&#x1F9F0;</button><button class="hdr-btn" onclick="shareURL()" title="Share">&#x1F517;</button><button class="hdr-btn" onclick="toggleLibs()" title="Libraries">&#x1F4DA;</button><button class="hdr-btn" onclick="toggleSnippets()" title="Snippets">&#x1F4E6;</button><button class="hdr-btn" onclick="toggleHelp()" title="Help">?</button></div></div>
+  <div class="header"><div class="logo">EMIT<sub>v0.4</sub></div><div class="hdr-r"><button class="hdr-btn" onclick="newFile()" title="New">+</button><button class="hdr-btn run" onclick="compileAndRun()" title="Run"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button><button class="hdr-btn" onclick="stopProgram()" title="Stop">■</button><select id="exportSel" onchange="doExport(this.value);this.value=''"><option value="">File…</option><option value="import">Open .emit</option><option value="emit">Save .emit</option><option value="newfile">New file in project…</option><option value="find">Find / replace…</option><option value="drawer">Drawer…</option><option value="wasm">Export .wasm</option><option value="html">Export .html</option><option value="htmloff">Export .html (offline)</option><option value="js">Export .js</option><option value="jsoff">Export .js (offline)</option><option value="checks">Promise checks in exports: on</option></select><select id="example"><option value="">Example…</option><option value="basics">Demo</option><option value="pong">Breaker</option><option value="draw">Draw</option><option value="art">Art</option><option value="cube3d">3D</option><option value="babylon">Babylon</option><option value="orbit">Orbit</option><option value="confetti">Confetti</option><option value="particles">Particles</option><option value="words">Colors</option><option value="countdown">Countdown</option><option value="clock">Clock</option><option value="npm">npm</option><option value="strings">Strings</option><option value="callbacks">Callbacks</option><option value="ui">UI</option><option value="snake">Snake</option><option value="chat">Chat</option><option value="sound">Music</option><option value="sfx">Sound</option><option value="algo">Algo</option><option value="game">Game</option><option value="memory">Memory</option><option value="modules">Modules</option></select><button class="hdr-btn" onclick="_drawerOpen()" title="Drawer" aria-label="Drawer">&#x1F9F0;</button><button class="hdr-btn" onclick="shareURL()" title="Share">&#x1F517;</button><button class="hdr-btn" onclick="toggleLibs()" title="Libraries">&#x1F4DA;</button><button class="hdr-btn" onclick="toggleSnippets()" title="Snippets">&#x1F4E6;</button><button class="hdr-btn" onclick="toggleHelp()" title="Help">?</button></div></div>
   <div class="vtabs"><div class="vtab active" data-v="edit" onclick="showView('edit')">Editor</div><div class="vtab" data-v="run" onclick="showView('run')">Output<div class="dot" id="runDot"></div></div></div>
   <div class="panels" id="panels">
     <div class="pnl" id="pnl-edit">
@@ -412,6 +412,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>ensures</code> is checked at every <code>return</code>. <code>result</code> is the returned value, and a parameter means the value it had when the function was called. A function that throws gives no result, so nothing is checked then.</p>
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
+<p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code> and <code>result</code> are ordinary names.</p>
 
 <h2>Names are case-insensitive</h2>
@@ -9865,7 +9866,10 @@ function _clauseIf(fn,c,shown){
   c.expr.clause=c.kind;
   return new IfStmt(no,new BlockStmt([new ThrowStmt(m,L)],L),null,L);
 }
+var _clauseOff=false; /* an export without the checks: the same bytes as without the words */
 function _clauseInto(fn,list){
+  Object.defineProperty(fn,'clauses',{value:list});
+  if(_clauseOff)return;
   const L=fn.loc,st=fn.body.statements,ens=list.filter(c=>c.kind==='ensures'),head=list.filter(c=>c.kind==='requires').map(c=>_clauseIf(fn,c,fn.params));
   if(ens.length){
     const ps=(fn.returnType==='void'?[]:[{name:'result',type:fn.returnType}]).concat(fn.params.map(p=>Object.assign({},p)));
@@ -9879,7 +9883,6 @@ function _clauseInto(fn,list){
     if(fn.returnType==='void')st.push(new ReturnStmt(null,L));
   }
   st.unshift(...head);
-  Object.defineProperty(fn,'clauses',{value:list});
 }
 (function(){
   const P=Parser.prototype,primary0=P.parsePrimary,parse0=P.parse,tokenize0=Lexer.prototype.tokenize;
@@ -12494,7 +12497,7 @@ async function _doExportOffline(fmt,source){
   _lastExportReport=null;
   try{
     status('compiling');
-    var r=compile(source,'wasm32');_exportCheck(r);
+    var r=_exportCompile(source);_exportCheck(r);
     // `use … as Name`: which source works (jsDelivr module, esm.sh module, classic script) is only known by
     // loading it, as Run does. Already known after a Run; otherwise load it now.
     var uses=_parseUses(source);
@@ -12507,7 +12510,7 @@ async function _doExportOffline(fmt,source){
     rep.file=file;rep.size=size;rep.ms=Math.round(performance.now()-t0);
     _download(file,text,js?'text/javascript':'text/html');
     _lastExportReport=rep;
-    setStatus('ok','Exported '+file,_fmtSize(size));
+    setStatus('ok','Exported '+file+r.checksSay,_fmtSize(size));
     _offlineReportShow(rep);
     return rep;
   }catch(e){
@@ -12521,8 +12524,26 @@ async function _doExportOffline(fmt,source){
 function _exportCheck(r){
   if(r&&r.errors&&r.errors.length&&(!r.wasm||r.wasm.length<=8))throw new Error('the program has '+r.errors.length+' error'+(r.errors.length>1?'s':'')+' \u2014 fix them first:\n'+r.errors.slice(0,5).join('\n'));
 }
+// requires / ensures stay in an exported program, unless File… → "Promise checks in exports" is turned off.
+var _exportChecks=true;
+function _exportCompile(source){
+  _clauseOff=!_exportChecks;
+  try{
+    var r=compile(source,'wasm32'),n=0;
+    (r.ast.body||[]).forEach(function(f){n+=(f.clauses||[]).length});
+    r.checksSay=n?(_exportChecks?' with its ':' without its ')+n+' promise check'+(n>1?'s':''):'';
+    return r;
+  }finally{_clauseOff=false}
+}
 function doExport(fmt){
   if(!fmt)return;
+  if(fmt==='checks'){
+    _exportChecks=!_exportChecks;
+    var say='Promise checks in exports: '+(_exportChecks?'on':'off');
+    document.querySelector('#exportSel option[value=checks]').textContent=say;
+    setStatus('ok',say);
+    return;
+  }
   if(fmt==='import'){importFile();return}
   if(fmt==='newfile'){_projAddFile();return}
   if(fmt==='find'){openReplace();return}
@@ -12533,7 +12554,7 @@ function doExport(fmt){
     return;
   }
   try{
-    var r=compile(source,'wasm32');
+    var r=_exportCompile(source);
     _exportCheck(r);
     if(fmt==='wasm'){
       // Raw bytes only: a host must supply every import itself (see Help → Export)
@@ -12545,6 +12566,7 @@ function doExport(fmt){
       // ES module with the same contents; init() starts the program
       _download('program.js',_exportJs(_exportProgram(source,r)),'text/javascript');
     }
+    setStatus('ok','Exported program.'+fmt+r.checksSay);
   }catch(e){
     window.alert('Export failed: '+e.message);
   }

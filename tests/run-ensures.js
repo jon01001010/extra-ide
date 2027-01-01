@@ -6,7 +6,7 @@
 //   4. the number of arguments of a call
 //   6. read: what requires and ensures may look like 
 //   7. check: they are checked on entry and at every return; blame: a broken requires
-//      names the line of the call; run: what the RUN button says about them
+//      names the line of the call; export: they stay in unless turned off; run: what the RUN button says about them
 //   5. conditions, comparing a str?, ~x, big ints, values of nothing, q = a as a value, names out of reach, for of and for in, strarr, mistakes that passed, null and 0,
 //      rounding nan and infinity, the warning for a row that is not cut
 //
@@ -266,6 +266,43 @@ const TESTS = [
     const out = await page.evaluate(async s => { _projLoad(s); await compileAndRun(); return document.getElementById('tab-output').innerText; }, src);
     if (want.every(w => w.test(out))) { passed++; console.log('PASS  ' + label); }
     else { failed++; console.log('FAIL  ' + label + '\n      ' + out.slice(0, 600)); }
+  }
+  // exports: the checks stay in, until the menu turns them off; then the bytes are those of a program without the words
+  const bytes = async (src, fmt, flip) => page.evaluate(async ({ src, fmt, flip }) => {
+    const d0 = _download; let got;
+    _download = (n, data) => { got = data; };
+    try {
+      _projLoad(src);
+      if (flip) { const s = document.getElementById('exportSel'); s.value = 'checks'; s.dispatchEvent(new Event('change')); }
+      await doExport(fmt);
+      return { data: typeof got === 'string' ? got : Array.from(got).join(), status: document.getElementById('sTxt').textContent, menu: document.querySelector('#exportSel option[value=checks]').textContent, sel: document.getElementById('exportSel').value };
+    } finally { _download = d0; }
+  }, { src, fmt, flip });
+  const P = 'fn g(x: int) int requires x < 3 ensures result < 2 { return x }\nexport fn run() { print(g(1))\n print(g(7)) }';
+  const bare = P.replace(/requires.*?\{/, '{');
+  const opened = async (html, label) => {
+    const fs = require('fs'), os = require('os'), file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ens-')), label + '.html');
+    fs.writeFileSync(file, html);
+    const p = await browser.newPage();
+    await p.goto('file://' + file); await p.waitForTimeout(400);
+    const t = await p.evaluate(() => document.body.innerText);
+    await p.close(); fs.rmSync(path.dirname(file), { recursive: true });
+    return t;
+  };
+  if (!FILTER || 'export'.includes(FILTER)) {
+    const on = await bytes(P, 'html'), onWasm = await bytes(P, 'wasm'), off = await bytes(P, 'wasm', true), offHtml = await bytes(P, 'html'), plain = await bytes(bare, 'wasm'), back = await bytes(P, 'wasm', true);
+    const pageOn = await opened(on.data, 'on'), pageOff = await opened(offHtml.data, 'off');
+    const both = [
+      ['export: the checks stay in, and the page says so', /with its 2 promise checks$/.test(on.status) && /g was called wrongly on line 3: it requires x < 3/.test(pageOn), on.status + ' | ' + pageOn.slice(0, 300)],
+      ['export: turned off in the menu', /: off$/.test(off.menu) && off.sel === '' && /without its 2 promise checks$/.test(offHtml.status) && /7/.test(pageOff) && !/wrongly/.test(pageOff), offHtml.status + ' | ' + pageOff.slice(0, 300)],
+      ['export: without them the bytes are those of the plain program', off.data === plain.data && off.data !== onWasm.data, off.data.length + ' ' + plain.data.length],
+      ['export: a program without promises says nothing about them', plain.status === 'Exported program.wasm', plain.status],
+      ['export: turned on again', /: on$/.test(back.menu) && back.data === onWasm.data, back.menu],
+    ];
+    for (const [label, ok, info] of both) {
+      if (ok) { passed++; console.log('PASS  ' + label); }
+      else { failed++; console.log('FAIL  ' + label + '\n      ' + info); }
+    }
   }
   await browser.close();
   console.log('\n' + passed + '/' + (passed + failed) + ' ensures tests passed');
