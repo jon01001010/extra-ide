@@ -330,7 +330,15 @@ const TESTS = [
     ['null for a str?', 'fn g(s: str?) str ensures result != "none" { return s ?? "none" }', /^✗ g\(null\) — .*s = null$/],
     ['await', 'fn g(x: int) int ensures result > 0 { await sleep(5000)\n return x }', /^✗ g\(0\) — /],
     ['await, promises that hold', 'fn g(x: int) int ensures result == x { await sleep(5000)\n return x }', /^✓ g — kept its promises with 1000 inputs$/],
-    ['a region', 'fn g(r: region int) ensures r[0] == 0 { }', /^– g — not tested: no values can be made up yet for r, which is a region of int$/],
+    ['a region', 'fn g(r: region int) ensures r[0] == 0 { }', /^✗ g\(\[1\]\) — g broke its promise: r\[0\] == 0/],
+    ['a region of u8 keeps to its values', 'fn g(r: region u8) int ensures result < 200 { return r[0] }', /^✗ g\(\[200\]\) — /],
+    ['a region of i8', 'fn g(r: region i8) int ensures result > -100 { return r[0] }', /^✗ g\(\[-1\d\d\]\) — /],
+    ['a region of num', 'fn g(r: region num) num ensures result < 50.0 { return r[r.length - 1] }', /^✗ g\(\[5\d(\.\d+)?\]\) — /],
+    ['a region of structs', 'struct Foe { x: int, hp: u8, on: bool }\nfn g(r: region Foe) int ensures result != 7 { for (let i = 0; i < r.length; i++) { if (r[i].on && r[i].hp == 200) { return 7 } }\n return 0 }', /^✗ g\(\[\{x: 0, hp: 200, on: true\}\]\) — /],
+    ['the length of a region', 'fn g(r: region int) int ensures result < 5 { return r.length }', /^✗ g\(\[0, 0, 0, 0, 0\]\) — /],
+    ['outside a region', 'fn g(r: region int, i: int) int requires i >= 0 && i <= r.length ensures true { return r[i] }', /^✓ g — kept its promises with \d+ inputs; \d+ stopped, like g\(\[.*\], \d\): /],
+    ['two regions', 'region keep: int[4]\nfn g(a: region int, b: region int) requires a.length == b.length ensures a[0] == b[0] { for (let i = 0; i < a.length; i++) { a[i] = b[i] } }', /^✓ g — kept/],
+    ['a region of another file', '//// file: main.emit\nimport lib\nregion fs: lib.P[3]\nexport fn run() { lib.g(fs) }\n//// file: lib.emit\npublic struct P { x: f32, y: f32 }\npublic fn g(r: region P) ensures r[0].x == 0.0 { }', /^✗ (lib\.)?g\(\[\{x: 1, y: 0\}\]\) — /],
     ['other files', '//// file: main.emit\nimport lib\nexport fn run() { lib.g(1) }\n//// file: lib.emit\npublic fn g(x: int) int ensures result > 0 { return x }', /^✗ (lib\.)?g\(0\) — g broke its promise: result > 0 \(lib\.emit, line 1\)/],
   ];
   for (const [label, src, want] of TESTED) {

@@ -412,7 +412,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>ensures</code> is checked at every <code>return</code>. <code>result</code> is the returned value, and a parameter means the value it had when the function was called. A function that throws gives no result, so nothing is checked then.</p>
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
-<p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there. Functions that take a region are not tested yet.</p>
+<p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code> and <code>result</code> are ordinary names.</p>
 
@@ -3409,6 +3409,9 @@ function _rgLower(ast){
     for(var k in x){if(k==='loc')continue;var v=x[k];if(v&&typeof v==='object')scan(v)}
   })(body);
   if(!has)return;
+  if(_clauseTest)body.slice().forEach(function(n){ /* a region of its own for each region parameter, filled by the test */
+    if(n.clauses)n.params.forEach(function(p,i){var t=_rgParamElem(p.type);if(t)body.push(new RegionDecl('$t:'+n.name+':'+i,t,new IntLiteral('8',n.loc),n.loc))});
+  });
   var entry=ast.rgEntry||{path:'main.emit',name:'main'};
   function fail(msg,loc){throw new Error((loc&&loc.file?loc.file+':':'')+(loc?(loc.line||1)+':'+(loc.col||1)+': ':'')+msg)}
   function src(n){return n.modName||n.name}
@@ -11047,7 +11050,47 @@ function _tpImports(r){
   return o;
 }
 var _TP_ELEM={arr:'int',numarr:'num',strarr:'str'};
+// Regions: a function gets one by the address of its record (start, length, frozen, id), so the test compile has a
+// hidden region of 8 elements for each region parameter ($t:name:i). Here its content is a list of elements, each
+// a list of its plain values. Two region parameters are always two regions.
+var _tpRg=new Map(); /* 'region<T>' → its plain values: [{name, type, offset}] */
+function _tpRegions(r){
+  _tpRg=new Map();
+  const at={},m=r.imports.regionMeta?JSON.parse(r.imports.regionMeta):{regions:[]};
+  for(const g of m.regions)if(g.name.startsWith('$t:'))at[g.name]=g;
+  for(const f of r.ast.body)if(f.clauses)f.params.forEach((p,i)=>{
+    const g=at['$t:'+f.name+':'+i];if(!g)return;
+    (f.tpAt=f.tpAt||{})[i]=g;
+    const v=[];
+    if(!g.elem.struct)v.push({name:'',type:g.elem,offset:0});
+    else for(const x of g.elem.fields)for(let k=0;k<(x.count||1);k++)v.push({name:x.name+(x.count?'['+k+']':''),type:x.type,offset:x.offset+k*x.size});
+    _tpRg.set(p.type,v);
+  });
+}
+var _tpKind=t=>_RG_SCALAR[t].kind;
+function _tpFit(v,t){ /* v as it can be kept in a value of type t */
+  const s=_RG_SCALAR[t];
+  return s.kind==='int'?(t[0]==='u'?BigInt.asUintN:BigInt.asIntN)(s.size*8,v):t==='f32'?Math.fround(v):v;
+}
+function _tpFill(g,list,vals){
+  const d=new DataView(_wasmMem.buffer);
+  d.setUint32(g.desc+4,list.length,true);
+  list.forEach((e,i)=>vals.forEach((x,k)=>{
+    const a=g.base+i*g.elemSize+x.offset,v=e[k],n=_RG_SCALAR[x.type].size;
+    if(_tpKind(x.type)==='num')n===4?d.setFloat32(a,v,true):d.setFloat64(a,v,true);
+    else if(n===8)d.setBigInt64(a,v,true);
+    else n===4?d.setInt32(a,Number(v),true):n===2?d.setInt16(a,Number(v),true):d.setInt8(a,Number(v));
+  }));
+  return g.desc;
+}
 function _tpShow(v,t){
+  const rg=_tpRg.get(t);
+  if(rg)return'['+v.map(e=>{
+    const w=e.map((x,k)=>_tpShow(x,_tpKind(rg[k].type)));
+    if(!rg[0].name)return w[0];
+    const l=w.map((x,k)=>rg[k].name+': '+x),some=l.length>6?l.filter((x,k)=>!/^(0|false)$/.test(w[k])):l;
+    return'{'+some.join(', ')+(some.length<l.length?(some.length?', ':'')+'the rest 0':'')+'}';
+  }).join(', ')+']';
   if(_TP_ELEM[t])return'['+v.map(x=>_tpShow(x,_TP_ELEM[t])).join(', ')+']';
   if(t==='js')return typeof v==='object'&&v?JSON.stringify(v):typeof v==='string'?JSON.stringify(v):String(v);
   if(v===null)return'null';
@@ -11074,7 +11117,7 @@ async function _tpCall(t,f,args){
     _wasmMem=inst.exports.memory;
     const bad=_emitInitRun(inst);
     if(bad)return{kind:'stop',msg:bad};
-    const sent=args.map((v,i)=>_tpArg(v,f.params[i].type.replace('js?','js')));
+    const sent=args.map((v,i)=>f.tpAt&&f.tpAt[i]?_tpFill(f.tpAt[i],v,_tpRg.get(f.params[i].type)):_tpArg(v,f.params[i].type.replace('js?','js')));
     if(!f.isAsync)_emitCallExport(inst,f.name,sent);
     else{
       const sc=_scopeEnter(true);let timer;
@@ -11110,12 +11153,17 @@ function _tpPools(prog,f){
   };
   scan(f.body);(f.clauses||[]).forEach(c=>scan(c.expr));scan(prog.body.filter(x=>x!==f));
   const int=[...I],num=[...N],str=[...T],list=(p,more)=>[[],...p.slice(0,12).map(v=>[v]),[p[0],p[0]],[p[1],p[2],p[3]],[p[3],p[2],p[1]],...more];
-  return{int,num,str,bool:[false,true],'str?':[null,...str],arr:list(int,[[1n,2n,3n,4n,5n],[max,1n],[-max-1n,-1n]]),numarr:list(num,[[1.5,2.5],[1e300,1e300]]),strarr:list(str,[]),
+  const pool={int,num,str,bool:[false,true],'str?':[null,...str],arr:list(int,[[1n,2n,3n,4n,5n],[max,1n],[-max-1n,-1n]]),numarr:list(num,[[1.5,2.5],[1e300,1e300]]),strarr:list(str,[]),
     js:[null,undefined,0,1,-1,1.5,NaN,'','a','abc','12',true,false,[],[1],[1,2,3],['a','b'],{},{x:1},{x:1,y:2},{name:'a'},[{x:1}]]};
+  for(const [t,vals] of _tpRg)pool[t]=[[1,0],[1,1],[1,2],[1,3],[1,4],[1,8],[1,9],[2,0],[2,1],[2,3],[3,1],[3,8],[5,1],[8,0]].map(([n,k])=>
+    Array.from({length:n},(_,i)=>vals.map(x=>{const p=pool[_tpKind(x.type)];return _tpFit(p[(k+(k?i:0))%p.length],x.type)})));
+  return pool;
 }
 function _tpRandom(rnd,t,pool){
   const any=p=>p[Math.floor(rnd()*p.length)];
   if(t==='js'||rnd()<0.35)return any(pool[t]);
+  const rg=_tpRg.get(t);
+  if(rg)return Array.from({length:1+Math.floor(rnd()**1.5*8)},()=>rg.map(x=>_tpFit(_tpRandom(rnd,_tpKind(x.type),pool),x.type)));
   if(_TP_ELEM[t]){const l=[];for(let i=Math.floor(rnd()**1.5*9);i>0;i--)l.push(_tpRandom(rnd,_TP_ELEM[t],pool));return l}
   if(t==='bool')return rnd()<0.5;
   if(t==='int'){ /* small ones as often as large ones */
@@ -11128,6 +11176,15 @@ function _tpRandom(rnd,t,pool){
   return s;
 }
 function* _tpSmaller(v,t){
+  const rg=_tpRg.get(t);
+  if(rg){
+    for(let n=v.length-1;n>0;n>>=1)for(let i=0;i<v.length;i+=n)if(n<v.length)yield v.slice(0,i).concat(v.slice(i+n));
+    for(let i=0;i<v.length;i++)for(let k=0;k<rg.length;k++)for(const x of _tpSmaller(v[i][k],_tpKind(rg[k].type))){
+      if(!Object.is(_tpFit(x,rg[k].type),x))continue;
+      const w=v.map(e=>e.slice());w[i][k]=x;yield w;
+    }
+    return;
+  }
   if(t==='js'){for(const x of [null,0,'',false,[],{}]){if(JSON.stringify(x)===JSON.stringify(v)&&typeof x===typeof v)return;yield x}return}
   if(t==='str?'){if(v===null)return;yield null;t='str'}
   if(_TP_ELEM[t]){
@@ -11152,11 +11209,15 @@ function* _tpSmaller(v,t){
   if(v===0)return;
   yield 0;if(v<0)yield -v;
   if(!isFinite(v)){yield v>0?1e300:-1e300;return}
-  if(Math.trunc(v)!==v)yield Math.trunc(v);
-  for(let d=v/2,i=0;i<60&&d!==0;d/=2,i++)if(Math.abs(v-d)<Math.abs(v)&&(Number.isInteger(v-d)||i<4))yield v-d;
+  if(!Number.isInteger(v)){ /* a whole number, or one with fewer digits */
+    yield Math.trunc(v);yield Math.round(v);
+    for(let k=1;k<16;k++){const x=Number(v.toPrecision(k));if(String(x).length<String(v).length)yield x}
+    return;
+  }
+  for(let d=v/2,i=0;i<60&&d!==0;d/=2,i++)if(Math.abs(v-d)<Math.abs(v)&&Number.isInteger(v-d))yield v-d;
 }
 async function _tpOne(t,f){
-  const ps=f.params.map(p=>({name:p.name,type:p.type.replace('js?','js')})),name=f.modName||f.name,no=ps.find(p=>!/^(int|num|str\??|bool|js|(num|str)?arr)$/.test(p.type)),res={name,tried:0,ok:0,no:0,stop:0,outside:0};
+  const ps=f.params.map(p=>({name:p.name,type:p.type.replace('js?','js')})),name=f.modName||f.name,no=ps.find(p=>!/^(int|num|str\??|bool|js|(num|str)?arr)$/.test(p.type)&&!_tpRg.has(p.type)),res={name,tried:0,ok:0,no:0,stop:0,outside:0};
   if(f.isAsync&&!_jspiOk())return Object.assign(res,{skip:'this browser has no await in WebAssembly'});
   if(no)return Object.assign(res,{skip:"no values can be made up yet for "+no.name+', which is '+'a '+no.type.replace(/^region<(.*)>$/,'region of $1')});
   const pool=_tpPools(t.r.ast,f);let seed=1;
@@ -11220,6 +11281,7 @@ function _promiseTest(source){
   _clauseTest=true;
   try{r=compile(source,'wasm32')}finally{_clauseTest=false}
   if(r.errors.length)throw new Error(r.errors[0]);
+  _tpRegions(r);
   const t={r,breath:performance.now(),mod:new WebAssembly.Module(r.wasm)},mem=_wasmMem,out=document.getElementById('tab-output'),aside=document.createElement('div');
   if(out){out.id='';aside.id='tab-output';aside.style.display='none';document.body.appendChild(aside)} /* messages of the runtime */
   const done=()=>{if(t.off)return;t.off=true;_tpNow=null;if(out){aside.remove();out.id='tab-output'}_wasmMem=mem};
