@@ -280,7 +280,12 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       fields of a struct and through functions. two names can be one region, so a write to
       r[i] may change a[i]. after js or a loop it can be anything again, unless an
       invariant says so: invariant a[0] == 2. 1538 random programs, none wrong.
-  [ ] what is in a list, and its length. still any value. a list never stops: outside 0.
+  [x] what is in a list, and its length. still any value. a list never stops: outside 0.
+      jan 2. length, items, push, pop, and loops that copy, filter or build a list. two
+      names can be one list. after js it can be anything. a wrong proof was found with
+      two indexes above 2^53 that js rounds to one place, and fixed. still unproven: a
+      promise about every item of a list, unless an invariant names the item. also fixed:
+      the message of a broken promise froze the page when a list was billions long.
   [ ] leaving out the check of a proved index, which makes loops faster. a wrong proof
       here touches wrong memory, so: last, off unless asked for, and only with every
       planted fault found.

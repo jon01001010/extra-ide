@@ -214,6 +214,8 @@ Found by running step 1 on headers with clauses in them:
 
 **Texts.** `_pvTexts`: a text is an id (equal texts have equal ids) and a length. `length`, `==`, `+`, `s[i]` and a few methods are known, by the length of the result and when it is the same text. Half an emoji changes when a js text becomes a `str`, its length doesn't (`from`). Not counted: js that changes `String.prototype`, and running out of string memory. `run-prove.js` tries every fact against js; a new method needs to be in that test.
 
+**Lists.** `_pvLists`: each change is a node in `st.mem`, next to what is written to regions; `length` and `item` walk back through them. `same` says when two names can be one list: a new list is never an older one, two that came in may be the same. Outside is 0, writing there makes it longer, js rounds an index from 2^53 on. A list is taken to be shorter than 2^32 - 1. What isn't followed (js, a list from a variable outside) forgets all lists. A loop that only changes lists forgets lists and keeps regions, and the other way round (`forget`).
+
 **Calls.** A call is followed. Where that fails (it calls itself, or has an open loop) `trust` has it taken by its promise. An import with a promise always is: `import fn f(n: int) int from "js" ensures result > 0` becomes a function `f` that calls the import `f$js`. A plain import with a result type is made the same way since Jan 1, to turn the value into that type; `void` and `js` ones are left as they are. An `int` keeps a js object as a handle.
 
 - an import gives back any value of its type. `abs min max` on ints are described exactly. Imports in `_PV_PURE` give the same unknown for the same arguments. Imports that aren't in `_PV_QUIET` may change every variable outside the function.

@@ -417,7 +417,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
 <p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there.</p>
-<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; some loops, lists, most methods of a text and what depends on the exact digits of a num can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has a loop that isn't worked out, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. Emit works simple loops out by itself. Another loop needs an <code>invariant</code>: something that is true before every turn and after the last one, such as <code>while (i &lt; n) invariant i &gt;= 0 &amp;&amp; i &lt;= n { … }</code>. It goes between the <code>)</code> and the <code>{</code> of a <code>while</code> or <code>for</code>, and there can be several. It is checked at every turn while the program runs. The proof shows that it holds at the start and that no turn can break it; after the loop, only the invariant is known. The answers also stand beside the line numbers until the text changes. It names a promise that says nothing, such as <code>ensures true</code>. For regions it says when every index is inside, or where one may not be, and it knows what was written: after <code>a[i] = 5</code>, <code>a[i]</code> is 5, until JS or a loop may have changed it. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
+<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; some loops, promises about every item of a list, most methods of a text and what depends on the exact digits of a num can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has a loop that isn't worked out, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. Emit works simple loops out by itself. Another loop needs an <code>invariant</code>: something that is true before every turn and after the last one, such as <code>while (i &lt; n) invariant i &gt;= 0 &amp;&amp; i &lt;= n { … }</code>. It goes between the <code>)</code> and the <code>{</code> of a <code>while</code> or <code>for</code>, and there can be several. It is checked at every turn while the program runs. The proof shows that it holds at the start and that no turn can break it; after the loop, only the invariant is known. The answers also stand beside the line numbers until the text changes. It names a promise that says nothing, such as <code>ensures true</code>. For regions it says when every index is inside, or where one may not be, and it knows what was written: after <code>a[i] = 5</code>, <code>a[i]</code> is 5, until JS or a loop may have changed it. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code>, <code>invariant</code> and <code>result</code> are ordinary names.</p>
 
@@ -2015,6 +2015,7 @@ _JS_CONV_IMPORTS.__arrJs=[[['a','int']],'js'];      // Emit array → a new JS a
 _JS_CONV_IMPORTS.__arrStr=[[['a','int']],'str'];    // Emit array → "1,2,3" (operand of str + …)
 _JS_CONV_IMPORTS.__arrJsS=_JS_CONV_IMPORTS.__arrJs;   // the same for a strarr: every element is a string
 _JS_CONV_IMPORTS.__arrStrS=_JS_CONV_IMPORTS.__arrStr;
+_JS_CONV_IMPORTS.__arrShow=_JS_CONV_IMPORTS.__arrShowS=_JS_CONV_IMPORTS.__arrStr; // the start of it, for the message of a broken promise
 _jsConvFn=(function(f){return function(c){
   if(c.from==='strarr'){if(c.to==='js')return'__arrJsS';if(c.to==='str')return'__arrStrS'}
   if(c.from==='arr'||c.from==='numarr'){if(c.to==='js')return'__arrJs';if(c.to==='str')return'__arrStr'}
@@ -7169,18 +7170,19 @@ function _jsCallImport(name,outputLog){
       for(var i=0;i<n;i++)o[_readArg(i*2)]=_readArg(i*2+1);
       return(h===0n)?_handleFor(o):h;
     };
-    case'__jsShow':return function(h){ /* a value in the message of a broken promise */
-      var v=_handleVal(h),t;
-      try{t=JSON.stringify(v,function(k,x){return typeof x==='number'&&!isFinite(x)?String(x):x})}catch(e){}
-      t=String(t===undefined||typeof v==='number'?v:t);
-      return _writeStr(t.length>80?t.slice(0,77)+'...':t);
-    };
+    case'__jsShow':return function(h){return _writeStr(_showVal(_handleVal(h)))}; /* a value in the message of a broken promise */
     case'__strCat':return function(a,b){return _writeStr(_readStr(a)+_readStr(b))};
     case'__strOfInt':return function(x){var v=_handleLive(Number(x));return _writeStr(v===undefined?x.toString():String(v))};
     case'__strOfNum':return function(x){return _writeStr(String(x))};
     case'__strOfBool':return function(b){return _writeStr(b?'true':'false')};
   }
   return null;
+}
+function _showVal(v){
+  var t;
+  try{t=JSON.stringify(v,function(k,x){return typeof x==='number'&&!isFinite(x)?String(x):x})}catch(e){}
+  t=String(t===undefined||typeof v==='number'?v:t);
+  return t.length>80?t.slice(0,77)+'...':t;
 }
 function _jsExtraImport(name){
   switch(name){
@@ -8285,11 +8287,11 @@ function _emitCallback(fn,args,ret,name){
 // address of a string becomes the string.
 var _strAt=null; // the addresses of the program's strings, when it keeps strings in an arr
 function _arrToJs(id,s){var out=_arrVals(id,s);return out?_js_returnWrap(out):0n}
-function _arrVals(id,s){
+function _arrVals(id,s,most){
   var a=_arrGet(id);
   if(!a)return null;
   var out=[];
-  for(var i=0;i<a.length;i++){
+  for(var i=0,l=most?Math.min(a.length,most):a.length;i<l;i++){
     var v=a[i],n=null;
     if(typeof v==='bigint')n=Number(v);else if(typeof v==='number'&&Number.isInteger(v))n=v;
     if(n===null){out.push(v);continue}
@@ -8351,6 +8353,7 @@ function _emitExtraImport(name){
     case'__arrPop':return function(a){var x=_arrGet(a);return(x&&x.length)?_arrInt(x.pop()):0n};
     case'__arrPopN':return function(a){var x=_arrGet(a);return(x&&x.length)?(Number(x.pop())||0):0};
     case'__arrJs':case'__arrJsS':return function(a){return _arrToJs(a,name[7])};
+    case'__arrShow':case'__arrShowS':return function(a){return _writeStr(_showVal(_arrVals(a,name[9],100)))}; /* 100 are more than it shows */
     case'__arrStr':case'__arrStrS':return function(a){var v=_arrVals(a,name[8]);return _writeStr(v?String(v):'')};
   }
   return null;
@@ -10070,7 +10073,8 @@ function _clauseInto(fn,list){
   const A=TypeAnnotator.prototype,a0=A.a,annotate0=A.annotate,C=TypeChecker.prototype,cn0=C.cn;
   A.a=function(e){
     if(e&&e.type==='ShowExpr'){ /* a js value or a list, as text for the message */
-      this.a(e.operand);this.want(e.operand,'js');this.need('__jsShow');
+      const l=this.a(e.operand);e.list=/^(num|str)?arr$/.test(l)?l==='strarr'?'__arrShowS':'__arrShow':'';
+      if(e.list)this.need(e.list);else{this.want(e.operand,'js');this.need('__jsShow')}
       return e.exprType='str';
     }
     const c=e&&e.clause,t=a0.apply(this,arguments); /* ?? may turn e into another node */
@@ -10113,7 +10117,7 @@ function _clauseInto(fn,list){
       e.placed=false;this.places.push([at,this.currentCode.length,e]);
       return r;
     }
-    if(e&&e.type==='ShowExpr'){this.genExpr(e.operand,'int');this.jsImportCall('__jsShow');return}
+    if(e&&e.type==='ShowExpr'){this.genExpr(e.operand,'int');this.jsImportCall(e.list||'__jsShow');return}
     const f=e&&e.type==='CallExpr'&&!e.jsCall&&!e.arrOp&&e.callee.type==='IdentifierExpr'&&this.lookupFuncNode(e.callee.name),cs=this.calls;
     if(!f||!f.asks||!e.loc||cs.some(c=>c.e===e))return expr0.apply(this,arguments);
     const n=cs.length;
@@ -12627,7 +12631,7 @@ function _pvLit(m,a){ /* the text that is written in the program at this place, 
   return a+4+n<=d.at+d.size?new TextDecoder('utf-8',{ignoreBOM:true}).decode(m.bytes.subarray(q+4,q+4+n)):null;
 }
 function _pvSets(m,at,end,calm){
-  const b=m.bytes,ni=m.imports.length,num=p=>{let r=0,s=0,c;do{c=b[p++];r|=(c&127)<<s;s+=7}while(c&128);return r},locals=new Set(),globals=new Set(),seen=new Set(),reads=new Set(),readsG=new Set(),consts=new Set(),strs=new Set();let writes=false,was=[];
+  const b=m.bytes,ni=m.imports.length,num=p=>{let r=0,s=0,c;do{c=b[p++];r|=(c&127)<<s;s+=7}while(c&128);return r},locals=new Set(),globals=new Set(),seen=new Set(),reads=new Set(),readsG=new Set(),consts=new Set(),strs=new Set(),lists=new Set();let writes=false,writesR=false,writesL=false,was=[];
   const all=()=>m.globals.forEach((g,i)=>{if(g.mut)globals.add(i)});
   (function go(at,end,top){
     for(let p=at;p<end;p=_pvNext(b,p)){
@@ -12637,7 +12641,7 @@ function _pvSets(m,at,end,calm){
       else if(top&&op===0x23)readsG.add(num(p+1));
       else if(top&&op===0x42){let q=p+1,r=0n,s=0n,c;do{c=b[q++];r|=BigInt(c&127)<<s;s+=7n}while(c&128);consts.add(c&64?r-(1n<<s):r)}
       else if(op===0x24)globals.add(num(p+1));
-      else if(op>=0x36&&op<=0x3E)writes=true;
+      else if(op>=0x36&&op<=0x3E)writesR=true;
       else if(op===0x11){all();writes=true}
       else if(op===0x10){
         const f=num(p+1),name=f<ni&&m.imports[f].name,[x,y]=before;
@@ -12645,24 +12649,26 @@ function _pvSets(m,at,end,calm){
         if(name==='__jsGet'&&b[x]===0x41&&b[y]===0x10&&num(y+1)<ni&&m.imports[num(y+1)].name==='__jsFromStr'&&_pvLit(m,num(x+1))==='length')continue; /* s.length runs no other code */
         if(seen.has(f))continue;
         seen.add(f);
-        if(f<ni&&!_pvStill(m.imports[f]))writes=true;
+        if(f<ni&&_PV_LIST.test(name)){if(!/^newArray$|Len$|Get/.test(name))writesL=true}
+        else if(f<ni&&!_pvStill(m.imports[f]))writes=true;
         if(f>=ni)go(m.codes[f-ni].at,m.codes[f-ni].end);else if(!calm(m.imports[f]))all();
       }
     }
   })(at,end,true);
-  return{locals,globals,reads,readsG,consts,strs,writes};
+  return{locals,globals,reads,readsG,consts,strs,lists,writes,writesR,writesL};
 }
 // Invariants to try for a loop without one (or with one that says too little): what it changes compared with what it
 // doesn't, with the numbers in it and with the values from before it. They are only guesses: _pvTry throws out every
 // one that isn't true at the start or that a turn can break, until the rest holds together. Only those are used.
-// a, b: {l: local} {g: global} {c: number} {s: local, the length of this text} {was: one of those, before the loop}
+// a, b: {l: local} {g: global} {c: number} {s: local, the length of this text} {a: of this list} {was: one of those, before the loop}
 function _pvGuesses(may,types,gtypes){
   const out=[],int=x=>x===0x7E,V=[],W=[{c:0n},{c:1n}],have=new Set([0n,1n]);
   for(const l of may.locals)if(int(types[l]))V.push({l});
   for(const g of may.globals)if(int(gtypes[g]))V.push({g});
-  for(const l of may.reads)if(int(types[l])&&!may.locals.has(l))W.push({l});
+  for(const l of may.reads)if(int(types[l])&&!may.locals.has(l)&&!may.lists.has(l))W.push({l});
   for(const g of may.readsG)if(int(gtypes[g])&&!may.globals.has(g))W.push({g});
   for(const s of may.strs)if(!may.locals.has(s))W.push({s});
+  for(const a of may.lists)if(!may.locals.has(a))(may.writesL||may.writes?V:W).push({a});
   for(const c of may.consts)for(const x of [c,c+1n,c-1n])if(!have.has(x)&&x===BigInt.asIntN(64,x)){have.add(x);W.push({c:x})}
   V.length=Math.min(V.length,8);W.length=Math.min(W.length,16);
   for(const a of V){
@@ -12724,7 +12730,8 @@ function _pvFollow(m,T,h,fn,args,active){
     const any=()=>h.unknown({0x29:0x7E,0x2A:0x7D,0x2B:0x7C}[op]||(op>=0x30?0x7E:0x7F),mem.by||{why:'memory',loc});
     if(deep>400)return any();
     if(mem.pc!==undefined)return T.ite(mem.pc,read(mem.a,at,op,loc,deep+1),read(mem.b,at,op,loc,deep+1));
-    if(!mem.of)return any();
+    if(mem.list||mem.forget==='lists')return read(mem.of,at,op,loc,deep+1);
+    if(!mem.of||mem.forget)return any();
     const ls=_PV_LOAD[op],ss=_PV_STORE[mem.op],g=Math.max(ls,ss),rest=()=>read(mem.of,at,op,loc,deep+1);
     const d=ls<ss?T.bin('sub',at,mem.at):T.bin('sub',mem.at,at),off=T.rest(d,g); /* the smaller one - the bigger one */
     if(off===null||ls===ss&&off!==0){ /* they may overlap in any way */
@@ -12757,6 +12764,8 @@ function _pvFollow(m,T,h,fn,args,active){
     if(fi<ni){
       const f=m.imports[fi],known=h.texts&&h.texts(f,args,(k,op)=>read(st.mem,T.c(32,BigInt(_argBufBase+k*16+(op===0x2D?0:8))),op,null,0));
       if(known!==undefined)return known;
+      const list=h.lists&&h.lists(f,args,st,calls[calls.length-1]&&calls[calls.length-1].loc);
+      if(list){steps+=200;return list.r} /* each change of a list makes all after it slower to follow */
       const r=h.call(f,args,calls[calls.length-1],st,calls[calls.length-2]);
       if(!_pvStill(f))st.mem={by:h.wrote&&h.wrote(f,calls[calls.length-1],calls[calls.length-2])};
       return r;
@@ -12818,9 +12827,10 @@ function _pvFollow(m,T,h,fn,args,active){
       st.locals=st.locals.map((v,i)=>may.locals.has(i)?h.unknown(types[i],why):v);
       st.globals=st.globals.map((v,i)=>may.globals.has(i)?h.unknown(m.globals[i].type,why):v);
       if(may.writes)st.mem={by:why};
+      else{if(may.writesR)st.mem={of:st.mem,forget:'regions',by:why};if(may.writesL)st.mem={of:st.mem,forget:'lists',by:why}}
     };
     const holds=(f,c)=>{
-      const v=(r,s)=>r.was?v(r.was,f.from):r.c!==undefined?T.c(64,r.c):r.s!==undefined?h.len(s.locals[r.s]):r.l!==undefined?s.locals[r.l]:s.globals[r.g],a=v(c.a,st),was=v(c.a,f.from);
+      const v=(r,s)=>r.was?v(r.was,f.from):r.c!==undefined?T.c(64,r.c):r.s!==undefined?h.len(s.locals[r.s]):r.a!==undefined?h.listLen(s,s.locals[r.a]):r.l!==undefined?s.locals[r.l]:s.globals[r.g],a=v(c.a,st),was=v(c.a,f.from);
       if(c.u)return T.cmp('eq',T.bin('sub',a,was),T.bin('mul',T.c(64,c.k),T.bin('sub',v(c.u,st),v(c.u,f.from))));
       const t=T.cmp(c.op,c.more?T.bin('add',a,T.c(64,c.more)):a,v(c.b,st));
       return c.or?T.or(t,T.cmp('eq',a,was)):t;
@@ -12829,13 +12839,13 @@ function _pvFollow(m,T,h,fn,args,active){
       if(!f.from){
         f.from=copy(st);
         if(!g.list){let end=f.at;for(let deep=0;;end=_pvNext(b,end)){const op=b[end];if(op>=2&&op<=4)deep++;else if(op===0x0B&&!deep--)break}
-          f.may=_pvSets(m,f.at,end,h.calm);g.list=_pvGuesses(f.may,type.params.concat(code.locals),m.globals.map(g=>g.type))}
+          f.may=_pvSets(m,f.at,end,h.calm);for(const l of f.may.reads)if(!f.may.locals.has(l)&&h.isList&&h.isList(st.locals[l]))f.may.lists.add(l);g.list=_pvGuesses(f.may,type.params.concat(code.locals),m.globals.map(g=>g.type))}
       }
       for(const c of g.list)h.guessed(g,c,T.and(st.pc,T.not(holds(f,c))));
     };
     while(frames.length){
       if(dead())skip();
-      if(++steps>200000)throw _pvWhy('it is too long');
+      if(++steps>200000){const l=frames.find(f=>f.turns);throw l?Object.assign(_pvWhy('this loop is too long',l.loc),{loopAt:l.at}):_pvWhy('it is too long')}
       opAt=p;
       const op=b[p++];
       let x,y,z;
@@ -13040,6 +13050,106 @@ async function _pvOne(p,t,f,o){
       rely(k);
     }
   }
+}
+// ── lists ──
+// What happens to lists goes into the same chain as what is written to regions (st.mem), so ways that meet and code
+// that isn't followed are dealt with there. Nodes: {list:'new', id, n} {list:'set', id, i, v, num} {list:'pop', id, n: the
+// length before}. As at run time: outside a list there is 0, writing there makes it longer, a num that is nan is read as
+// 0. A list is taken to be shorter than 2^32 - 1, the most js can hold. Only lists that were made here or came in are known; a write to any other one may have been to all of them.
+var _PV_LIST=/^(newArray|setItem|setNumItem|__arr(Len|Get|GetN|Set|SetN|Push|PushN|Pop|PopN))$/;
+function _pvLists(T,N,blurs,unknown,idling){
+  const c=v=>T.c(64,BigInt(v)),eq=(a,b)=>T.cmp('eq',a,b),lt=(a,b)=>T.cmp('lt_s',a,b),le=(a,b)=>T.cmp('le_s',a,b),imp=(a,b)=>T.or(T.not(a),b),both=T.and,ids=new Map(),lens=[],items=[];let fresh=0;
+  const MOST=c(2**32-1),near=i=>both(lt(i,c(2**53)),lt(c(-(2**53)),i)),inside=i=>both(le(c(0),i),lt(i,MOST)); /* an index, for js */
+  const fine=id=>{if(ids.has(id))return true;const k=T.parts(id);return!!k&&fine(k[1])&&fine(k[2])};
+  const same=(a,b)=>{
+    if(a===b)return T.tt;
+    let k=T.parts(a);if(k)return T.ite(k[0],same(k[1],b),same(k[2],b));
+    k=T.parts(b);if(k)return same(b,a);
+    return ids.get(a)==='new'||ids.get(b)==='new'?T.ff:eq(a,b);
+  };
+  const input=(mem,type)=>{ /* something about a list as it was at mem; at the start it is part of what comes in */
+    if(mem.by||idling())return unknown(type,Object.assign({why:'list'},mem.by));
+    return T.v('L'+fresh++,64);
+  };
+  const memo=(mem,key,f)=>{const m=mem.lists=mem.lists||new Map();if(!m.has(key))m.set(key,f());return m.get(key)};
+  const base=(mem,id,f)=>{const k=T.parts(id);return k?T.ite(k[0],f(k[1]),f(k[2])):null};
+  const length=(mem,id)=>memo(mem,'n'+T.id(id),()=>{
+    if(mem.pc!==undefined)return T.ite(mem.pc,length(mem.a,id),length(mem.b,id));
+    if(mem.list){
+      const s=same(mem.id,id),old=()=>length(mem.of,id);
+      if(T.isFalse(s))return old();
+      if(mem.list==='new')return T.ite(s,mem.n,old());
+      if(mem.list==='pop')return T.ite(s,T.ite(lt(c(0),mem.n),T.bin('sub',mem.n,c(1)),mem.n),old());
+      const n=old(),i=mem.i;
+      return T.ite(both(s,both(inside(i),le(n,i))),T.bin('add',i,c(1)),n);
+    }
+    if(mem.of&&mem.forget!=='lists')return length(mem.of,id);
+    return base(mem,id,x=>length(mem,x))||(()=>{
+      const v=input(mem,0x7E);
+      N.tell(v,()=>[le(c(0),v),lt(v,MOST)]);
+      for(const o of lens.filter(o=>o.mem===mem))N.pair(v,o.v,()=>imp(eq(id,o.id),eq(v,o.v)));
+      lens.push({mem,id,v});return v;
+    })();
+  });
+  const item=(mem,id,i,num)=>memo(mem,'i'+num+T.id(id)+T.id(i),()=>{
+    if(mem.pc!==undefined)return T.ite(mem.pc,item(mem.a,id,i,num),item(mem.b,id,i,num));
+    if(mem.list){
+      const s=same(mem.id,id),old=()=>item(mem.of,id,i,num);
+      if(T.isFalse(s))return old();
+      if(mem.list==='new')return T.ite(s,c(0),old());
+      if(mem.list==='pop')return T.ite(both(s,both(lt(c(0),mem.n),eq(i,T.bin('sub',mem.n,c(1))))),c(0),old());
+      const here=eq(i,mem.i),hit=both(s,here);
+      const far=T.isTrue(here)?T.ff:both(s,both(T.not(near(i)),T.not(near(mem.i)))); /* js may round both to one place */
+      if(T.isFalse(hit)&&T.isFalse(far))return old();
+      let v=mem.v;
+      if(mem.num!==num)v=unknown(0x7E,{why:'list'});
+      else if(num)v=T.ite(T.or(N.nan(v),eq(T.bin('shl',v,c(1)),c(0))),c(0),v); /* nan and -0 */
+      return T.ite(hit,v,T.isFalse(far)?old():T.ite(far,unknown(0x7E,{why:'list'}),old()));
+    }
+    if(mem.of&&mem.forget!=='lists')return item(mem.of,id,i,num);
+    return base(mem,id,x=>item(mem,x,i,num))||(()=>{
+      const v=input(mem,num?0x7C:0x7E),n=length(mem,id);
+      N.tell(v,()=>[imp(both(inside(i),le(n,i)),eq(v,c(0)))].concat(num?[T.not(N.nan(v)),T.cmp('ne',v,c(-(1n<<63n)))]:[]));
+      for(const o of items.filter(o=>o.mem===mem&&o.num===num).slice(-12))N.pair(v,o.v,()=>imp(both(eq(id,o.id),eq(i,o.i)),eq(v,o.v)));
+      items.push({mem,id,i,num,v});return v;
+    })();
+  });
+  const forget=(st,by)=>{st.mem={of:st.mem,forget:'lists',by}};
+  return{fine,
+    len:(st,id)=>fine(id)?length(st.mem,id):null,
+    param:(i,v)=>{ids.set(v,'in');return v},
+    // for a model: the lists that came in. Short ones, and not one list twice, if there is a choice
+    wish:(ps,ints)=>{let w=T.tt;if(ps.length)for(const v of ints)w=both(w,both(lt(c(-100),v),lt(v,c(100))));ps.forEach((p,k)=>{for(const o of lens)if(!o.mem.by)w=both(w,le(o.v,c(12)));ps.slice(0,k).forEach(q=>{w=both(w,T.not(eq(p,q)))})});if(ps.length)for(const o of items)if(!o.mem.by)w=both(w,T.or(inside(o.i),eq(o.v,c(0))));return w},
+    show:(model,p,type)=>{
+      const at=t=>BigInt.asIntN(64,T.valueOf(t,model)),me=at(p),l=lens.find(o=>!o.mem.by&&at(o.id)===me),n=l?Number(at(l.v)):0;
+      if(n>1e4)return;
+      const a=new Array(n).fill(type==='arr'?0n:0);
+      for(const o of items)if(!o.mem.by&&at(o.id)===me&&o.num===(type==='numarr')){const i=Number(at(o.i));if(i>=0&&i<n)a[i]=o.num?_pvNum(64,BigInt.asUintN(64,at(o.v))):at(o.v)}
+      return a;
+    },
+    twice:(model,ps)=>{const v=ps.map(p=>T.valueOf(p,model)),i=v.findIndex((x,k)=>v.indexOf(x)<k);return i<0?null:[v.indexOf(v[i]),i]},
+    // → {r: the result}, or undefined: not about lists
+    call:(i,as,st,loc)=>{
+      if(!_PV_LIST.test(i.name))return;
+      const name=i.name,num=/N$|Num/.test(name),id=as[0];
+      if(name==='newArray'){
+        const v=T.val(id);if(v===null||v<0n||v>1000000n)return;
+        const a=unknown(0x7E,{why:'list'});ids.set(a,'new');st.mem={of:st.mem,list:'new',id:a,n:id};return{r:a};
+      }
+      const known=fine(id),any=()=>unknown(num?0x7C:0x7E,{why:'list',loc});
+      const write=n=>{st.mem=Object.assign({of:st.mem,id},n)};
+      if(/Len$/.test(name))return{r:known?length(st.mem,id):any()};
+      if(/Get/.test(name))return{r:known?item(st.mem,id,as[1],num):any()};
+      if(!known){forget(st,{why:'list',loc});return{r:/Pop/.test(name)?any():undefined}}
+      const n=/Pop|Push/.test(name)?length(st.mem,id):null;
+      if(/Pop/.test(name)){
+        const r=T.ite(lt(c(0),n),item(st.mem,id,T.bin('sub',n,c(1)),num),c(0));
+        write({list:'pop',n});return{r};
+      }
+      if(n)st.pc=both(st.pc,lt(n,MOST)); /* js stops there */
+      write({list:'set',num,i:n||as[1],v:as[as.length-1]});
+      return{r:undefined};
+    }};
 }
 // ── texts ──
 // A text is {id, len}: id stands for what is in it (two texts are equal when their ids are), len is its .length. Texts
@@ -13292,7 +13402,7 @@ function _pvNums(T,unknown,once){
       for(const k of new Set([...K,0,1,-1]))if(I(k))l.push(imp(T.cmp('le_s',i,T.c(i.w,BigInt(k))),le(z,n(k))),imp(T.cmp('ge_s',i,T.c(i.w,BigInt(k))),le(n(k),z)));
       return l;
     });
-  return{made,ONE,tell:(z,f)=>about.set(z,f),pair:(a,b,f)=>pairs.push([a,b,f]),isNum:x=>T.not(nan(x)),
+  return{made,ONE,tell:(z,f)=>about.set(z,f),pair:(a,b,f)=>pairs.push([a,b,f]),nan,isNum:x=>T.not(nan(x)),
     float:(op,as,loc)=>{
       as.forEach(see);
       if(op==='sub')return whole2('sub',as[0],as[1],F.add(as[0],neg(as[1]),loc),loc);
@@ -13351,17 +13461,18 @@ async function _pvTry(p,t,f,o,trust,guess){
     if(t.off)throw _TP_OFF;
     return a;
   },fn=p.r.functions.findIndex(x=>x.name===f.name),type=p.m.funcs[fn],res={name:f.modName||f.name,f};
-  const blurs=new Map(),claims=new Map(),stops=new Map(),same=new Map();let taken=T.ff,fresh=0;
+  const blurs=new Map(),claims=new Map(),stops=new Map(),same=new Map();let taken=T.ff,fresh=0,idling=false;
   const W=t=>t===0x7E||t===0x7C?64:32;
   const unknown=(type,why)=>{const v=T.v('u'+fresh++,W(type));blurs.set(v,why);return v};
   const once=(key,make)=>{if(!same.has(key))same.set(key,make());return same.get(key)};
-  const N=_pvNums(T,unknown,once),X=_pvTexts(T,N,p.m,blurs,unknown,once),records=new Map();let indexes=0,idling=false; /* address of a region's record → its length, -1 = any */
+  const N=_pvNums(T,unknown,once),X=_pvTexts(T,N,p.m,blurs,unknown,once),A=_pvLists(T,N,blurs,unknown,()=>idling),records=new Map();let indexes=0; /* address of a region's record → its length, -1 = any */
   const params=type.params.map((w,i)=>{
     const q=f.params[i];
     if(q.type==='int')return T.v('p'+i,64);
     if(q.type==='bool')return T.b2i(T.bv('p'+i));
     if(q.type==='num')return T.v('p'+i,64);
     if(q.type==='str')return X.param(i);
+    if(/^(num|str)?arr$/.test(q.type))return A.param(i,T.v('p'+i,64));
     const v=unknown(w,{why:'param',name:q.name,type:q.type});
     if(/^region</.test(q.type))records.set(v,-1);
     return v;
@@ -13375,7 +13486,7 @@ async function _pvTry(p,t,f,o,trust,guess){
   for(const q of trust.values())q.result=(w,loc)=>unknown(w,{why:'call',loc,name:q.name,promise:q.promise});
   const tries=[];
   const h={
-    trust,guess,fits:N.fits,texts:(i,as,arg)=>X.call(i,as,arg),len:p=>X.at(p).len,
+    trust,guess,fits:N.fits,texts:(i,as,arg)=>X.call(i,as,arg),len:p=>X.at(p).len,isList:A.fine,lists:(i,as,st,loc)=>A.call(i,as,st,loc),listLen:(s,id)=>A.len(s,id)||unknown(0x7E,{why:'list'}),
     index:()=>{if(!idling)indexes++},
     wrote:(i,at,from)=>{const l=(from&&/\$js(\(\))?$/.test(_pvName(at&&at.loc&&at.loc.e))?from:at||{}).loc;return i.mod==='std'?null:{why:'js',loc:l,varies:'region',name:/^__await/.test(i.name)?'other code, while it waits,':_pvName(l&&l.e)||i.name}},
     // A length never changes while a program runs, and nothing is frozen where no freeze is written.
@@ -13437,7 +13548,7 @@ async function _pvTry(p,t,f,o,trust,guess){
     },
   };
   _pvExec(p.m,T,h,fn,params);
-  const strs=f.params.map((q,i)=>q.type==='str'?i:-1).filter(i=>i>=0),args=model=>{const shown=X.show(model,strs);return f.params.map((q,i)=>q.type==='int'?BigInt.asIntN(64,model.get('p'+i)||0n):q.type==='bool'?!!model.get('p'+i):q.type==='num'?_pvNum(64,BigInt.asUintN(64,model.get('p'+i)||0n)):q.type==='str'?shown[strs.indexOf(i)]:undefined)};
+  const strs=f.params.map((q,i)=>q.type==='str'?i:-1).filter(i=>i>=0),args=model=>{const shown=X.show(model,strs);return f.params.map((q,i)=>q.type==='int'?BigInt.asIntN(64,model.get('p'+i)||0n):q.type==='bool'?!!model.get('p'+i):q.type==='num'?_pvNum(64,BigInt.asUintN(64,model.get('p'+i)||0n)):q.type==='str'?shown[strs.indexOf(i)]:/^(num)?arr$/.test(q.type)?A.show(model,params[i],q.type):undefined)};
   const own=T.not(taken);
   if(!T.isTrue(own)&&(await ask(own)).answer==='unsat')return Object.assign(res,{state:'none',why:'no input meets what it requires'});
   // the guessed invariants: what an input can break goes, and with what is left everything starts again
@@ -13460,7 +13571,7 @@ async function _pvTry(p,t,f,o,trust,guess){
   }
   // the promises, one by one; the worst answer counts
   const worse=(a,b)=>{const k=x=>['proved','unproven','unprovable','broken'].indexOf(x.state);return k(a)>k(b)?a:b};
-  const plain=f.params.every(q=>/^(int|bool|num|str)$/.test(q.type));
+  const ins=params.filter((v,i)=>/arr$/.test(f.params[i].type)),plain=f.params.every(q=>/^(int|bool|num|str|arr|numarr)$/.test(q.type));
   let all={state:'proved'};
   for(const c of claims.values()){
     const a=await ask(c.pc);
@@ -13470,15 +13581,16 @@ async function _pvTry(p,t,f,o,trust,guess){
     else{
       const in_=T.vars(c.pc).map(v=>blurs.get(v)).filter(Boolean),js=in_.find(b=>b.why==='js'),odd=js||in_.find(b=>b.why==='loop')||in_.find(b=>b.why==='call')||in_.find(b=>b.why!=='whole')||(strs.length?undefined:in_[0]);
       let out=null;
-      if(strs.length){const b=await solve(T.and(c.pc,X.lens(strs)),Object.assign({},o,{ms:1000}));if(t.off)throw _TP_OFF;if(b.answer==='sat')a.model=b.model} /* short texts, if they do it as well */
-      const texts=strs.length&&T.vars(c.pc).some(v=>/^[tl]\d/.test(v.k));
+      if(strs.length||ins.length){const b=await solve(T.and(c.pc,T.and(X.lens(strs),A.wish(ins,params.filter((v,i)=>f.params[i].type==='int')))),Object.assign({},o,{ms:1000}));if(t.off)throw _TP_OFF;if(b.answer==='sat')a.model=b.model} /* short texts and lists, if they do it as well */
+      const at=params.map((v,i)=>i).filter(i=>ins.includes(params[i])),pair=A.twice(a.model,ins),twins=pair&&pair.map(k=>at[k]);
+      const lists=ins.length&&T.vars(c.pc).some(v=>/^L\d/.test(v.k)||ins.includes(v)),texts=strs.length&&T.vars(c.pc).some(v=>/^[tl]\d/.test(v.k));
       if(plain&&args(a.model).every(v=>v!==undefined)){
         const v=args(a.model),d=await _tpCall(t,f.test,v);
         if(d.kind==='outside')out={msg:d.msg,v};
         if(d.kind==='broken'){const s={};await _tpSmallest(t,f.test,v,d,s);x={state:'broken',args:s.args,msg:s.msg,c}}
       }
       const weak=in_.find(b=>b.why==='loop'&&!b.open);
-      if(!x)x=js?{state:'unprovable',js,c}:{state:'unproven',why:!odd&&out?_pvText({state:'broken',name:res.name,f,args:out.v,msg:'this should break it, but that was not run: it uses '+out.msg+', which would really happen'}).text:!odd&&!plain?'there may be an input that breaks it':!odd&&texts?'it depends on what is in a text':!odd?'the solver and the run do not agree, which is a mistake in this page':
+      if(!x)x=js?{state:'unprovable',js,c}:{state:'unproven',why:!odd&&out?_pvText({state:'broken',name:res.name,f,args:out.v,msg:'this should break it, but that was not run: it uses '+out.msg+', which would really happen'}).text:!odd&&!plain?'there may be an input that breaks it':!odd&&texts?'it depends on what is in a text':!odd&&lists?(twins?'it may break when '+twins.map(k=>f.params[k].name).join(' and ')+' are the same list':'it depends on what is in a list'):!odd?'the solver and the run do not agree, which is a mistake in this page':
         odd.why==='num'||odd.why==='whole'?'a calculation with nums here can\'t be followed exactly':odd.why==='global'?'it depends on a variable outside the function':
         odd.why==='loop'&&odd.open?'this loop needs an invariant':
         odd.why==='loop'?(c.after&&c.c.kind==='invariant'?'one turn of the loop may end with this invariant broken':'the invariant of the loop doesn\'t say enough'):
