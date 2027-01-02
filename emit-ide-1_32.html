@@ -12796,6 +12796,7 @@ function _pvFollow(m,T,h,fn,args,active){
     return null;
   };
   function trust(fi,args,t){
+    h.trust.get(fi-ni).used=true;
     const type=m.funcs[fi-ni],loc=calls[calls.length-1].loc;
     if(t.asks)run(fi,args,true);
     const code=m.codes[fi-ni],may=_pvSets(m,code.at,code.end,h.calm).globals;
@@ -13536,7 +13537,7 @@ async function _pvTry(p,t,f,o,trust,guess){
     for(const [a,b,e] of p.r.functions[k].places||[])if(a<=at&&at<b&&(!best||b-a<best[1]-best[0]))best=[a,b,e];
     return best?best[2]:null;
   };
-  for(const q of trust.values())q.result=(w,loc)=>unknown(w,{why:'call',loc,name:q.name,promise:q.promise});
+  for(const q of trust.values())q.used=false,q.result=(w,loc)=>unknown(w,{why:'call',loc,name:q.name,promise:q.promise});
   const tries=[],sites=new Map(); /* sites: index check → {at: where in the code, pc: when it fails} */
   const sure=i=>/^__throw|^__regionFail$/.test(i.name)||i.mod==='std'&&(/^(abs|min|max)$/.test(i.name)||_PV_PURE.test(i.name));
   const h={
@@ -13694,7 +13695,7 @@ async function _pvTry(p,t,f,o,trust,guess){
       if(t.off)throw _TP_OFF;
     }
   }
-  Object.assign(res,all,{idle,stops:[],trust:[...trust.values()].filter(q=>q.promise&&!q.own).map(q=>q.name)});
+  Object.assign(res,all,{idle,stops:[],trust:[...trust.values()].filter(q=>q.used&&q.promise&&!q.own).map(q=>q.name)});
   for(const s of stops.values()){
     const a=await ask(s.pc);
     if(a.answer==='unsat')continue;
