@@ -16,7 +16,8 @@ Written on dec 31 for the work on `requires` / `ensures` (EMIT-TODO.txt), from r
 ## 1. Writing it without mistakes
 
 ```
-mut count = 0                                  // top level: let, mut, fn, import, use, struct, region, blocks
+mut count = 0                                  // top level: let, mut, const, enum, fn, import, use, struct, region, blocks
+enum Color { Red, Green, Blue = 9 }            // ints: 0, 1, 9. Color.Red, and c: Color
 let sizes = [1, 2, 3]
 
 fn clamp(x: int, lo: int, hi: int) int {       // the type comes after ")". "-> int" also works. none = void
@@ -26,9 +27,10 @@ fn clamp(x: int, lo: int, hi: int) int {       // the type comes after ")". "-> 
 }
 
 export fn f(n: int) int {
-  let s = 0                                    // a local let CAN be changed. a top level let can't
+  let s = 0                                    // a local let CAN be changed. a top level let can't, and a const never
   for (let i = 0; i < n; i++) { s += clamp(i, 2, 5) }
   while (s > 100) { s -= 10 }
+  switch (n) { case 1, 2: s += 1 case 3: s += 2 default: s = 0 }   // a case never runs on into the next
   return s
 }
 ```
@@ -38,8 +40,7 @@ export fn f(n: int) int {
 | `fn f(x) {` | every parameter needs a type: `x: int` |
 | `if (a) return 1` | `if (a) { return 1 }` |
 | `return` before `}` | `return;` since a bare `return` tries to read an expression |
-| `const a = 1` | `let a = 1`. const is reserved but does nothing |
-| `a ? b : c`, `===`, `a %= b`, `fn(x) {…}` as a value | not there. if / else, `==`, `a = a % b`, `fnRef(name)` |
+| `===`, `a %= b`, `fn(x) {…}` as a value | not there. `==`, `a = a % b`, `fnRef(name)` |
 | `.5`, `1.` | `0.5`, `1.0` |
 | `a < b < c` | `a < b && b < c` |
 | `len(s)` | `s.length`, for strings and arrays |
@@ -106,6 +107,7 @@ In the compiler this is `EXACT DIVISION`: `whole(e)` is called for each int plac
 - **str** is a pointer to text in memory. `==` compares the text, `<` is an error. `length` counts as js does, so an emoji is 2. `s[9]` past the end is "". A str is never null; unset it is "".
 - **arr / numarr** are an id, so two variables can be one array, and a function changes the caller's array. Reading outside gives 0. Writing past the end makes it longer. `a[-1] = 5` works and is kept outside the length (*arr write neg*). `==` compares ids. js gets a copy.
 - **js** is an int that names a js value (2^48 and up), 0 for null. js with an int is computed as int and drops the decimals: `o.a * 2` with 2.5 is 4. Only `/` is exact there too. js with js is always num, so two js strings with `+` give 0 (*js plus js strings*). A missing property, a property of null, or a js call that fails outside `try` is null and the program carries on.
+- **`` `score ${x}` ``** is `"score " + x`: a value becomes text as `+` does it, so null is empty (js writes "null"). It may run over several lines.
 - **`a ?? b`** is `a`, or `b` when `a` is null. Only a js value and a `str?` can be null. With a js value the answer is js, and the right side becomes a real JS value, so `o.count ?? 0` is the number 0. For an int, num, bool, str or array it is always `a`, and `b` is left out of the program. The left of `int?`, `num?` and `bool?` is an error, because null is stored as 0 there. An int 0 stored in a js variable reads as null (*?? js with int 0 stored in it is null*).
 - **regions** are checked memory. A bad index stops the call and `try` does catch it. Narrow types wrap when stored. The place is checked before the new value is computed. Two region parameters can be the same region (*region alias two params*).
 - **try** catches throws, failing js and region errors, but no wasm traps. `finally` runs on return, break and continue as well, and its own return wins. If a `try` is the last statement and it falls through, the function returns 0 (*try falls through as last*).

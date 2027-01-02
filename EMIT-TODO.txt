@@ -316,9 +316,58 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
 
   these can't go away: whether every program ends, what js does inside, what was meant.
 
+6. WHAT THE LANGUAGE IS MISSING (jan 2. 31 snippets tried, 25 don't compile)
+  rules for all: a program without the new word keeps its bytes. a name that is free today
+  (enum, switch, case, default) can still be a variable, a function or a js member. names
+  ignore case. works in every file of a project, in js and .html exports, in promises
+  (requires, ensures, invariant) and in proofs. the editor colours it, autocomplete knows
+  it, HELP has an example, and a mistake gives one clear line with its place.
+  tests: tests/run-words.js, and planted mistakes as in run-index.js.
+
+  the four small ones, first:
+  [x] const x = 1, in a function and at the top of a file. it is a let that can't be set
+      again: x = 2, x++ and x += 1 are errors that name the line of the const. what is
+      inside a list or js object can still change. public const from another file too.
+      jan 2. done, also in for (const x of list). it has the same bytes as a let, and a
+      const without its value is an error.
+  [x] a ? b : c. only the side that is chosen runs. a and b of different types: the same
+      rules as the two returns of a function (int with num is num). nested, from the
+      right. mind a?.b and a ?? b, and the : of types, objects and for.
+      jan 2. done. js or null with anything else is js, as with ??. text with a number is an
+      error that says to make it text. as a statement, ok ? hit() : miss(), the sides may
+      return nothing. 4,585 random programs gave what js gives, none of 2,337 proofs wrong.
+  [x] enum Color { Red, Green, Blue }, used as Color.Red. each is an int from 0, or
+      Red = 5. fixed when compiled, no memory. an unknown name says what there is. two of
+      the same name is an error. Color can be the type of a parameter: an int.
+      jan 2. done. also public enum, and the type of a variable, result, field or region,
+      and the size of a region. color and Color may both be there (let color = Color.Red),
+      though case does not count elsewhere: written exactly so, Color is the enum. any int
+      fits where a Color is asked: it is an int with a name, nothing is checked.
+  [x] switch (x) { case 1, 2: ... case Color.Red: ... default: ... }. decide first and
+      write down here: a case does not run on into the next (unlike js), break leaves the
+      switch, continue goes to the loop around it. int, str and bool. the same case twice
+      is an error. an enum without default that forgets one: a warning that names it.
+      jan 2. done, and decided so. case 1: case 2: with nothing between share what follows,
+      as in js. a case may be worked out (case a + 1), and num and js work too. break at the
+      end of a case is allowed and does nothing. 1,622 random programs gave what js gives.
+      careful with pasted js that runs on into the next case: here it doesn't.
+
+  small and handy, after those:
+  [x] text with values in it: `score ${x}`.
+      jan 2. done. any code can stand in ${ }, other texts too, and a text may run over
+      several lines. null is empty there, as with +. 16,785 random texts gave what js gives.
+  [ ] default values: fn g(x: int = 2).
+  [ ] o?.a on js: null when o is null.
+  [ ] do { } while (x).
+
+  bigger. not without asking the owner how they should look: x => x + 1 and functions in
+  functions, structs as normal values, lists that know their type (int[]), regions sized
+  while it runs, two results, classes, generics, interfaces, type names, promises about
+  every item (all of a is 0), proving that a function ends.
+
 ORDER
   0, 1, 2, then the tests for them, and that is useful alone. then 3 and the rest of 4.
-  then 5, from the top.
+  then 5, from the top. then 6, from the top.
 
 HOW IT IS WORKED ON
   once an hour, one [ ] from the top, unless one is still being worked on. it is marked

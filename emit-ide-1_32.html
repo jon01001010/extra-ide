@@ -397,12 +397,17 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>i8 u8 i16 u16 i32 u32 f32</code> &mdash; storage types of struct fields and region elements (see <em>Memory</em>); a variable, parameter or result is <code>int</code> or <code>num</code>. Operators check their operands: <code>+ - * /</code> take numbers (<code>+</code> also joins text), <code>% &amp; | ^ &lt;&lt; &gt;&gt;</code> whole numbers, <code>!</code> a bool; a bool is not a number and an <code>int</code> variable takes a <code>num</code> only rounded (<code>floor(x)</code>) &mdash; anything else is a compile error.</p>
 
 <h2>Syntax</h2>
-<p><code>let x = 10</code> &mdash; immutable variable</p>
+<p><code>let x = 10</code> &mdash; variable; at the top of a file it can't be changed</p>
+<p><code>const SIZE = 10</code> &mdash; a name that can never be set again, in a function too; what is inside a list or a JS object can still change</p>
 <p><code>mut y = 0</code> &mdash; mutable variable (top-level becomes a global, persisting between calls)</p>
+<p><code>enum Color { Red, Green, Blue = 9 }</code> &mdash; names for whole numbers (0, 1, 9), used as <code>Color.Red</code>; <code>Color</code> can be a type too: <code>fn paint(c: Color) { }</code>. It may have the name of a variable in another case: <code>let color = Color.Red</code></p>
 <p>A top-level variable may start with any value: <code>let prices = [0, 0, 0]</code>, <code>mut best = load()</code> &mdash; see <em>Top-level values</em> below.</p>
+<p><code>`score ${n}, ${n &gt; 9 ? "great" : "ok"}`</code> &mdash; text with values in it, between backticks; it may run over several lines, and null is empty</p>
 <p><code>fn add(a: int, b: int) int { return a + b }</code> &mdash; function</p>
 <p><code>export fn run() { }</code> &mdash; exported to JS, called by Run button</p>
 <p><code>if (x &gt; 0) { } else { }</code> &mdash; conditionals</p>
+<p><code>x &gt; 0 ? "up" : "down"</code> &mdash; one of two values; only the chosen side runs, and both are the same type (an <code>int</code> with a <code>num</code> is a <code>num</code>)</p>
+<p><code>switch (key) { case 1, 2: a() case Color.Red: b() default: c() }</code> &mdash; the case that fits. Unlike in JS it does not run on into the next case, so <code>break</code> is not needed; in the middle of a case it leaves the switch. Works with <code>int</code>, <code>num</code>, <code>str</code>, <code>bool</code> and <code>js</code></p>
 <p><code>while (cond) { }</code> &mdash; loops</p>
 <p><code>for (let i = 0; i &lt; 10; i++) { }</code> &mdash; C-style for</p>
 <p><code>for (let x of list) { }</code> &mdash; each value of an array, a region, a string or a JS list; <code>for (let k in obj) { }</code> &mdash; each key of a JS object; a list inside a list needs its type: <code>for (let row: arr of grid) { }</code></p>
@@ -788,7 +793,7 @@ const TT={INTEGER:'INTEGER',FLOAT:'FLOAT',STRING:'STRING',BOOLEAN:'BOOLEAN',NULL
 const KW=new Set(['fn','let','mut','const','return','if','else','while','for','class','interface','implements','new','this','export','import','from','as','break','continue','use']);
 const TY=new Set(['i32','i64','f32','f64','bool','void','int','num','str','js']);
 class Token{constructor(t,v,l,c){this.type=t;this.value=v;this.line=l;this.col=c}toString(){return this.type+'('+this.value+') @'+this.line+':'+this.col}}
-class Lexer{constructor(s){this.s=s;this.p=0;this.line=1;this.col=1;this.tokens=[]}peek(){return this.p<this.s.length?this.s[this.p]:'\0'}adv(){const c=this.s[this.p++];if(c==='\n'){this.line++;this.col=1}else this.col++;return c}la(n=1){return this.p+n<this.s.length?this.s[this.p+n]:'\0'}skip(){while(this.p<this.s.length){const c=this.peek();if(' \t\r\n'.includes(c)){this.adv();continue}if(c==='/'&&this.la()==='/'){while(this.p<this.s.length&&this.peek()!=='\n')this.adv();continue}if(c==='/'&&this.la()==='*'){const cl=this.line,cc=this.col;this.adv();this.adv();let end=false;while(this.p<this.s.length){if(this.peek()==='*'&&this.la()==='/'){this.adv();this.adv();end=true;break}this.adv()}if(!end)throw new Error('This comment never ends — close it with */ at '+cl+':'+cc);continue}break}}num(){const sl=this.line,sc=this.col;let n='',f=false;if(this.peek()==='0'&&'xX'.includes(this.la())){n+=this.adv();n+=this.adv();while(/[0-9a-fA-F_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}return new Token(TT.INTEGER,n,sl,sc)}while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}if(this.peek()==='.'&&/[0-9]/.test(this.la())){f=true;n+=this.adv();while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}}if('eE'.includes(this.peek())){f=true;n+=this.adv();if('+-'.includes(this.peek()))n+=this.adv();while(/[0-9]/.test(this.peek()))n+=this.adv()}return new Token(f?TT.FLOAT:TT.INTEGER,n,sl,sc)}str(){const sl=this.line,sc=this.col,q=this.adv();let s='';while(this.p<this.s.length&&this.peek()!==q){if(this.peek()==='\\'){this.adv();const e=this.adv();s+=({n:'\n',t:'\t',r:'\r','\\':'\\','0':'\0'}[e]||e)}else s+=this.adv()}if(this.p<this.s.length)this.adv();else throw new Error('This string never ends — close it with '+q+' at '+sl+':'+sc);return new Token(TT.STRING,s,sl,sc)}id(){const sl=this.line,sc=this.col;let i='';while(/[a-zA-Z0-9_]/.test(this.peek()))i+=this.adv();if(i==='true'||i==='false')return new Token(TT.BOOLEAN,i,sl,sc);if(i==='null')return new Token(TT.NULL,i,sl,sc);if(TY.has(i))return new Token(TT.TYPE,i,sl,sc);if(KW.has(i))return new Token(TT.KEYWORD,i,sl,sc);return new Token(TT.IDENTIFIER,i,sl,sc)}tokenize(){while(this.p<this.s.length){this.skip();if(this.p>=this.s.length)break;const c=this.peek(),sl=this.line,sc=this.col;if(/[0-9]/.test(c)){this.tokens.push(this.num());continue}if(c==='"'||c==="'"){this.tokens.push(this.str());continue}if(/[a-zA-Z_]/.test(c)){this.tokens.push(this.id());continue}const tw=c+this.la();const tm={'->':TT.ARROW,'==':TT.EQ,'!=':TT.NEQ,'<=':TT.LTE,'>=':TT.GTE,'&&':TT.AND,'||':TT.OR,'<<':TT.SHL,'>>':TT.SHR,'??':TT.NULLCOALESCE,'++':TT.PLUSPLUS,'--':TT.MINUSMINUS,'+=':TT.PLUSEQ,'-=':TT.MINUSEQ,'*=':TT.STAREQ,'/=':TT.SLASHEQ};if(tm[tw]){this.adv();this.adv();this.tokens.push(new Token(tm[tw],tw,sl,sc));continue}this.adv();const om={'+':TT.PLUS,'-':TT.MINUS,'*':TT.STAR,'/':TT.SLASH,'%':TT.PERCENT,'&':TT.AMP,'|':TT.PIPE,'^':TT.CARET,'~':TT.TILDE,'!':TT.NOT,'<':TT.LT,'>':TT.GT,'=':TT.ASSIGN,'?':TT.QUESTION,'.':TT.DOT,'(':TT.LPAREN,')':TT.RPAREN,'{':TT.LBRACE,'}':TT.RBRACE,'[':TT.LBRACKET,']':TT.RBRACKET,';':TT.SEMICOLON,':':TT.COLON,',':TT.COMMA};if(om[c])this.tokens.push(new Token(om[c],c,sl,sc));else throw new Error("Unexpected '"+c+"' at "+sl+":"+sc)}this.tokens.push(new Token(TT.EOF,'',this.line,this.col));return this.tokens}}
+class Lexer{constructor(s){this.s=s;this.p=0;this.line=1;this.col=1;this.tokens=[]}peek(){return this.p<this.s.length?this.s[this.p]:'\0'}adv(){const c=this.s[this.p++];if(c==='\n'){this.line++;this.col=1}else this.col++;return c}la(n=1){return this.p+n<this.s.length?this.s[this.p+n]:'\0'}skip(){while(this.p<this.s.length){const c=this.peek();if(' \t\r\n'.includes(c)){this.adv();continue}if(c==='/'&&this.la()==='/'){while(this.p<this.s.length&&this.peek()!=='\n')this.adv();continue}if(c==='/'&&this.la()==='*'){const cl=this.line,cc=this.col;this.adv();this.adv();let end=false;while(this.p<this.s.length){if(this.peek()==='*'&&this.la()==='/'){this.adv();this.adv();end=true;break}this.adv()}if(!end)throw new Error('This comment never ends — close it with */ at '+cl+':'+cc);continue}break}}num(){const sl=this.line,sc=this.col;let n='',f=false;if(this.peek()==='0'&&'xX'.includes(this.la())){n+=this.adv();n+=this.adv();while(/[0-9a-fA-F_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}return new Token(TT.INTEGER,n,sl,sc)}while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}if(this.peek()==='.'&&/[0-9]/.test(this.la())){f=true;n+=this.adv();while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}}if('eE'.includes(this.peek())){f=true;n+=this.adv();if('+-'.includes(this.peek()))n+=this.adv();while(/[0-9]/.test(this.peek()))n+=this.adv()}return new Token(f?TT.FLOAT:TT.INTEGER,n,sl,sc)}str(){const sl=this.line,sc=this.col,q=this.adv();let s='';while(this.p<this.s.length&&this.peek()!==q){if(this.peek()==='\\'){this.adv();const e=this.adv();s+=({n:'\n',t:'\t',r:'\r','\\':'\\','0':'\0'}[e]||e)}else s+=this.adv()}if(this.p<this.s.length)this.adv();else throw new Error('This string never ends — close it with '+q+' at '+sl+':'+sc);return new Token(TT.STRING,s,sl,sc)}tpl(){/* `a ${x} b`: the text up to the next ${ (more) or to the end. See TEXT WITH VALUES */const sl=this.line,sc=this.col,start=this.adv()==='`';let s='',more=false;const T=this.tpls||(this.tpls=[]);if(!start)T.shift();for(;;){if(this.p>=this.s.length)throw new Error('This text never ends — close it with ` at '+sl+':'+sc);const c=this.adv();if(c==='`')break;if(c==='$'&&this.peek()==='{'){T.unshift({deep:0,at:this.line+':'+(this.col-1)});this.adv();more=true;break}if(c==='\\'){const e=this.adv();s+=({n:'\n',t:'\t',r:'\r','0':'\0','\n':''}[e]??e)}else if(c!=='\r')s+=c}const t=new Token('TEXT',s,sl,sc);t.start=start;t.more=more;return t}id(){const sl=this.line,sc=this.col;let i='';while(/[a-zA-Z0-9_]/.test(this.peek()))i+=this.adv();if(i==='true'||i==='false')return new Token(TT.BOOLEAN,i,sl,sc);if(i==='null')return new Token(TT.NULL,i,sl,sc);if(TY.has(i))return new Token(TT.TYPE,i,sl,sc);if(KW.has(i))return new Token(TT.KEYWORD,i,sl,sc);return new Token(TT.IDENTIFIER,i,sl,sc)}tokenize(){while(this.p<this.s.length){this.skip();if(this.p>=this.s.length)break;const c=this.peek(),sl=this.line,sc=this.col;if(/[0-9]/.test(c)){this.tokens.push(this.num());continue}if(c==='"'||c==="'"){this.tokens.push(this.str());continue}if(c==='`'||(c==='}'&&this.tpls&&this.tpls[0]&&!this.tpls[0].deep)){this.tokens.push(this.tpl());continue}if(this.tpls&&this.tpls[0])this.tpls[0].deep+=c==='{'?1:c==='}'?-1:0;if(/[a-zA-Z_]/.test(c)){this.tokens.push(this.id());continue}const tw=c+this.la();const tm={'->':TT.ARROW,'==':TT.EQ,'!=':TT.NEQ,'<=':TT.LTE,'>=':TT.GTE,'&&':TT.AND,'||':TT.OR,'<<':TT.SHL,'>>':TT.SHR,'??':TT.NULLCOALESCE,'++':TT.PLUSPLUS,'--':TT.MINUSMINUS,'+=':TT.PLUSEQ,'-=':TT.MINUSEQ,'*=':TT.STAREQ,'/=':TT.SLASHEQ};if(tm[tw]){this.adv();this.adv();this.tokens.push(new Token(tm[tw],tw,sl,sc));continue}this.adv();const om={'+':TT.PLUS,'-':TT.MINUS,'*':TT.STAR,'/':TT.SLASH,'%':TT.PERCENT,'&':TT.AMP,'|':TT.PIPE,'^':TT.CARET,'~':TT.TILDE,'!':TT.NOT,'<':TT.LT,'>':TT.GT,'=':TT.ASSIGN,'?':TT.QUESTION,'.':TT.DOT,'(':TT.LPAREN,')':TT.RPAREN,'{':TT.LBRACE,'}':TT.RBRACE,'[':TT.LBRACKET,']':TT.RBRACKET,';':TT.SEMICOLON,':':TT.COLON,',':TT.COMMA};if(om[c])this.tokens.push(new Token(om[c],c,sl,sc));else throw new Error("Unexpected '"+c+"' at "+sl+":"+sc)}if(this.tpls&&this.tpls[0])throw new Error('This ${ never ends — close it with } at '+this.tpls[0].at);this.tokens.push(new Token(TT.EOF,'',this.line,this.col));return this.tokens}}
 // `js` is a type word only where a type can stand (after `:`, `)` or `->`); anywhere else it stays an
 // ordinary identifier, so programs with a variable or library global called `js` keep compiling.
 (function(){
@@ -809,7 +814,7 @@ class StringLiteral extends Z{constructor(v,l){super('StringLiteral',l);this.val
 class ArrayLiteral extends Z{constructor(elements,l){super('ArrayLiteral',l);this.elements=elements}}
 class NewExpr extends Z{constructor(c,a,l){super('NewExpr',l);this.callee=c;this.args=a}}
 // PARSER with import support
-class Parser{constructor(t){this.t=t;this.p=0}cur(){return this.t[this.p]}adv(){return this.t[this.p++]}expect(type,val){const t=this.cur();if(t.type!==type||(val!==undefined&&t.value!==val))throw this.err('Expected '+type+(val?'('+val+')':'')+', got '+t.type+'('+t.value+')');return this.adv()}match(type,val){const t=this.cur();if(t.type===type&&(val===undefined||t.value===val))return this.adv();return null}check(type,val){const t=this.cur();return t.type===type&&(val===undefined||t.value===val)}err(m){const t=this.cur();return new Error(t.line+':'+t.col+': '+m)}loc(){const t=this.cur();return{line:t.line,col:t.col}}parse(){const b=[];while(!this.check(TT.EOF)){var n=this.parseTop();if(n)b.push(n)}return new Program(b)}parseTop(){if(this.check(TT.KEYWORD,'use')){this.adv();while(!this.check(TT.EOF)&&this.cur().line===this.t[this.p-1].line)this.adv();this.match(TT.SEMICOLON);return null}if(this.check(TT.KEYWORD,'import'))return this.parseImport();if(this.check(TT.KEYWORD,'export')){const l=this.loc();this.adv();this.expect(TT.KEYWORD,'fn');return this.parseFn(true,l)}if(this.check(TT.KEYWORD,'fn')){const l=this.loc();this.adv();return this.parseFn(false,l)}if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))return this.parseVar();throw this.err('Unexpected "'+this.cur().value+'" — each line should be fn, let, mut, export, or use')}parseImport(){const l=this.loc();this.expect(TT.KEYWORD,'import');this.expect(TT.KEYWORD,'fn');const name=this.expect(TT.IDENTIFIER).value;this.expect(TT.LPAREN);const params=this.parseParams();this.expect(TT.RPAREN);let ret='void';if(this.match(TT.ARROW))ret=this.parseType();else if(this.check(TT.TYPE))ret=this.parseType();this.expect(TT.KEYWORD,'from');const mod=this.expect(TT.STRING).value;this.match(TT.SEMICOLON);return new ImportDecl(name,params,ret,mod,l)}parseFn(exp,sl){const name=this.expect(TT.IDENTIFIER).value;this.expect(TT.LPAREN);const params=this.parseParams();this.expect(TT.RPAREN);let ret='void';if(this.match(TT.ARROW))ret=this.parseType();else if(this.check(TT.TYPE))ret=this.parseType();const cl=this.parseClauses(params,ret),fn=new FunctionDecl(name,params,ret,this.parseBlock(),exp,sl);if(cl.length)_clauseInto(fn,cl);return fn}parseParams(){const p=[];if(this.check(TT.RPAREN))return p;do{const n=this.expect(TT.IDENTIFIER).value;this.expect(TT.COLON);p.push({name:n,type:this.parseType()})}while(this.match(TT.COMMA));return p}parseType(){const t=this.cur();if(t.type===TT.TYPE||t.type===TT.IDENTIFIER){this.adv();let ty=t.value;if(this.match(TT.QUESTION))ty+='?';return ty}throw this.err('Expected a type (int, num, str, bool, void) after :')}parseStmt(){if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))return this.parseVar();if(this.check(TT.KEYWORD,'return'))return this.parseReturn();if(this.check(TT.KEYWORD,'if'))return this.parseIf();if(this.check(TT.KEYWORD,'while'))return this.parseWhile();if(this.check(TT.KEYWORD,'for'))return this.parseFor();if(this.check(TT.KEYWORD,'break')){const l=this.loc();this.adv();this.match(TT.SEMICOLON);return new BreakStmt(l)}if(this.check(TT.KEYWORD,'continue')){const l=this.loc();this.adv();this.match(TT.SEMICOLON);return new ContinueStmt(l)}if(this.check(TT.LBRACE))return this.parseBlock();return this.parseExprStmt()}parseVar(){const l=this.loc();const m=this.cur().value==='mut';this.adv();const n=this.expect(TT.IDENTIFIER).value;let t=null;if(this.match(TT.COLON))t=this.parseType();let i=null;if(this.match(TT.ASSIGN))i=this.parseExpr();this.match(TT.SEMICOLON);return new VarDecl(n,t,i,m,l)}parseReturn(){const l=this.loc();this.adv();let v=null;if(!this.check(TT.SEMICOLON)&&!this.check(TT.RBRACE))v=this.parseExpr();this.match(TT.SEMICOLON);return new ReturnStmt(v,l)}parseIf(){const l=this.loc();this.adv();this.expect(TT.LPAREN);const c=this.parseExpr();this.expect(TT.RPAREN);const t=this.parseBlock();let a=null;if(this.match(TT.KEYWORD,'else')){a=this.check(TT.KEYWORD,'if')?this.parseIf():this.parseBlock()}return new IfStmt(c,t,a,l)}parseWhile(){const l=this.loc();this.adv();this.expect(TT.LPAREN);const c=this.parseExpr();this.expect(TT.RPAREN);return new WhileStmt(c,this.parseBlock(),l)}parseFor(){const l=this.loc();this.adv();this.expect(TT.LPAREN);let i=null;if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))i=this.parseVar();else if(!this.check(TT.SEMICOLON))i=this.parseExprStmt();else this.match(TT.SEMICOLON);let c=null;if(!this.check(TT.SEMICOLON))c=this.parseExpr();this.match(TT.SEMICOLON);let u=null;if(!this.check(TT.RPAREN))u=this.parseExpr();this.expect(TT.RPAREN);return new ForStmt(i,c,u,this.parseBlock(),l)}parseBlock(){const l=this.loc();this.expect(TT.LBRACE);const s=[];while(!this.check(TT.RBRACE)&&!this.check(TT.EOF))s.push(this.parseStmt());this.expect(TT.RBRACE);return new BlockStmt(s,l)}parseExprStmt(){const e=this.parseExpr();this.match(TT.SEMICOLON);return new ExprStmt(e,e.loc)}parseExpr(){return this.parseAssign()}parseAssign(){const l=this.parseNullC();if(this.match(TT.ASSIGN))return new AssignExpr(l,this.parseAssign(),l.loc);if(this.match(TT.PLUSEQ))return new AssignExpr(l,new BinaryExpr('+',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.MINUSEQ))return new AssignExpr(l,new BinaryExpr('-',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.STAREQ))return new AssignExpr(l,new BinaryExpr('*',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.SLASHEQ))return new AssignExpr(l,new BinaryExpr('/',l,this.parseAssign(),l.loc),l.loc);return l}parseNullC(){let l=this.parseOr();while(this.match(TT.NULLCOALESCE))l=new BinaryExpr('??',l,this.parseOr(),l.loc);return l}parseOr(){let l=this.parseAnd();while(this.match(TT.OR))l=new BinaryExpr('||',l,this.parseAnd(),l.loc);return l}parseAnd(){let l=this.parseBOr();while(this.match(TT.AND))l=new BinaryExpr('&&',l,this.parseBOr(),l.loc);return l}parseBOr(){let l=this.parseBXor();while(this.match(TT.PIPE))l=new BinaryExpr('|',l,this.parseBXor(),l.loc);return l}parseBXor(){let l=this.parseBAnd();while(this.match(TT.CARET))l=new BinaryExpr('^',l,this.parseBAnd(),l.loc);return l}parseBAnd(){let l=this.parseEq();while(this.match(TT.AMP))l=new BinaryExpr('&',l,this.parseEq(),l.loc);return l}parseEq(){let l=this.parseCmp();while(true){if(this.match(TT.EQ))l=new BinaryExpr('==',l,this.parseCmp(),l.loc);else if(this.match(TT.NEQ))l=new BinaryExpr('!=',l,this.parseCmp(),l.loc);else break}return l}parseCmp(){let l=this.parseShift();while(true){if(this.match(TT.LT))l=new BinaryExpr('<',l,this.parseShift(),l.loc);else if(this.match(TT.GT))l=new BinaryExpr('>',l,this.parseShift(),l.loc);else if(this.match(TT.LTE))l=new BinaryExpr('<=',l,this.parseShift(),l.loc);else if(this.match(TT.GTE))l=new BinaryExpr('>=',l,this.parseShift(),l.loc);else break}return l}parseShift(){let l=this.parseAdd();while(true){if(this.match(TT.SHL))l=new BinaryExpr('<<',l,this.parseAdd(),l.loc);else if(this.match(TT.SHR))l=new BinaryExpr('>>',l,this.parseAdd(),l.loc);else break}return l}parseAdd(){let l=this.parseMul();while(true){if(this.match(TT.PLUS))l=new BinaryExpr('+',l,this.parseMul(),l.loc);else if(this.match(TT.MINUS))l=new BinaryExpr('-',l,this.parseMul(),l.loc);else break}return l}parseMul(){let l=this.parseUnary();while(true){if(this.match(TT.STAR))l=new BinaryExpr('*',l,this.parseUnary(),l.loc);else if(this.match(TT.SLASH))l=new BinaryExpr('/',l,this.parseUnary(),l.loc);else if(this.match(TT.PERCENT))l=new BinaryExpr('%',l,this.parseUnary(),l.loc);else break}return l}parseUnary(){const ul=this.loc();if(this.match(TT.MINUS)){const lit=this.cur().type===TT.INTEGER,x=this.parseUnary();return lit&&x.type==='IntLiteral'&&BigInt(x.value)===1n<<63n?new IntLiteral('-9223372036854775808',ul):new UnaryExpr('-',x,ul)}if(this.match(TT.NOT))return new UnaryExpr('!',this.parseUnary(),ul);if(this.match(TT.TILDE))return new UnaryExpr('~',this.parseUnary(),ul);return this.parsePostfix()}parsePostfix(){let e=this.parsePrimary();while(true){if(this.match(TT.LPAREN)){const a=[];if(!this.check(TT.RPAREN)){do a.push(this.parseExpr());while(this.match(TT.COMMA))}this.expect(TT.RPAREN);e=new CallExpr(e,a,e.loc)}else if(this.match(TT.DOT)){var _pn;if(this.check(TT.INTEGER)){_pn=this.adv().value}else{_pn=this.expect(TT.IDENTIFIER).value}e=new MemberExpr(e,_pn,e.loc)}else if(this.match(TT.PLUSPLUS)){e=new AssignExpr(e,new BinaryExpr('+',e,new IntLiteral('1',e.loc),e.loc),e.loc)}else if(this.match(TT.MINUSMINUS)){e=new AssignExpr(e,new BinaryExpr('-',e,new IntLiteral('1',e.loc),e.loc),e.loc)}else break}return e}parsePrimary(){const t=this.cur();if(this.match(TT.LPAREN)){const e=this.parseExpr();this.expect(TT.RPAREN);return e}if(t.type===TT.INTEGER){this.adv();return new IntLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.FLOAT){this.adv();return new FloatLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.BOOLEAN){this.adv();return new BoolLiteral(t.value==='true',{line:t.line,col:t.col})}if(t.type===TT.NULL){this.adv();return new NullLiteral({line:t.line,col:t.col})}if(t.type===TT.STRING){this.adv();return new StringLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.KEYWORD&&t.value==='new')return this.parseNew();if(t.type===TT.KEYWORD&&t.value==='this'){this.adv();return new IdentifierExpr('this',{line:t.line,col:t.col})}if(t.type===TT.IDENTIFIER){this.adv();return new IdentifierExpr(t.value,{line:t.line,col:t.col})}if(this.match(TT.LBRACKET)){var _els=[];if(!this.check(TT.RBRACKET)){do _els.push(this.parseExpr());while(this.match(TT.COMMA))}this.expect(TT.RBRACKET);return new ArrayLiteral(_els,{line:t.line,col:t.col})}throw this.err(t.value?'Unexpected "'+t.value+'" — did you forget a function name or closing brace?':'Unexpected end of input — check for missing } or )')}}
+class Parser{constructor(t){this.t=t;this.p=0}cur(){return this.t[this.p]}adv(){return this.t[this.p++]}expect(type,val){const t=this.cur();if(t.type!==type||(val!==undefined&&t.value!==val))throw this.err('Expected '+type+(val?'('+val+')':'')+', got '+t.type+'('+t.value+')');return this.adv()}match(type,val){const t=this.cur();if(t.type===type&&(val===undefined||t.value===val))return this.adv();return null}check(type,val){const t=this.cur();return t.type===type&&(val===undefined||t.value===val)}err(m){const t=this.cur();return new Error(t.line+':'+t.col+': '+m)}loc(){const t=this.cur();return{line:t.line,col:t.col}}parse(){const b=[];while(!this.check(TT.EOF)){var n=this.parseTop();if(n)b.push(n)}return new Program(b)}parseTop(){if(this.check(TT.KEYWORD,'use')){this.adv();while(!this.check(TT.EOF)&&this.cur().line===this.t[this.p-1].line)this.adv();this.match(TT.SEMICOLON);return null}if(this.check(TT.KEYWORD,'import'))return this.parseImport();if(this.check(TT.KEYWORD,'export')){const l=this.loc();this.adv();this.expect(TT.KEYWORD,'fn');return this.parseFn(true,l)}if(this.check(TT.KEYWORD,'fn')){const l=this.loc();this.adv();return this.parseFn(false,l)}if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))return this.parseVar();throw this.err('Unexpected "'+this.cur().value+'" — each line should be fn, let, mut, export, or use')}parseImport(){const l=this.loc();this.expect(TT.KEYWORD,'import');this.expect(TT.KEYWORD,'fn');const name=this.expect(TT.IDENTIFIER).value;this.expect(TT.LPAREN);const params=this.parseParams();this.expect(TT.RPAREN);let ret='void';if(this.match(TT.ARROW))ret=this.parseType();else if(this.check(TT.TYPE)||this.check(TT.IDENTIFIER))ret=this.parseType();this.expect(TT.KEYWORD,'from');const mod=this.expect(TT.STRING).value;this.match(TT.SEMICOLON);return new ImportDecl(name,params,ret,mod,l)}parseFn(exp,sl){const name=this.expect(TT.IDENTIFIER).value;this.expect(TT.LPAREN);const params=this.parseParams();this.expect(TT.RPAREN);let ret='void';if(this.match(TT.ARROW))ret=this.parseType();else if(this.check(TT.TYPE))ret=this.parseType();const cl=this.parseClauses(params,ret),fn=new FunctionDecl(name,params,ret,this.parseBlock(),exp,sl);if(cl.length)_clauseInto(fn,cl);return fn}parseParams(){const p=[];if(this.check(TT.RPAREN))return p;do{const n=this.expect(TT.IDENTIFIER).value;this.expect(TT.COLON);p.push({name:n,type:this.parseType()})}while(this.match(TT.COMMA));return p}parseType(){const t=this.cur();if(t.type===TT.TYPE||t.type===TT.IDENTIFIER){this.adv();let ty=t.value;if(this.match(TT.QUESTION))ty+='?';return ty}throw this.err('Expected a type (int, num, str, bool, void) after :')}parseStmt(){if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))return this.parseVar();if(this.check(TT.KEYWORD,'return'))return this.parseReturn();if(this.check(TT.KEYWORD,'if'))return this.parseIf();if(this.check(TT.KEYWORD,'while'))return this.parseWhile();if(this.check(TT.KEYWORD,'for'))return this.parseFor();if(this.check(TT.KEYWORD,'break')){const l=this.loc();this.adv();this.match(TT.SEMICOLON);return new BreakStmt(l)}if(this.check(TT.KEYWORD,'continue')){const l=this.loc();this.adv();this.match(TT.SEMICOLON);return new ContinueStmt(l)}if(this.check(TT.LBRACE))return this.parseBlock();return this.parseExprStmt()}parseVar(){const l=this.loc();const m=this.cur().value==='mut';this.adv();const n=this.expect(TT.IDENTIFIER).value;let t=null;if(this.match(TT.COLON))t=this.parseType();let i=null;if(this.match(TT.ASSIGN))i=this.parseExpr();this.match(TT.SEMICOLON);return new VarDecl(n,t,i,m,l)}parseReturn(){const l=this.loc();this.adv();let v=null;if(!this.check(TT.SEMICOLON)&&!this.check(TT.RBRACE))v=this.parseExpr();this.match(TT.SEMICOLON);return new ReturnStmt(v,l)}parseIf(){const l=this.loc();this.adv();this.expect(TT.LPAREN);const c=this.parseExpr();this.expect(TT.RPAREN);const t=this.parseBlock();let a=null;if(this.match(TT.KEYWORD,'else')){a=this.check(TT.KEYWORD,'if')?this.parseIf():this.parseBlock()}return new IfStmt(c,t,a,l)}parseWhile(){const l=this.loc();this.adv();this.expect(TT.LPAREN);const c=this.parseExpr();this.expect(TT.RPAREN);return new WhileStmt(c,this.parseBlock(),l)}parseFor(){const l=this.loc();this.adv();this.expect(TT.LPAREN);let i=null;if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))i=this.parseVar();else if(!this.check(TT.SEMICOLON))i=this.parseExprStmt();else this.match(TT.SEMICOLON);let c=null;if(!this.check(TT.SEMICOLON))c=this.parseExpr();this.match(TT.SEMICOLON);let u=null;if(!this.check(TT.RPAREN))u=this.parseExpr();this.expect(TT.RPAREN);return new ForStmt(i,c,u,this.parseBlock(),l)}parseBlock(){const l=this.loc();this.expect(TT.LBRACE);const s=[];while(!this.check(TT.RBRACE)&&!this.check(TT.EOF))s.push(this.parseStmt());this.expect(TT.RBRACE);return new BlockStmt(s,l)}parseExprStmt(){const e=this.parseExpr();this.match(TT.SEMICOLON);return new ExprStmt(e,e.loc)}parseExpr(){return this.parseAssign()}parseAssign(){const l=this.parseNullC();if(this.match(TT.ASSIGN))return new AssignExpr(l,this.parseAssign(),l.loc);if(this.match(TT.PLUSEQ))return new AssignExpr(l,new BinaryExpr('+',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.MINUSEQ))return new AssignExpr(l,new BinaryExpr('-',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.STAREQ))return new AssignExpr(l,new BinaryExpr('*',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.SLASHEQ))return new AssignExpr(l,new BinaryExpr('/',l,this.parseAssign(),l.loc),l.loc);return l}parseNullC(){let l=this.parseOr();while(this.match(TT.NULLCOALESCE))l=new BinaryExpr('??',l,this.parseOr(),l.loc);return l}parseOr(){let l=this.parseAnd();while(this.match(TT.OR))l=new BinaryExpr('||',l,this.parseAnd(),l.loc);return l}parseAnd(){let l=this.parseBOr();while(this.match(TT.AND))l=new BinaryExpr('&&',l,this.parseBOr(),l.loc);return l}parseBOr(){let l=this.parseBXor();while(this.match(TT.PIPE))l=new BinaryExpr('|',l,this.parseBXor(),l.loc);return l}parseBXor(){let l=this.parseBAnd();while(this.match(TT.CARET))l=new BinaryExpr('^',l,this.parseBAnd(),l.loc);return l}parseBAnd(){let l=this.parseEq();while(this.match(TT.AMP))l=new BinaryExpr('&',l,this.parseEq(),l.loc);return l}parseEq(){let l=this.parseCmp();while(true){if(this.match(TT.EQ))l=new BinaryExpr('==',l,this.parseCmp(),l.loc);else if(this.match(TT.NEQ))l=new BinaryExpr('!=',l,this.parseCmp(),l.loc);else break}return l}parseCmp(){let l=this.parseShift();while(true){if(this.match(TT.LT))l=new BinaryExpr('<',l,this.parseShift(),l.loc);else if(this.match(TT.GT))l=new BinaryExpr('>',l,this.parseShift(),l.loc);else if(this.match(TT.LTE))l=new BinaryExpr('<=',l,this.parseShift(),l.loc);else if(this.match(TT.GTE))l=new BinaryExpr('>=',l,this.parseShift(),l.loc);else break}return l}parseShift(){let l=this.parseAdd();while(true){if(this.match(TT.SHL))l=new BinaryExpr('<<',l,this.parseAdd(),l.loc);else if(this.match(TT.SHR))l=new BinaryExpr('>>',l,this.parseAdd(),l.loc);else break}return l}parseAdd(){let l=this.parseMul();while(true){if(this.match(TT.PLUS))l=new BinaryExpr('+',l,this.parseMul(),l.loc);else if(this.match(TT.MINUS))l=new BinaryExpr('-',l,this.parseMul(),l.loc);else break}return l}parseMul(){let l=this.parseUnary();while(true){if(this.match(TT.STAR))l=new BinaryExpr('*',l,this.parseUnary(),l.loc);else if(this.match(TT.SLASH))l=new BinaryExpr('/',l,this.parseUnary(),l.loc);else if(this.match(TT.PERCENT))l=new BinaryExpr('%',l,this.parseUnary(),l.loc);else break}return l}parseUnary(){const ul=this.loc();if(this.match(TT.MINUS)){const lit=this.cur().type===TT.INTEGER,x=this.parseUnary();return lit&&x.type==='IntLiteral'&&BigInt(x.value)===1n<<63n?new IntLiteral('-9223372036854775808',ul):new UnaryExpr('-',x,ul)}if(this.match(TT.NOT))return new UnaryExpr('!',this.parseUnary(),ul);if(this.match(TT.TILDE))return new UnaryExpr('~',this.parseUnary(),ul);return this.parsePostfix()}parsePostfix(){let e=this.parsePrimary();while(true){if(this.match(TT.LPAREN)){const a=[];if(!this.check(TT.RPAREN)){do a.push(this.parseExpr());while(this.match(TT.COMMA))}this.expect(TT.RPAREN);e=new CallExpr(e,a,e.loc)}else if(this.match(TT.DOT)){var _pn;if(this.check(TT.INTEGER)){_pn=this.adv().value}else{_pn=this.expect(TT.IDENTIFIER).value}e=new MemberExpr(e,_pn,e.loc)}else if(this.match(TT.PLUSPLUS)){e=new AssignExpr(e,new BinaryExpr('+',e,new IntLiteral('1',e.loc),e.loc),e.loc)}else if(this.match(TT.MINUSMINUS)){e=new AssignExpr(e,new BinaryExpr('-',e,new IntLiteral('1',e.loc),e.loc),e.loc)}else break}return e}parsePrimary(){const t=this.cur();if(this.match(TT.LPAREN)){const e=this.parseExpr();this.expect(TT.RPAREN);return e}if(t.type===TT.INTEGER){this.adv();return new IntLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.FLOAT){this.adv();return new FloatLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.BOOLEAN){this.adv();return new BoolLiteral(t.value==='true',{line:t.line,col:t.col})}if(t.type===TT.NULL){this.adv();return new NullLiteral({line:t.line,col:t.col})}if(t.type===TT.STRING){this.adv();return new StringLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.KEYWORD&&t.value==='new')return this.parseNew();if(t.type===TT.KEYWORD&&t.value==='this'){this.adv();return new IdentifierExpr('this',{line:t.line,col:t.col})}if(t.type===TT.IDENTIFIER){this.adv();return new IdentifierExpr(t.value,{line:t.line,col:t.col})}if(this.match(TT.LBRACKET)){var _els=[];if(!this.check(TT.RBRACKET)){do _els.push(this.parseExpr());while(this.match(TT.COMMA))}this.expect(TT.RBRACKET);return new ArrayLiteral(_els,{line:t.line,col:t.col})}throw this.err(t.value?'Unexpected "'+t.value+'" — did you forget a function name or closing brace?':'Unexpected end of input — check for missing } or )')}}
 // `new X(args)` / `new A.B.C(args)` → NewExpr, compiled to __jsNew. The argument list is optional (`new Map`).
 Parser.prototype.parseNew=function(){
   const t=this.adv(),l={line:t.line,col:t.col};
@@ -1176,6 +1181,11 @@ class TypeAnnotator {
             const ot=o.exprType;
             if(ot==='str') continue;
             if(ot==='js'||this.isI(ot)||this.isN(ot)||ot==='bool') this.conv(o,'str');
+            else if(e.text&&ot==='str?'){ /* `${s}` of a text that is null is empty, as with a js null */
+              const w=new BinaryExpr('??',o,new StringLiteral('',o.loc),o.loc||e.loc);w.right.exprType='str';w.exprType=this.orElse(w,'str?','str');
+              if(e.left===o)e.left=w;else e.right=w;
+            }
+            else if(e.text)this.fail('This '+(ot==='void'?'call returns nothing':'is '+ot)+", so it can't be put in a text",o.loc||e.loc);
             else this.fail("Can't add "+ot+" to a string with +",o.loc||e.loc);
           }
           e.strCat=true; this.need('__strCat'); t='str';
@@ -2478,6 +2488,7 @@ _jsConvFn=(function(f){return function(c){
       case'BreakStmt':case'ContinueStmt':{
         if(!this.loopStack.length)return;
         var L=this.loopStack[this.loopStack.length-1];
+        if(s.type==='ContinueStmt'&&L.sw)L=this.loopStack.filter(function(l){return!l.sw}).pop(); /* continue in a switch: the loop around it */
         this.unwindTries(L.tryLen);
         this.emit(Op.br,...eu32(this.blk-(s.type==='BreakStmt'?L.brk:L.cont)));
         return;
@@ -2617,7 +2628,7 @@ function _emitPathOk(p){
       if(t.type!==TT.KEYWORD)continue;
       var n=ts[i+1],p=i>0?ts[i-1]:null;
       if(t.value==='public'){
-        if(!(n&&n.type===TT.KEYWORD&&(n.value==='fn'||n.value==='let'||n.value==='mut'||n.value==='export'||n.value==='public')))t.type=TT.IDENTIFIER;
+        if(!(n&&n.type===TT.KEYWORD&&(n.value==='fn'||n.value==='let'||n.value==='mut'||n.value==='const'||n.value==='export'||n.value==='public')))t.type=TT.IDENTIFIER;
       }else if(t.value==='package'){
         var word=n&&(n.type===TT.IDENTIFIER||n.type===TT.KEYWORD||n.type===TT.TYPE)&&n.line===t.line;
         if(!word||(p&&p.line===t.line))t.type=TT.IDENTIFIER;
@@ -2778,11 +2789,12 @@ function _emitModPublics(m){
     if(e.type==='NullLiteral')return'js';
     if(e.type==='UnaryExpr')return litType(e.operand);
     if(e.type==='BinaryExpr')return litType(e.left)==='num'||litType(e.right)==='num'?'num':'int';
+    if(e.type==='CondExpr')return litType(e.yes)==='int'?litType(e.no):litType(e.yes);
     return'int';
   }
   m.ast.body.forEach(function(n){
     if(n.type==='FunctionDecl'&&(n.isPublic||n.exported))out.push({name:n.modName||n.name,kind:'fn',params:n.params.map(function(p){return{name:p.name,type:p.type}}),returnType:n.returnType,mutable:false});
-    else if(n.type==='VarDecl'&&n.isPublic)out.push({name:n.modName||n.name,kind:'var',params:[],returnType:n.declType||n.varType||litType(n.init),mutable:!!n.mutable});
+    else if(n.type==='VarDecl'&&n.isPublic)out.push({name:n.modName||n.name,kind:'var',params:[],returnType:n.declType||n.varType||litType(n.init),mutable:!!n.mutable,...(n.isConst&&{isConst:true})});
   });
   return out;
 }
@@ -2833,10 +2845,10 @@ function _emitModLink(fr){
         else if(n.name!==pkg)E(m,n.loc,'package '+n.name+' does not match this file — '+m.path+' is module '+m.name+', so the line must be: package '+pkg);
       }
       first=false;
-      var kind=n.type==='FunctionDecl'?'fn':n.type==='VarDecl'?'var':n.type==='ImportDecl'?'raw':n.type==='StructDecl'?'struct':n.type==='RegionDecl'?'region':null;
+      var kind=n.type==='FunctionDecl'?'fn':n.type==='VarDecl'?'var':n.type==='ImportDecl'?'raw':n.type==='StructDecl'?'struct':n.type==='RegionDecl'?'region':n.type==='EnumDecl'?'enum':null;
       if(kind&&kind!=='raw'&&m.decls.has(n.name)&&m.decls.get(n.name).kind!=='raw'){var dup=m.decls.get(n.name);E(m,(n.nameRef&&n.nameRef.loc)||n.loc,'"'+n.name+'" is already declared at '+where(dup)+' of this file — every top-level name (fn, let, mut, struct, region) is declared once');return}
       if(!kind||m.decls.has(n.name))return;
-      m.decls.set(n.name,{name:n.name,kind:kind,node:n,mod:m,pub:kind==='fn'?!!(n.isPublic||n.exported):(kind==='var'||kind==='struct'||kind==='region')?!!n.isPublic:false,exported:kind==='fn'&&!!n.exported,leak:false,internal:n.name});
+      m.decls.set(n.name,{name:n.name,kind:kind,node:n,mod:m,pub:kind==='fn'?!!(n.isPublic||n.exported):(kind==='var'||kind==='struct'||kind==='region'||kind==='enum')?!!n.isPublic:false,exported:kind==='fn'&&!!n.exported,leak:false,internal:n.name});
     });
   });
   // ── 2. imports ──
@@ -2844,7 +2856,7 @@ function _emitModLink(fr){
     /* a top-level name of module t, used from module m */
     var d=t.decls.get(name);
     if(!d||d.kind==='raw'){E(m,loc,'Module '+t.name+' has no top-level name "'+name+'"'+hint(name,pubNames(t)));return null}
-    if(!d.pub&&t!==m){E(m,loc,'"'+name+'" is private to module '+t.name+' — declare it with public (public '+(d.kind==='fn'?'fn '+name+'(..)':d.kind==='struct'?'struct '+name+' { … }':d.kind==='region'?'region '+name+': …':(d.node.mutable?'mut ':'let ')+name)+') to use it from another file');return null}
+    if(!d.pub&&t!==m){E(m,loc,'"'+name+'" is private to module '+t.name+' — declare it with public (public '+(d.kind==='fn'?'fn '+name+'(..)':d.kind==='struct'?'struct '+name+' { … }':d.kind==='region'?'region '+name+': …':d.kind==='enum'?'enum '+name+' { … }':(d.node.mutable?'mut ':'let ')+name)+') to use it from another file');return null}
     return d;
   }
   mods.forEach(function(m){
@@ -2950,9 +2962,40 @@ function _emitModLink(fr){
     function ident(e){
       if(isLocal(e.name))return;
       var d=lookup(e.name,e.loc);
+      if(d&&d.kind==='enum'){bareEnum(e.name,d,e.loc);return}
       if(d){ref(e,d);return}
       if(m.aliases.has(e.name)){var a=m.aliases.get(e.name);a.used=true;E(m,e.loc,'"'+e.name+'" is a module (import '+a.target.name+') — use one of its members: '+e.name+'.name');return}
       free(e.name,e.loc,false);
+    }
+    /* ENUM: Color.Red and alias.Color.Red become their number here */
+    function bareEnum(name,d,loc){E(m,loc,'"'+name+'" is an enum — use one of its names: '+name+'.'+d.node.entries[0].name)}
+    function enumOf(o){
+      if(!o||seen.has(o))return null;
+      if(o.type==='IdentifierExpr'&&!isLocal(o.name)){var d=lookup(o.name,o.loc);return d&&d.kind==='enum'?d:null}
+      var a=o.type==='MemberExpr'&&o.object.type==='IdentifierExpr'&&!isLocal(o.object.name)&&!m.decls.has(o.object.name)&&m.aliases.get(o.object.name),t=a&&a.target.decls.get(o.property);
+      if(!t||t.kind!=='enum')return null;
+      a.used=true;
+      return member(m,a.target,o.property,o.loc)||t;
+    }
+    function enumMember(e){
+      var d=enumOf(e.object);
+      if(!d)return false;
+      var k=String(e.property).toLowerCase(),x=d.node.entries.find(function(y){return y.name.toLowerCase()===k}),names=d.node.entries.map(function(y){return y.name});
+      if(!x){E(m,e.loc,d.name+' has no "'+e.property+'"'+(hint(String(e.property),names)||' — it has '+names.slice(0,8).join(', ')+(names.length>8?' …':'')));x=d.node.entries[0]}
+      delete e.object;delete e.property;
+      e.enumOf=d.node;e.enumName=d.name+'.'+x.name;
+      if(x.value<0){e.type='UnaryExpr';e.op='-';e.operand=new IntLiteral(String(-x.value),e.loc)}
+      else{e.type='IntLiteral';e.value=String(x.value)}
+      return true;
+    }
+    function enumsIn(x){scopes=[];(function go(x){if(x&&typeof x==='object'&&!(x.type==='MemberExpr'&&enumMember(x)))for(var k in x)if(k!=='loc')go(x[k])})(x)} /* in the size of a region */
+    function enumType(obj,key,loc){ /* a variable, parameter or result of type Color is an int */
+      var w=/^([A-Za-z_]\w*)(?:\.(\w+))?(\??)$/.exec(obj[key]||'');
+      if(!w||_knownType(w[1]))return;
+      var a=w[2]&&m.aliases.get(w[1]),d=a?a.target.decls.get(w[2]):w[2]?null:lookup(w[1],loc);
+      if(!d||d.kind!=='enum')return;
+      if(a){a.used=true;if(!member(m,a.target,w[2],loc))return}
+      obj[key]='int'+w[3];obj.enumType=d.node;
     }
     function qualified(e){
       /* alias.name → the function / variable of that module */
@@ -2994,12 +3037,13 @@ function _emitModLink(fr){
     }
     function call(e){
       var c=e.callee,isFnRef=false;
-      if(c&&c.type==='MemberExpr')X(c);
+      if(c&&c.type==='MemberExpr'){X(c);if(c.enumOf)E(m,c.loc,c.enumName+' is a number, not a function')}
       if(c&&c.type==='IdentifierExpr'){
         if(!seen.has(c)){
           seen.add(c);
           var d=lookup(c.name,c.loc);
-          if(d&&d.kind!=='var')ref(c,d);
+          if(d&&d.kind==='enum'&&!isLocal(c.name))bareEnum(c.name,d,c.loc);
+          else if(d&&d.kind!=='var')ref(c,d);
           else if(isLocal(c.name))free(c.name,c.loc,true);
           else if(d)ref(c,d);
           else if(m.aliases.has(c.name)){var a=m.aliases.get(c.name);a.used=true;E(m,c.loc,'"'+c.name+'" is a module (import '+a.target.name+'), not a function — call one of its members: '+c.name+'.name(..)')}
@@ -3024,12 +3068,13 @@ function _emitModLink(fr){
       seen.add(e);
       switch(e.type){
         case'IdentifierExpr':ident(e);return;
-        case'MemberExpr':if(!qualified(e))X(e.object);return;
+        case'MemberExpr':if(!enumMember(e)&&!qualified(e))X(e.object);return;
         case'CallExpr':call(e);return;
         case'AssignExpr':{
           X(e.target);X(e.value);
+          if(e.target.enumOf){E(m,e.target.loc,e.target.enumName+' is a fixed number — it cannot be changed');return}
           var d=resolved.get(e.target);
-          if(d&&d.kind==='var'&&d.mod!==m&&!d.node.mutable)E(m,e.target.loc,'"'+d.name+'" is declared with let in module '+d.mod.name+' — it cannot be assigned from another file (declare it: public mut '+d.name+')');
+          if(d&&d.kind==='var'&&d.mod!==m&&!d.node.mutable)E(m,e.target.loc,'"'+d.name+'" is declared with '+(d.node.isConst?'const':'let')+' in module '+d.mod.name+' — it cannot be assigned from another file (declare it: public mut '+d.name+')');
           return;
         }
       }
@@ -3038,7 +3083,7 @@ function _emitModLink(fr){
     function S(n){
       if(!n||typeof n!=='object')return;
       switch(n.type){
-        case'VarDecl':X(n.init);def(n.name,n.loc);return;
+        case'VarDecl':if(n.varType)enumType(n,'varType',n.loc);X(n.init);def(n.name,n.loc);return;
         case'WithStmt':X(n.target);scopes.push(new Set());def(n.alias,n.aliasLoc||n.loc);S(n.body);scopes.pop();return;
         case'BlockStmt':scopes.push(new Set());for(var i=0;i<n.statements.length;i++)S(n.statements[i]);scopes.pop();return;
         case'ForStmt':scopes.push(new Set());S(n.init);X(n.condition);X(n.update);S(n.body);scopes.pop();return;
@@ -3048,9 +3093,10 @@ function _emitModLink(fr){
     m.ast.body.forEach(function(n){
       if(n.type==='FunctionDecl'){
         scopes=[new Set()];
-        n.params.forEach(function(p){def(p.name,n.loc)});
+        n.params.forEach(function(p){enumType(p,'type',p.loc||n.loc);def(p.name,n.loc)});enumType(n,'returnType',n.loc);
         S(n.body);
-      }else if(n.type==='VarDecl'&&n.init){scopes=[new Set()];X(n.init)}
+      }else if(n.type==='VarDecl'){if(n.varType)enumType(n,'varType',n.loc);if(n.init){scopes=[new Set()];X(n.init)}}
+      else if(n.type==='ImportDecl'){n.params.forEach(function(p){enumType(p,'type',p.loc||n.loc)});enumType(n,'returnType',n.loc)}
     });
     /* struct names in types: struct fields, region element types, `region T` parameters (Ball, p.Ball) */
     (function(){
@@ -3066,12 +3112,13 @@ function _emitModLink(fr){
           d=lookup(name,loc);
           if(!d){var sn=[];m.decls.forEach(function(x){if(x.kind==='struct')sn.push(x.name)});E(m,loc,'Unknown type "'+name+'" — use i8 u8 i16 u16 i32 u32 int f32 num bool or a struct name'+hint(name,sn));return}
         }
+        if(d.kind==='enum'){obj[key]=wrapped?'region<int>':'int';obj.enumType=d.node;return}
         if(d.kind!=='struct'){E(m,loc,'"'+name+'" is '+(d.kind==='fn'?'a function':d.kind==='region'?'a region':'a variable')+', not a struct');return}
         (fr._rgTypeFix||(fr._rgTypeFix=[])).push({obj:obj,key:key,decl:d,wrapped:!!wrapped});
       }
       m.ast.body.forEach(function(n){
-        if(n.type==='StructDecl')n.fields.forEach(function(f){tref(f,'type',(f.typeRef&&f.typeRef.loc)||f.loc)});
-        else if(n.type==='RegionDecl')tref(n,'elem',(n.elemRef&&n.elemRef.loc)||n.loc);
+        if(n.type==='StructDecl')n.fields.forEach(function(f){if(f.count)enumsIn(f.count);tref(f,'type',(f.typeRef&&f.typeRef.loc)||f.loc)});
+        else if(n.type==='RegionDecl')enumsIn(n.size),tref(n,'elem',(n.elemRef&&n.elemRef.loc)||n.loc);
         else if(n.type==='FunctionDecl')n.params.forEach(function(p){if(/^region<.+>$/.test(p.type))tref(p,'type',p.loc||n.loc,true)});
       });
     })();
@@ -3124,7 +3171,7 @@ function _emitModLink(fr){
   (fr._rgTypeFix||[]).forEach(function(x){x.obj[x.key]=x.wrapped?'region<'+x.decl.internal+'>':x.decl.internal});
   mods.forEach(function(m){
     m.ast.body.forEach(function(n){
-      if(n.type==='PackageDecl'||n.type==='ModImportDecl'||dropped.has(n))return;
+      if(n.type==='PackageDecl'||n.type==='ModImportDecl'||n.type==='EnumDecl'||dropped.has(n))return;
       if(n.type==='FunctionDecl'||n.type==='VarDecl'||n.type==='StructDecl'||n.type==='RegionDecl'){
         var d=m.decls.get(n.name);
         if(d&&d.internal!==n.name){n.modName=n.name;n.name=d.internal}
@@ -3192,7 +3239,7 @@ function _emitModuleIndex(text){
         var depth=0;
         m.source.split('\n').forEach(function(line){
           var code=line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g,'""').replace(/\/\/.*$/,'');
-          if(/^(public|export|fn|import|package|let|mut|use|struct|region)\b/.test(code))depth=0; /* a declaration at the start of a line is top-level, whatever the braces above it say */
+          if(/^(public|export|fn|import|package|let|mut|const|use|struct|region)\b/.test(code))depth=0; /* a declaration at the start of a line is top-level, whatever the braces above it say */
           var at=depth;
           for(var i=0;i<code.length;i++){if(code[i]==='{')depth++;else if(code[i]==='}')depth=Math.max(0,depth-1)}
           if(at>0)return;
@@ -3203,10 +3250,10 @@ function _emitModuleIndex(text){
             e.publics.push({name:f[2],kind:'fn',params:ps,returnType:f[4]||'void',mutable:false});
             return;
           }
-          var v=/^\s*public\s+(let|mut)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_]*\??))?\s*(?:=\s*(.*))?$/.exec(code);
+          var v=/^\s*public\s+(let|mut|const)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_]*\??))?\s*(?:=\s*(.*))?$/.exec(code);
           if(v){
             var init=(v[4]||'').trim(),ty=v[3]||(/^""/.test(init)?'str':/^(true|false)\b/.test(init)?'bool':/^null\b/.test(init)?'js':/[.eE]/.test(init)&&/^-?[\d.]/.test(init)?'num':'int');
-            e.publics.push({name:v[2],kind:'var',params:[],returnType:ty,mutable:v[1]==='mut'});
+            e.publics.push({name:v[2],kind:'var',params:[],returnType:ty,mutable:v[1]==='mut',...(v[1]==='const'&&{isConst:true})});
             return;
           }
           var rs=/^\s*(public\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}?/.exec(code);
@@ -3261,6 +3308,7 @@ function _emitModuleIndex(text){
 //            structs, source positions) ride on the import list like imports.asyncFns, so exported pages get
 //            them through importProps. The module's memory section and data segment are patched afterwards
 //            (initial pages = heapBase / 65536; the descriptor table as a data segment).
+class EnumDecl extends Z{constructor(n,e,l){super('EnumDecl',l);this.name=n;this.entries=e}} // entries: [{name, value, loc}]
 class StructDecl extends Z{constructor(n,f,l){super('StructDecl',l);this.name=n;this.fields=f}}
 class RegionDecl extends Z{constructor(n,e,s,l){super('RegionDecl',l);this.name=n;this.elem=e;this.size=s}}
 class WithStmt extends Z{constructor(t,a,b,l){super('WithStmt',l);this.target=t;this.alias=a;this.body=b}}
@@ -3298,7 +3346,7 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
     var ts=tk0.call(this);
     for(var i=0;i+2<ts.length;i++){
       var t=ts[i],n=ts[i+1],n2=ts[i+2];
-      if(t.type===TT.IDENTIFIER&&t.value==='public'&&n.type===TT.IDENTIFIER&&(n.value==='struct'||n.value==='region')&&n.line===t.line&&n2.type===TT.IDENTIFIER&&n2.line===t.line)t.type=TT.KEYWORD;
+      if(t.type===TT.IDENTIFIER&&t.value==='public'&&n.type===TT.IDENTIFIER&&(n.value==='struct'||n.value==='region'||n.value==='enum')&&n.line===t.line&&n2.type===TT.IDENTIFIER&&n2.line===t.line)t.type=TT.KEYWORD;
     }
     return ts;
   };
@@ -3329,6 +3377,36 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
     d.nameRef={loc:{line:nt.line,col:nt.col}};
     return d;
   };
+  P.parseEnum=function(l){ /* enum Color { Red, Green = 5, Blue }: 0, 5, 6 */
+    this.adv();
+    var nt=this.adv(),list=[],next=0;
+    this.expect(TT.LBRACE);
+    while(!this.check(TT.RBRACE)){
+      var t=this.cur(),name=String(t.value),last=this.t[this.p-1];
+      if(t.type===TT.EOF)throw this.err('enum '+nt.value+' is not closed — expected }');
+      if(t.type===TT.STRING||!/^[A-Za-z_]\w*$/.test(name))throw this.err('Expected a name in enum '+nt.value+' — enum '+nt.value+' { Red, Green = 5 }');
+      if(list.length&&last.type!==TT.COMMA&&last.type!==TT.SEMICOLON&&last.line===t.line)throw this.err('Expected a comma before '+name+' in enum '+nt.value);
+      var twin=list.find(function(x){return x.name.toLowerCase()===name.toLowerCase()});
+      if(twin)throw this.err('enum '+nt.value+' has the name '+twin.name+' twice'+(twin.name===name?'':' ('+twin.name+' and '+name+': case does not count)'));
+      this.adv();
+      if(this.match(TT.ASSIGN)){
+        var v=(function fold(x){
+          if(x.type!=='BinaryExpr'||!/^(<<|\||&)$/.test(x.op))return _rgTryFold(x);
+          var a=fold(x.left),b=fold(x.right);
+          return a===null||b===null?null:x.op==='<<'?(b<0||b>52?null:a*Math.pow(2,b)):Number(x.op==='|'?BigInt(a)|BigInt(b):BigInt(a)&BigInt(b));
+        })(this.parseOr());
+        if(v===null||!Number.isSafeInteger(Number(v)))throw new Error(t.line+':'+t.col+': '+nt.value+'.'+name+' needs a whole number that is written out, like '+name+' = 5');
+        next=Number(v);
+      }
+      list.push({name:name,value:next++,loc:{line:t.line,col:t.col}});
+      if(!this.match(TT.COMMA))this.match(TT.SEMICOLON);
+    }
+    if(!list.length)throw this.err('enum '+nt.value+' is empty — enum '+nt.value+' { Red, Green }');
+    this.adv();this.match(TT.SEMICOLON);
+    var d=new EnumDecl(nt.value,list,l);d.nameRef={loc:{line:nt.line,col:nt.col}};
+    return d;
+  };
+  P.isEnum=function(at){var a=this.t[at],b=this.t[at+1],c=this.t[at+2];return a&&a.type===TT.IDENTIFIER&&a.value==='enum'&&b&&b.type===TT.IDENTIFIER&&b.line===a.line&&!!c&&c.type===TT.LBRACE};
   P.parseRegion=function(l){
     this.adv();
     var nt=this.cur();
@@ -3347,6 +3425,8 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
   };
   P.parseTop=function(){
     var t=this.cur(),n=this.t[this.p+1];
+    if(this.isEnum(this.p))return this.parseEnum(this.loc());
+    if(t.type===TT.KEYWORD&&t.value==='public'&&this.isEnum(this.p+1)){var el=this.loc();this.adv();var ed=this.parseEnum(el);ed.isPublic=true;return ed}
     if(t.type===TT.KEYWORD&&t.value==='public'&&n&&n.type===TT.IDENTIFIER&&(n.value==='struct'||n.value==='region')){
       var sl=this.loc();this.adv();
       var d=n.value==='struct'?this.parseStruct(sl):this.parseRegion(sl);
@@ -3360,6 +3440,7 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
   };
   P.parseStmt=function(){
     var t=this.cur(),n=this.t[this.p+1];
+    if(this.isEnum(this.p))throw this.err('enum declarations belong at the top level of a file, not inside a function');
     if(t.type===TT.IDENTIFIER&&n&&n.line===t.line&&n.type===TT.IDENTIFIER){
       if(t.value==='with')return this.parseWith();
       var n2=this.t[this.p+2];
@@ -3383,7 +3464,8 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
   P.parseType=function(){
     var t=this.cur(),n=this.t[this.p+1];
     if(t.type===TT.IDENTIFIER&&t.value==='region'&&n&&(n.type===TT.IDENTIFIER||n.type===TT.TYPE)&&n.line===t.line){this.adv();return'region<'+typeName(this,'')+'>'}
-    const ty=type0.call(this);
+    let ty=type0.call(this);
+    if(this.check(TT.DOT)&&!_knownType(ty)&&!/\?$/.test(ty)){this.adv();ty+='.'+this.expect(TT.IDENTIFIER).value;if(this.match(TT.QUESTION))ty+='?'} /* other.Color */
     return ty==='js?'?'js':ty; /* a js value can always be null */
   };
   // As the original, plus the position of a `region T` parameter (for its error messages).
@@ -3714,6 +3796,7 @@ function _rgLower(ast){
       case'ForStmt':scopes.push(new Map());S(n.init);n.condition=X(n.condition);n.update=X(n.update);S(n.body);scopes.pop();return;
       case'IfStmt':n.condition=X(n.condition);S(n.consequent);S(n.alternate);return;
       case'WhileStmt':n.condition=X(n.condition);S(n.body);return;
+      case'SwitchStmt':S(n.body);return;
       case'ReturnStmt':n.value=X(n.value);return;
       case'ExprStmt':n.expression=X(n.expression);return;
       case'ThrowStmt':n.value=X(n.value);return;
@@ -4651,11 +4734,11 @@ function _emitBlockAt(s,p,raw){
 // indented line (blank lines inside belong to it when an indented line follows; trailing blank lines do not).
 // Lines inside /* */ comments or strings are not looked at, and the lines of a block are not read as code.
 function _emitScanBlocks(src,kindWanted){
-  var lines=String(src).split('\n'),out=[],inC=false,inS=null;
+  var lines=String(src).split('\n'),out=[],inC=false,inS=null,tq=[]; /* tq: the open ${ of `texts`, with the { in them */
   var hdr=/^([A-Za-z_][A-Za-z0-9_]*)(?:[ \t]+([A-Za-z_][A-Za-z0-9_]*))?[ \t]*:/;
   for(var i=0;i<lines.length;i++){
     var L=lines[i];
-    if(!inC&&!inS){
+    if(!inC&&!inS&&!tq.length){
       var m=hdr.exec(L);
       var mk=m?m[1].toLowerCase():''; /* block kinds are case-insensitive: Sprite Hero: is a sprite block (kind reported in lower case) */
       if(m&&(_EMIT_BLOCK_KINDS[mk]||mk===kindWanted)&&(m[2]!==undefined||mk==='rules'||mk===kindWanted)){
@@ -4672,10 +4755,11 @@ function _emitScanBlocks(src,kindWanted){
     for(var c=0;c<L.length;c++){
       var ch=L[c];
       if(inC){if(ch==='*'&&L[c+1]==='/'){inC=false;c++}continue}
-      if(inS){if(ch==='\\'){c++;continue}if(ch===inS)inS=null;continue}
+      if(inS){if(ch==='\\'){c++;continue}if(ch===inS)inS=null;else if(inS==='`'&&ch==='$'&&L[c+1]==='{'){inS=null;tq.unshift(0);c++}continue}
+      if(tq.length&&(ch==='{'||ch==='}')){if(ch==='{')tq[0]++;else if(!tq[0]--){tq.shift();inS='`'}continue}
       if(ch==='/'&&L[c+1]==='/')break;
       if(ch==='/'&&L[c+1]==='*'){inC=true;c++;continue}
-      if(ch==='"'||ch==="'")inS=ch;
+      if(ch==='"'||ch==="'"||ch==='`')inS=ch;
     }
   }
   return out;
@@ -6239,7 +6323,13 @@ function hlCode(){
     }
     if(ch==='/'&&src[i+1]==='/'){var c='';while(i<len&&src[i]!=='\n')c+=src[i++];out+='<span class="cmt">'+escH(c)+'</span>';continue}
     if(ch==='/'&&src[i+1]==='*'){var c='/*';i+=2;while(i<len&&!(src[i]==='*'&&src[i+1]==='/')){c+=src[i++]}if(i<len){c+='*/';i+=2}out+='<span class="cmt">'+escH(c)+'</span>';continue}
-    if(ch==='"'||ch==="'"){var q=ch,s=q;i++;while(i<len&&src[i]!==q){if(src[i]==='\\'){s+=src[i++]}if(i<len)s+=src[i++]}if(i<len){s+=q;i++}out+='<span class="str">'+escH(s)+'</span>';continue}
+    if(ch==='`'||(ch==='}'&&tq&&tq.length&&!tq[0])){ /* `text ${code} text` */
+      var ts=ch,to=false;tq=tq||[];if(ch==='}')tq.shift();i++;
+      while(i<len&&!to){if(src[i]==='\\'){ts+=src[i++];if(i<len)ts+=src[i++];continue}if(src[i]==='`'){ts+=src[i++];break}if(src[i]==='$'&&src[i+1]==='{'){ts+='${';i+=2;to=true;tq.unshift(0)}else ts+=src[i++]}
+      out+='<span class="str">'+escH(ts)+'</span>';continue;
+    }
+    if(tq&&tq.length)tq[0]+=ch==='{'?1:ch==='}'?-1:0;
+    if(ch==='"'||ch==="'"){var tq,q=ch,s=q;i++;while(i<len&&src[i]!==q){if(src[i]==='\\'){s+=src[i++]}if(i<len)s+=src[i++]}if(i<len){s+=q;i++}out+='<span class="str">'+escH(s)+'</span>';continue}
     if((ch>='0'&&ch<='9')||(ch==='.'&&src[i+1]>='0'&&src[i+1]<='9')){var n='';if(ch==='0'&&(src[i+1]==='x'||src[i+1]==='X')){n+=src[i++]+src[i++];while(i<len&&/[0-9a-fA-F]/.test(src[i]))n+=src[i++]}else{while(i<len&&((src[i]>='0'&&src[i]<='9')||src[i]==='.'||src[i]==='e'||src[i]==='E'))n+=src[i++]}out+='<span class="num">'+n+'</span>';continue}
     if((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||ch==='_'){var w='';while(i<len&&((src[i]>='a'&&src[i]<='z')||(src[i]>='A'&&src[i]<='Z')||(src[i]>='0'&&src[i]<='9')||src[i]==='_'))w+=src[i++];var wl=w.toLowerCase();if(_emitKw.has(wl))out+='<span class="kw">'+w+'</span>';else if(_emitTy.has(wl))out+='<span class="ty">'+w+'</span>';else if(_emitBltHas(w))out+='<span class="blt">'+w+'</span>';else out+=w;continue}
     if(ch===','||ch==='.'||ch===';'||ch===':'||ch==='('||ch===')'||ch==='['||ch===']'){out+='<span class="dl">'+escH(ch)+'</span>';i++;continue}
@@ -9696,7 +9786,7 @@ TypeAnnotator.prototype.lateInit=function(prog){
       for(var i=this.scopes.length-1;i>0;i--)if(this.scopes[i].has(e.target.name)){local=true;break}
       if(!local){
         var d=this.letGlobals.get(e.target.name);this.letSeen.add(e);
-        this.err("'"+(d.modName||d.name)+"' is declared with let, so it cannot be changed — declare it with mut to assign it",e.target.loc||e.loc);
+        this.err("'"+(d.modName||d.name)+"' is declared with "+(d.isConst?'const':'let')+", so it cannot be changed — declare it with mut to assign it",e.target.loc||e.loc);
       }
     }
     return inf0.apply(this,arguments);
@@ -9719,6 +9809,220 @@ TypeAnnotator.prototype.lateInit=function(prog){
       return;
     }
     return stmt0.apply(this,arguments);
+  };
+})();
+// ═══ CONST ═══ `const x = 1` is a let that can't be set again (EMIT-TODO.txt, 6). The token becomes a `let` that
+// remembers it, so everything that knows let knows const. A top-level let is already refused above; this adds locals.
+(function(){
+  const tok0=Lexer.prototype.tokenize,var0=Parser.prototype.parseVar,C=TypeChecker.prototype,cn0=C.cn,inf0=C.inf,consts=new WeakMap();
+  Lexer.prototype.tokenize=function(){
+    const ts=tok0.apply(this,arguments);
+    ts.forEach((t,i)=>{if(t.type===TT.KEYWORD&&t.value==='const'&&ts[i-1]?.type!==TT.DOT&&ts[i+1]?.type!==TT.COLON){t.value='let';t.isConst=true}});
+    return ts;
+  };
+  Parser.prototype.parseVar=function(){
+    const c=this.cur().isConst,n=var0.apply(this,arguments);
+    if(!c)return n;
+    if(!n.init)throw new Error(n.loc.line+':'+n.loc.col+": const "+n.name+" needs its value here: const "+n.name+" = 1");
+    n.isConst=true;return n;
+  };
+  C.cn=function(n){
+    const r=cn0.apply(this,arguments);
+    if(n&&n.type==='VarDecl'&&this.scopes.length>1){
+      const s=this.scopes[this.scopes.length-1];
+      if(!consts.has(s))consts.set(s,new Map());
+      consts.get(s).set(n.name,n.isConst?n:null);
+    }
+    return r;
+  };
+  C.inf=function(e){
+    if(e&&e.type==='AssignExpr'&&e.target?.type==='IdentifierExpr'&&!(this.constSeen||=new Set()).has(e)){
+      let i=this.scopes.length-1;while(i>0&&!this.scopes[i].has(e.target.name))i--;
+      const d=i>0&&consts.get(this.scopes[i])?.get(e.target.name);
+      if(d){this.constSeen.add(e);this.err("'"+d.name+"' is declared with const on line "+d.loc.line+", so it cannot be changed — declare it with mut to assign it",e.target.loc||e.loc)}
+    }
+    return inf0.apply(this,arguments);
+  };
+})();
+// ═══ a ? b : c ═══ (EMIT-TODO.txt, 6)
+// Only the side that is chosen runs. Both sides give one type, e.kept: int with num is num, null with str is
+// str?, and a js value (or null) with anything else is js, as with ??. Any other mix is an error. As a whole
+// statement (ok ? hit() : miss()) it gives nothing, so there the sides may be anything.
+class CondExpr extends Z{constructor(c,y,n,l){super('CondExpr',l);this.condition=c;this.yes=y;this.no=n}}
+(function(){
+  const S=Parser.prototype,P=TypeAnnotator.prototype,C=TypeChecker.prototype,G=WasmCodegen.prototype;
+  const null0=S.parseNullC,a0=P.a,walk0=P.walk,inf0=C.inf,nat0=G.genNatural,res0=G.exprResType;
+  const isArr=t=>/^(arr|numarr|strarr)$/.test(t),empty=e=>e.type==='ArrayLiteral'&&!e.elements.length;
+  S.parseNullC=function(){
+    const c=null0.apply(this,arguments),q=this.cur();
+    if(!this.match(TT.QUESTION))return c;
+    const yes=this.parseAssign();
+    if(!this.check(TT.COLON))throw this.err('a ? b : c needs its : and the other value — the ? is on line '+q.line);
+    this.adv();
+    return new CondExpr(c,yes,this.parseAssign(),c.loc||{line:q.line,col:q.col});
+  };
+  P.condType=function(e){
+    const y=this.norm(e.yes.exprType),n=this.norm(e.no.exprType),both=(a,b)=>(y===a&&n===b)||(y===b&&n===a);
+    if(y===n)return y;
+    if(y==='void'||n==='void')this.fail('One side of ? : is a call that returns nothing, so there is no value to use here',(y==='void'?e.yes:e.no).loc||e.loc);
+    if(both('int','num'))return'num';
+    if(both('str','str?')||both('str','null')||both('str?','null'))return'str?';
+    if(isArr(y)&&isArr(n)){
+      if(empty(e.no))return y;if(empty(e.yes))return n;
+      for(const x of[e.yes,e.no])if(x.type==='ArrayLiteral'&&x.exprType==='arr'&&both('arr','numarr')&&x.elements.every(v=>this.isI(v.exprType)&&!v.jsConv)){x.elemType='num';return x.exprType='numarr'} /* [1, 2] beside [3.5] */
+    }
+    else if(y==='null'&&isArr(n))return n;
+    else if(n==='null'&&isArr(y))return y;
+    else if([y,n].some(t=>t==='js'||t==='null')&&!/\?$/.test(y+n)){this.want(e.yes,'js');this.want(e.no,'js');return'js'}
+    this.fail('The two sides of ? : have to be the same type, but these are '+y+' and '+n+(y==='str'||n==='str'?' — make the other one text: "" + x':''),e.no.loc||e.loc);
+  };
+  P.a=function(e){
+    if(e&&e.type==='AssignExpr'&&e.target.type==='CondExpr')this.fail("a ? b : c is a value, so nothing can be stored in it",e.target.loc);
+    if(!e||e.type!=='CondExpr')return a0.apply(this,arguments);
+    if(this.memo===e){this.memo=null;return e.exprType}
+    for(const k of['jsConv','jsZero','argConv','cut'])delete e[k]; /* x += c ? 1 : 2 is annotated twice */
+    this.a(e.condition);this.cond(e.condition);
+    if(e.alone)for(const x of[e.yes,e.no])if(x.type==='CondExpr')x.alone=true;
+    this.a(e.yes);this.a(e.no);
+    return e.exprType=e.kept=e.alone?'void':this.condType(e);
+  };
+  P.walk=function(n){
+    if(n&&n.type==='ExprStmt'&&n.expression.type==='CondExpr')n.expression.alone=true;
+    return walk0.apply(this,arguments);
+  };
+  C.inf=function(e){
+    if(!e||e.type!=='CondExpr')return inf0.apply(this,arguments);
+    this.inf(e.condition);this.inf(e.yes);this.inf(e.no);
+    return e.exprType;
+  };
+  G.genNatural=function(e,exp){
+    if(e.type!=='CondExpr')return nat0.apply(this,arguments);
+    const t=e.kept,void_=t==='void',num=t==='num',text=/^str\??$/.test(t);
+    const side=x=>{
+      if(void_){this.genExpr(x);if(this.exprResType(x)!=='void')this.emit(Op.drop);return}
+      const int=num&&this.norm(x.exprType)==='int';
+      this.genExpr(x,num?int?'int':'num':text?'str':t==='bool'?'bool':'int');
+      if(int)this.emit(Op.f64_convert_i64_s);
+    };
+    this.genExpr(e.condition,'bool');
+    this.emit(Op.if,void_?0x40:num?VT.f64:text?this.ptrType:t==='bool'?VT.i32:VT.i64);
+    side(e.yes);this.emit(Op.else);side(e.no);this.emit(Op.end);
+    if(num||t==='int'||t==='bool')this._rgCoerce(t,exp);
+  };
+  G.norm=P.norm;
+  G.exprResType=function(e){return e.type==='CondExpr'?e.kept:res0.apply(this,arguments)};
+})();
+// ═══ TEXT WITH VALUES ═══ `score ${x}` is "score " + (x): each value becomes text as + does it (EMIT-TODO.txt, 6)
+// The lexer gives TEXT tokens with the tokens of the values between them, so a value is ordinary code.
+(function(){
+  const S=Parser.prototype,prim0=S.parsePrimary;
+  S.parsePrimary=function(){
+    let t=this.cur();
+    if(t.type!=='TEXT')return prim0.apply(this,arguments);
+    if(!t.start)throw this.err('Expected a value before this }');
+    this.adv();
+    let e=new StringLiteral(t.value,{line:t.line,col:t.col});
+    while(t.more){
+      if(this.cur().type==='TEXT'&&!this.cur().start)throw this.err('${ } is empty — write a value in it: ${x}');
+      const v=this.parseExpr();
+      t=this.cur();
+      if(t.type!=='TEXT'||t.start)throw this.err('Expected } after the value in the text, got "'+t.value+'"');
+      this.adv();
+      e=new BinaryExpr('+',e,v,v.loc||e.loc);e.text=true;
+      if(t.value)e=new BinaryExpr('+',e,new StringLiteral(t.value,{line:t.line,col:t.col}),e.loc);
+    }
+    return e;
+  };
+})();
+// ═══ SWITCH ═══ (EMIT-TODO.txt, 6)
+//   switch (x) { case 1, 2: a() case Color.Red: b() default: c() }
+// x is looked at once; the cases are compared from the top with ==. Only the case that fits runs: it does not
+// run on into the next one, so break is not needed (a break at its end is fine, one in the middle leaves the
+// switch). case 1: case 2: with nothing between share what follows, as in js. default may stand anywhere.
+// The parser makes `{ let $switch = x; if ($switch == 1 || …) { a() } else if … else { c() } }` of it. switch, case and
+// default are words only there: each can still be a name.
+class SwitchStmt extends Z{constructor(b,labels,d,l){super('SwitchStmt',l);this.body=b;this.hasDefault=d;Object.defineProperty(this,'labels',{value:labels})}}
+(function(){
+  const S=Parser.prototype,P=TypeAnnotator.prototype,C=TypeChecker.prototype,G=WasmCodegen.prototype;
+  const st0=S.parseStmt,ret0=S.parseReturn,walk0=P.walk,cn0=C.cn,gen0=G.genStmt;
+  const word=(t,v)=>!!t&&t.type===TT.IDENTIFIER&&t.value===v;
+  S.isSwitch=function(){
+    const t=this.t;let k=this.p+1,d=0;
+    if(!word(t[this.p],'switch')||t[k]?.type!==TT.LPAREN)return false;
+    for(;t[k]&&t[k].type!==TT.EOF;k++){if(t[k].type===TT.LPAREN)d++;else if(t[k].type===TT.RPAREN&&!--d)break}
+    return t[k+1]?.type===TT.LBRACE&&(t[k+2]?.type===TT.RBRACE||word(t[k+2],'case')||word(t[k+2],'default'));
+  };
+  S.isLabel=function(){
+    const t=this.t[this.p],n=this.t[this.p+1];
+    return word(t,'default')?n?.type===TT.COLON:word(t,'case')&&![TT.ASSIGN,TT.DOT,TT.PLUSPLUS,TT.MINUSMINUS,TT.PLUSEQ,TT.MINUSEQ,TT.STAREQ,TT.SLASHEQ].includes(n?.type);
+  };
+  S.parseReturn=function(){
+    if(!this.inSwitch)return ret0.apply(this,arguments);
+    const l=this.loc(),p=this.p++;
+    if(this.isLabel())return new ReturnStmt(null,l); /* case 1: return   case 2: … */
+    this.p=p;return ret0.apply(this,arguments);
+  };
+  S.parseStmt=function(){return this.isSwitch()?this.parseSwitch():st0.apply(this,arguments)};
+  S.parseSwitch=function(){
+    const l=this.loc(),name='$switch'+this.p,id=x=>new IdentifierExpr(name,x),groups=[],labels=[],was=this.inSwitch;
+    this.adv();this.adv();
+    const x=this.parseExpr();this.expect(TT.RPAREN);this.expect(TT.LBRACE);
+    this.inSwitch=true;
+    let g=null,def=null;
+    while(!this.match(TT.RBRACE)){
+      if(this.check(TT.EOF))throw this.err('The switch on line '+l.line+' is not closed — expected }');
+      if(!this.isLabel()){
+        if(!g)throw this.err('Expected case or default in the switch — case 1: …');
+        g.body.push(this.parseStmt());continue;
+      }
+      const t=this.adv(),at={line:t.line,col:t.col};
+      if(!g||g.body.length)groups.push(g={asks:[],body:[],loc:at});
+      if(t.value==='default'){
+        if(def)throw new Error(at.line+':'+at.col+': This switch has two defaults — the other is on line '+def.at.line);
+        def=g;g.at=at;this.adv();continue;
+      }
+      do{
+        if(this.check(TT.COLON)&&g.asks.length)break;
+        const v=this.parseExpr();labels.push(v);g.asks.push(new BinaryExpr('==',id(v.loc||at),v,v.loc||at));
+      }while(this.match(TT.COMMA));
+      if(!this.match(TT.COLON))throw this.err('Expected : after the case on line '+at.line+' — case 1: …');
+    }
+    this.inSwitch=was;
+    const block=g=>{
+      const b=g.body,last=b[b.length-1];
+      if(last?.type==='BreakStmt')b.pop();else if(last?.type==='BlockStmt'&&last.statements[last.statements.length-1]?.type==='BreakStmt')last.statements.pop();
+      return new BlockStmt(b,g.loc);
+    };
+    let rest=null;
+    if(def){rest=block(def);rest.statements.unshift(...def.asks.map(a=>new ExprStmt(a,a.loc)))} /* case 3: default: — 3 is still looked at, for its type */
+    for(const g of groups.filter(g=>g!==def).reverse())rest=new IfStmt(g.asks.reduce((a,b)=>new BinaryExpr('||',a,b,b.loc)),block(g),rest&&rest.type==='IfStmt'?new BlockStmt([rest],rest.loc):rest,g.loc);
+    return new SwitchStmt(new BlockStmt([new VarDecl(name,null,x,false,l),...(rest?[rest]:[])],l),labels,!!def,l);
+  };
+  const plain=e=>e.type==='UnaryExpr'&&e.op==='-'?'-'+plain(e.operand):/^(Int|Float|String|Bool|Null)Literal$/.test(e.type)?(e.type==='StringLiteral'?'"':'')+String(e.value):'?';
+  P.walk=function(n){
+    if(!n||n.type!=='SwitchStmt')return walk0.apply(this,arguments);
+    const seen=new Map(),E=n.labels[0]?.enumOf;
+    for(const e of n.labels){
+      const k=plain(e).replace(/^(-?\d+)\.0+$/,'$1'),o=seen.get(k);
+      if(k.includes('?')&&e.type!=='StringLiteral')continue;
+      if(o)this.fail('This switch has two cases for '+(e.enumName||(e.type==='StringLiteral'?k+'"':k))+(o.enumName!==e.enumName?' ('+[o,e].map(x=>x.enumName||k).join(' and ')+' are the same number)':'')+' — the other is on line '+o.loc.line,e.loc);
+      seen.set(k,e);
+    }
+    if(E&&!n.hasDefault&&n.labels.every(e=>e.enumOf===E)){
+      const not=E.entries.filter(x=>!seen.has(String(x.value))).map(x=>E.name+'.'+x.name);
+      if(not.length)this.warn('This switch has no case for '+not.slice(0,4).join(', ')+(not.length>4?' and '+(not.length-4)+' more':'')+' — add '+(not.length>1?'them':'it')+', or default:',n.loc);
+    }
+    this.walk(n.body);
+  };
+  C.cn=function(n){return n&&n.type==='SwitchStmt'?this.cn(n.body):cn0.apply(this,arguments)};
+  G.genStmt=function(s){
+    if(s.type!=='SwitchStmt')return gen0.apply(this,arguments);
+    if(!_retHasBreak(s.body))return this.genStmt(s.body);
+    this.emit(Op.block,0x40);
+    this.loopStack.push({brk:this.blk,sw:true,tryLen:this.tryStack.length});
+    this.genStmt(s.body);
+    this.loopStack.pop();
+    this.emit(Op.end);
   };
 })();
 // ═══ PATHS WITHOUT A RETURN ═══ a function with a return type gives a value on every path (EMIT-TODO.txt, 1).
@@ -9753,6 +10057,9 @@ function _retFalls(n){
       f=_retFalls(n.consequent);
       if(!n.alternate)return{why:f?'end':'if',line:line};
       return f||_retFalls(n.alternate);
+    case'SwitchStmt':
+      if(!n.hasDefault)return{why:'switch',line:line};
+      return _retHasBreak(n.body)?{why:'break',line:line}:_retFalls(n.body);
     case'WhileStmt':case'ForStmt':return _retConstTrue(n.condition)&&!_retHasBreak(n.body)?null:{why:'loop',line:line};
     case'TryStmt':
       if(n.finalizer&&!_retFalls(n.finalizer))return null;
@@ -9771,6 +10078,8 @@ function _retFalls(n){
       var f=_retFalls(n.body);
       if(f)this.err("'"+(n.modName||n.name)+"' must return "+n.returnType+', but '+
         (f.why==='if'?'nothing is returned when the if on line '+f.line+' is false — add an else, or a return after it':
+         f.why==='switch'?'nothing is returned when no case of the switch on line '+f.line+' fits — add default: with a return, or a return after it':
+         f.why==='break'?'nothing is returned after a break out of the switch on line '+f.line+' — add a return after it':
          f.why==='loop'?'nothing is returned after the loop on line '+f.line+' — add a return after it':
          'it can reach its end without a return — add a return'),n.loc);
     }
@@ -9869,10 +10178,11 @@ function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|st
         case'VarDecl':type(x.varType,"'"+(x.modName||x.name)+"'",x.loc);break;
         case'BreakStmt':case'ContinueStmt':{
           const w=x.type==='BreakStmt'?'break':'continue';
-          if(!loop)this.fail(w+' only works inside a loop'+(w==='break'?' — to leave the function write return':''),x.loc);
+          if(!loop||(loop==='switch'&&w==='continue'))this.fail(w+' only works inside a loop'+(w==='break'?' — to leave the function write return':''),x.loc);
           return;
         }
         case'WhileStmt':case'ForStmt':loop=true;break;
+        case'SwitchStmt':loop=loop||'switch';break;
       }
       for(const k in x)if(k!=='loc'&&x[k]&&typeof x[k]==='object')scan(x[k],loop);
     };
@@ -10226,7 +10536,7 @@ function _clauseInto(fn,list){
     if(!word(t[k],'of')&&t[k]?.value!=='in')return for0.call(this);
     const l=this.loc();
     this.adv();this.expect(TT.LPAREN);
-    const mut=decl&&this.adv().value==='mut',nl=this.loc(),name=this.expect(TT.IDENTIFIER).value;
+    const isConst=decl&&this.cur().isConst,mut=decl&&this.adv().value==='mut',nl=this.loc(),name=this.expect(TT.IDENTIFIER).value;
     const type=decl&&this.match(TT.COLON)?this.parseType():null;
     const keys=this.adv().value==='in',el=this.loc(),list=this.parseExpr();
     this.expect(TT.RPAREN);
@@ -10236,6 +10546,7 @@ function _clauseInto(fn,list){
     src.forOf={keys,len,item,name,mut};
     const step=new AssignExpr(id(I),new BinaryExpr('+',id(I),new IntLiteral('1',el),el),el);
     const x=decl?new VarDecl(name,type,item,mut,nl):new ExprStmt(new AssignExpr(new IdentifierExpr(name,nl),item,nl),nl);
+    if(isConst)x.isConst=true;
     return new BlockStmt([src,new ForStmt(new VarDecl(I,'int',new IntLiteral('0',el),true,el),new BinaryExpr('<',id(I),len,el),step,new BlockStmt([x,body],l),l)],l);
   };
   P.parseFor=P.withInvariants(P.parseFor);P.parseWhile=P.withInvariants(P.parseWhile);
@@ -10405,11 +10716,12 @@ function _clauseInto(fn,list){
     if(e.exprType==='int'||e.exprType==='i64')return 1;
     if(!isN(e.exprType))return 0;
     if(e.type==='UnaryExpr'&&e.op==='-')return kind(e.operand);
+    if(e.type==='CondExpr'){var y=kind(e.yes),n=kind(e.no);return y&&n&&Math.max(y,n)}
     if(e.type!=='BinaryExpr'||!/^[-+*\/]$/.test(e.op))return 0;
     var l=kind(e.left),r=kind(e.right);
     return l&&r?(e.div?2:Math.max(l,r)):0;
   }
-  function hasJs(e){return !!e.jsConv||(e.type==='UnaryExpr'?hasJs(e.operand):e.type==='BinaryExpr'&&isN(e.exprType)&&(hasJs(e.left)||hasJs(e.right)))}
+  function hasJs(e){return !!e.jsConv||(e.type==='UnaryExpr'?hasJs(e.operand):e.type==='CondExpr'?hasJs(e.yes)||hasJs(e.no):e.type==='BinaryExpr'&&isN(e.exprType)&&(hasJs(e.left)||hasJs(e.right)))}
   // grid[(y / 4) * w + x]: the row is not cut before it is multiplied, so y = 6 looks halfway down row 1. A warning.
   P.rowCheck=function(e){
     const sum=x=>x.type==='BinaryExpr'&&(x.op==='+'||x.op==='-')&&!x.strCat;
@@ -10427,6 +10739,7 @@ function _clauseInto(fn,list){
   P.whole=function(e){
     if(!e||e.jsConv||!isN(e.exprType)||kind(e)!==2)return e&&e.exprType;
     if(e.type==='UnaryExpr')this.whole(e.operand);
+    else if(e.type==='CondExpr'){this.whole(e.yes);this.whole(e.no);e.kept='int'}
     else if(e.div&&!hasJs(e))e.whole=true;
     else e.cut=hasJs(e)?[0xFC,0x06]:[0xB0]; /* i64.trunc_sat_f64_s / i64.trunc_f64_s */
     return e.exprType='int';
@@ -14244,11 +14557,12 @@ function _libVarProto(name,before){
 }
 // True when the cursor (end of `before`) sits inside a string literal or a // comment on its line.
 function _libInStrOrComment(before){
-  var line=before.substring(before.lastIndexOf('\n')+1),q='';
+  var line=before.substring(before.lastIndexOf('\n')+1),q='',tq=[];
   for(var i=0;i<line.length;i++){
     var ch=line.charAt(i);
-    if(q){if(ch==='\\')i++;else if(ch===q)q=''}
-    else if(ch==='"'||ch==="'")q=ch;
+    if(q){if(ch==='\\')i++;else if(ch===q)q='';else if(q==='`'&&ch==='$'&&line.charAt(i+1)==='{'){q='';i++;tq.unshift(0)}}
+    else if(tq.length&&(ch==='{'||ch==='}')){if(ch==='{')tq[0]++;else if(!tq[0]--){tq.shift();q='`'}}
+    else if(ch==='"'||ch==="'"||ch==='`')q=ch;
     else if(ch==='/'&&line.charAt(i+1)==='/')return true;
   }
   return q!=='';
@@ -15839,7 +16153,7 @@ function _projScope(idx){
 }
 function _projPubDesc(p,modName){
   if(p.kind==='fn')return'fn('+(p.params||[]).map(function(a){return a.name+(a.type?': '+a.type:'')}).join(', ')+')'+(p.returnType&&p.returnType!=='void'?' '+p.returnType:'')+' · '+modName;
-  return(p.mutable?'mut':'let')+(p.type?' '+p.type:'')+' · '+modName;
+  return(p.mutable?'mut':p.isConst?'const':'let')+(p.type?' '+p.type:'')+' · '+modName;
 }
 function _projPubItem(p,modName,call){return{name:escH(p.name),desc:escH(_projPubDesc(p,modName)),_libac:'member',_projac:true,_ins:p.name+(call&&p.kind==='fn'?'(':'')}}
 // Called from checkAC before the library sources, so an import alias wins over a library global of the
@@ -16512,7 +16826,7 @@ function _memDecorate(n){
   });
 })();
 // ── Editor: highlighting and autocomplete for structs and regions ──
-['struct','region'].forEach(function(n){_emitKw.add(n)});
+['struct','region','enum','switch','case','default'].forEach(function(n){_emitKw.add(n)});
 ['i8','u8','i16','u16','u32'].forEach(function(n){_emitTy.add(n)});
 var _MEM_BLT=[
   ['fill','fill(r: region, v)','every element = v'],['wipe','wipe(r: region)','every byte = 0'],
@@ -16535,7 +16849,9 @@ function _memScan(src){
   }
   var rre=/(^|\n)[ \t]*(public[ \t]+)?region[ \t]+([A-Za-z_]\w*)[ \t]*:[ \t]*([A-Za-z_]\w*)[ \t]*\[([^\]\n]*)\]/g;
   while((m=rre.exec(code)))regions.push({name:m[3],public:!!m[2],elem:m[4],length:m[5].trim()});
-  return{structs:structs,regions:regions};
+  var enums=[],ere=/(^|\n)[ \t]*(public[ \t]+)?enum[ \t]+([A-Za-z_]\w*)[ \t]*\{([^{}]*)/gi;
+  while((m=ere.exec(code)))enums.push({name:m[3],public:!!m[2],names:m[4].split(/[,;\n]/).map(function(x){return(/^\s*([A-Za-z_]\w*)/.exec(x)||[])[1]}).filter(Boolean)});
+  return{structs:structs,regions:regions,enums:enums};
 }
 function _memModSrc(idx,name){
   var mod=idx.modules[name];if(!mod)return'';
@@ -16546,27 +16862,29 @@ function _memModSrc(idx,name){
 function _memModDecls(idx,name){
   var mod=idx.modules[name]||{},sc=_memScan(_memModSrc(idx,name));
   function merge(a,b){var out=Array.isArray(a)?a.filter(function(x){return x&&x.name}).slice():[],seen={};out.forEach(function(x){seen[x.name]=1});b.forEach(function(x){if(!seen[x.name])out.push(x)});return out}
-  return{structs:merge(mod.structs,sc.structs),regions:merge(mod.regions,sc.regions)};
+  return{structs:merge(mod.structs,sc.structs),regions:merge(mod.regions,sc.regions),enums:sc.enums};
 }
 // What the active file can name: its own structs/regions, imported public ones, and import aliases
 function _memScope(){
   var idx=_projIndex(),cur=_projCurModule(idx),curName=null,k;
   for(k in idx.modules)if(idx.modules[k]===cur)curName=k;
-  var regions={},structs={},quals={};
+  var regions={},structs={},quals={},enums={};
   var own=curName?_memModDecls(idx,curName):_memScan(ed.value);
   own.regions.forEach(function(r){regions[r.name]={r:r,mod:curName}});
   own.structs.forEach(function(s){structs[s.name]={s:s,mod:curName}});
+  own.enums.forEach(function(e){enums[e.name]=e});
   ((cur&&cur.imports)||[]).forEach(function(im){
     if(!im||!im.module||!idx.modules[im.module])return;
     var d=_memModDecls(idx,im.module);
     if(im.star||(im.names&&im.names.length)){
       d.regions.forEach(function(r){if(r.public&&(im.star||im.names.indexOf(r.name)>=0)&&!regions[r.name])regions[r.name]={r:r,mod:im.module}});
       d.structs.forEach(function(s){if(s.public&&(im.star||im.names.indexOf(s.name)>=0)&&!structs[s.name])structs[s.name]={s:s,mod:im.module}});
+      d.enums.forEach(function(e){if(e.public&&(im.star||im.names.indexOf(e.name)>=0)&&!enums[im.alias||e.name])enums[!im.star&&im.alias||e.name]=e});
       return;
     }
     quals[im.alias||im.module.substring(im.module.lastIndexOf('.')+1)]=im.module;
   });
-  return{idx:idx,cur:curName,regions:regions,structs:structs,quals:quals};
+  return{idx:idx,cur:curName,regions:regions,structs:structs,quals:quals,enums:enums};
 }
 function _memFindStruct(sc,name,mod){
   var r=_memFindStruct0(sc,name,mod);if(r||!name)return r;
@@ -16597,7 +16915,7 @@ function _memShowItems(items,before,key){_builtinAC=false;_methodAC=false;if(!it
 // Runs first in checkAC. Returns true when it handled the position.
 // Cheap gate: no `region` / `struct` anywhere in the project -> no index work at all
 function _memAny(){
-  var re=/\b(region|struct)\b/i;if(re.test(ed.value))return true;
+  var re=/\b(region|struct|enum)\b/i;if(re.test(ed.value))return true;
   for(var i=0;i<_proj.files.length;i++)if(i!==_proj.active&&re.test(_proj.files[i].source))return true;
   return false;
 }
@@ -16632,7 +16950,17 @@ function _memACCheck(before){
     }
     // region.length   alias.region.length
     if((m=before.match(/(?:^|[^\w$.\]])(?:([A-Za-z_]\w*)\.)?([A-Za-z_]\w*)\.(\w*)$/))){
-      sc=_memScope();var rf=_memRegionRef(sc,m[1],m[2]);
+      sc=_memScope();
+      /* Color.Red   alias.Color.Red */
+      var en=m[1]?_ncGet(sc.quals,m[1]):null;
+      en=m[1]?en&&_memModDecls(sc.idx,en).enums.filter(function(e){return e.public&&e.name.toLowerCase()===m[2].toLowerCase()})[0]:sc.enums[m[2]];
+      if(en){
+        p=m[3].toLowerCase();items=[];
+        en.names.forEach(function(n){if(n.toLowerCase().indexOf(p)===0&&n!==m[3])items.push([n,_memItem(n,'int · '+en.name)])});
+        _memShowItems(_memRank(items,m[3]),before,'me:'+before.length+':'+m[0]);
+        return true;
+      }
+      var rf=_memRegionRef(sc,m[1],m[2]);
       if(!rf)return false;
       items='length'.indexOf(m[3])===0&&m[3]!=='length'?[_memItem('length','int · '+rf.r.elem+'['+rf.r.length+']')]:[];
       _memShowItems(items,before,'ml:'+before.length+':'+m[0]);
@@ -16642,7 +16970,7 @@ function _memACCheck(before){
   return false;
 }
 // Runs last in checkAC: region and struct names join identifier suggestions; region / struct snippets at a line start
-var _MEM_SNIPS=[['region','region name: int[64]','name'],['public region','public region name: int[64]','name'],['struct','struct Name { x: num, y: num }','Name'],['public struct','public struct Name { x: num, y: num }','Name']];
+var _MEM_SNIPS=[['region','region name: int[64]','name'],['public region','public region name: int[64]','name'],['struct','struct Name { x: num, y: num }','Name'],['public struct','public struct Name { x: num, y: num }','Name'],['enum','enum Name { One, Two }','Name'],['public enum','public enum Name { One, Two }','Name'],['switch','switch (x) { case 1: default: }','x']];
 function _memACFallback(before){
   try{
     if(_libInStrOrComment(before))return;
@@ -16657,6 +16985,7 @@ function _memACFallback(before){
       var sc=_memScope();
       Object.keys(sc.regions).forEach(function(n){if(n!==wm[1]&&n.toLowerCase().indexOf(w)===0){var r=sc.regions[n].r;items.push(_memItem(n,'region '+r.elem+'['+r.length+']'+(sc.regions[n].mod&&sc.regions[n].mod!==sc.cur?' · '+sc.regions[n].mod:'')))}});
       Object.keys(sc.structs).forEach(function(n){if(n!==wm[1]&&n.toLowerCase().indexOf(w)===0)items.push(_memItem(n,'struct · '+(sc.structs[n].s.fields||[]).length+' fields'))});
+      Object.keys(sc.enums).forEach(function(n){if(n!==wm[1]&&n.toLowerCase().indexOf(w)===0)items.push(_memItem(n,'enum · '+sc.enums[n].names.slice(0,4).join(', ')))});
     }
     if(!items.length)return;
     var base=acActive?acItems.filter(function(it){return it._libac!=='hint'}):[];
@@ -21398,7 +21727,7 @@ function _ncCanon(text){
     var src=f.src,toks=[],blocks=_emitScanBlocks(src),bl=new Array(src.split('\n').length+1);
     f.blocks=blocks;
     blocks.forEach(function(b){for(var i=b.start;i<=b.end;i++)bl[i]=b});
-    var lines=src.split('\n'),lo=0,inC=false,inS=null,sTok=null;
+    var lines=src.split('\n'),lo=0,inC=false,inS=null,sTok=null,tq=[];
     for(var li=0;li<lines.length;li++,lo+=lines[li-1].length+1){
       var L=lines[li],b=bl[li],ctx='code';
       if(b&&!inC&&!inS){
@@ -21428,12 +21757,15 @@ function _ncCanon(text){
         if(inS){
           if(ch==='\\'){sTok.v+=L[c+1]===undefined?'':L[c+1];c+=2;continue}
           if(ch===inS){inS=null;sTok.end=lo+c;c++;continue}
+          if(inS==='`'&&ch==='$'&&L[c+1]==='{'){inS=null;sTok.end=lo+c;tq.unshift(0);toks.push({k:'p',v:'(',o:lo+c,line:li+1,col:c+1,ctx:ctx,blk:b});c+=2;continue} /* a value in a text: as if in ( ) */
           sTok.v+=ch;c++;continue;
         }
         if(ch===' '||ch==='\t'||ch==='\r'){c++;continue}
         if(ch==='/'&&L[c+1]==='/')break;
         if(ch==='/'&&L[c+1]==='*'){inC=true;c+=2;continue}
-        if(ch==='"'||ch==="'"){inS=ch;sTok={k:'s',v:'',o:lo+c+1,line:li+1,col:c+1,ctx:ctx,blk:b};toks.push(sTok);c++;first=false;continue}
+        if(tq.length&&(ch==='{'||(ch==='}'&&tq[0])))tq[0]+=ch==='{'?1:-1;
+        else if(tq.length&&ch==='}'){tq.shift();toks.push({k:'p',v:')',o:lo+c,line:li+1,col:c+1,ctx:ctx,blk:b});ch='`'}
+        if(ch==='"'||ch==="'"||ch==='`'){inS=ch;sTok={k:'s',v:'',o:lo+c+1,line:li+1,col:c+1,ctx:ctx,blk:b};toks.push(sTok);c++;first=false;continue}
         if(ch==='#'&&b){c++;while(c<L.length&&/\w/.test(L[c]))c++;continue}
         if(/[0-9]/.test(ch)){var s=c;c++;while(c<L.length&&/\w/.test(L[c]))c++;if(L[c]==='.'&&/[0-9]/.test(L[c+1]||'')){c++;while(c<L.length&&/\w/.test(L[c]))c++}toks.push({k:'n',v:L.slice(s,c),o:lo+s,line:li+1,col:s+1,ctx:ctx,blk:b});first=false;continue}
         if(/[A-Za-z_]/.test(ch)){
@@ -21497,7 +21829,7 @@ function _ncCanon(text){
   }
   files.forEach(function(f){
     var T=f.toks=lex(f),fileScope=f.scope=new Scope(null,'file',f);
-    f.imports=[];f.stars=[];f.structFields=new Map();
+    f.imports=[];f.stars=[];f.structFields=new Map();f.enums=new Map(); /* an enum may differ from a variable by case only: let color = Color.Red */
     var scope=fileScope,stack=[],pending=[],parens=[],objKey=[],structNext=false,structFields=null;
     function sig(i){return T[i]}
     function isW(t,v){return t&&t.k==='w'&&(v===undefined||_ncKey(t.v)===v)}
@@ -21602,6 +21934,27 @@ function _ncCanon(text){
       if(key==='struct'&&isW(next)&&isP(T[i+2],'{')&&(!prev||prev.line!==t.line||isW(prev,'public'))){
         set(f,t.o,'struct');t.done=true;declare(f,scope,next,'struct');next.done=true;next.scope=scope;structNext=true;i++;continue;
       }
+      if(key==='switch'&&isP(next,'(')){ /* switch (x) { case …: the words of it; a name called case can't take their place */
+        for(var w1=i+1,w2=0;w1<T.length;w1++){if(isP(T[w1],'('))w2++;else if(isP(T[w1],')')&&!--w2)break}
+        if(isP(T[w1+1],'{')&&(isP(T[w1+2],'}')||isW(T[w1+2],'case')||isW(T[w1+2],'default'))){
+          set(f,t.o,'switch');t.done=true;
+          for(w1+=2,w2=0;w1<T.length;w1++){
+            var wt=T[w1],wp=T[w1-1],wk=wt.k==='w'?_ncKey(wt.v):'';
+            if(isP(wt,'{'))w2++;else if(isP(wt,'}')&&w2--===0)break;
+            if(w2||!(wk==='default'?isP(T[w1+1],':'):wk==='case'&&!(T[w1+1]&&T[w1+1].k==='p'&&/^(=|\.|\+\+|--|[-+*\/]=)$/.test(T[w1+1].v))))continue;
+            if(wp.line!==wt.line||wp.k!=='p'||/^[{};:)\]]$/.test(wp.v)){set(f,wt.o,wk);wt.done=true}
+          }
+          continue;
+        }
+      }
+      if(t.done&&/^(case|default)$/.test(key))continue;
+      if(key==='enum'&&isW(next)&&next.line===t.line&&isP(T[i+2],'{')&&scope===fileScope&&(!prev||prev.line!==t.line||isW(prev,'public')||isP(prev,';')||isP(prev,'}'))){
+        set(f,t.o,'enum');t.done=next.done=true;
+        var en={name:next.v,key:_ncKey(next.v),file:f,line:next.line,col:next.col,kind:'enum',tok:next,members:new Map()},was=f.enums.get(en.key);
+        if(was){if(was.name!==en.name)clash(f,next,was)}else f.enums.set(en.key,en);
+        for(i+=3;i<T.length&&!isP(T[i],'}');i++)if(T[i].k==='w'){T[i].done=true;if(!isP(T[i-1],'=')&&!en.members.has(_ncKey(T[i].v)))en.members.set(_ncKey(T[i].v),{name:T[i].v})}
+        continue;
+      }
       if(key==='region'&&isW(next)&&isP(T[i+2],':')&&(!prev||prev.line!==t.line||isW(prev,'public'))){
         set(f,t.o,'region');t.done=true;declare(f,scope,next,'region');next.done=true;next.scope=scope;i++;continue;
       }
@@ -21623,6 +21976,8 @@ function _ncCanon(text){
       }
     }
   });
+  /* the enum, when it is written exactly so and the other name isn't, or when there is no other name */
+  function pickEnum(d,en,v){return en&&(!d||(d.name!==v&&(en.name===v||d.builtin)))?en:d}
   // ── imports: resolved against the modules (folded); the path takes the spelling of the file path ──
   files.forEach(function(f){
     f.imports.forEach(function(im){
@@ -21630,7 +21985,7 @@ function _ncCanon(text){
       if(m&&!im.star&&false){}
       if(!m&&!im.star&&segs.length>1){
         var pm=modByKey.get(segs.slice(0,-1).join('.'));
-        if(pm){var td=pm.scope.decls.get(segs[segs.length-1]);if(td){m=pm;d=td}}
+        if(pm){var td=pickEnum(pm.scope.decls.get(segs[segs.length-1]),pm.enums.get(segs[segs.length-1]),im.segs[segs.length-1].v);if(td){m=pm;d=td}}
       }
       if(!m)return;
       var parts=m.mod.split('.');
@@ -21639,6 +21994,7 @@ function _ncCanon(text){
       if(im.star){f.stars.push(m);return}
       var at=im.alias||im.segs[im.segs.length-1];
       if(!im.alias)at={v:d?d.name:parts[parts.length-1],line:at.line,col:at.col,o:at.o};
+      if(d&&d.kind==='enum'){f.enums.set(_ncKey(at.v),{name:at.v,key:_ncKey(at.v),kind:'enum',members:d.members,file:f,line:at.line,col:at.col,tok:at});return}
       var ad=declare(f,f.scope,at,'import',d?{target:d}:{mod:m});
       if(im.alias)im.alias.decl=ad;
     });
@@ -21675,6 +22031,12 @@ function _ncCanon(text){
     return null;
   }
   function resolve(f,t,pref){
+    var k=_ncKey(t.v),en=f.enums.get(k);
+    for(var i=0;!en&&i<f.stars.length;i++)en=f.stars[i].enums.get(k);
+    var d=resolve1(f,t,pref);
+    return en&&d&&d.builtin&&t.dot?en:pickEnum(d,en,t.v);
+  }
+  function resolve1(f,t,pref){
     var k=_ncKey(t.v),d=lookupScope(t.scope||f.scope,k,t.inInit);
     if(d)return d;
     for(var i=0;i<f.stars.length;i++){var sd=f.stars[i].scope.decls.get(k);if(sd)return sd}
@@ -21705,7 +22067,8 @@ function _ncCanon(text){
       var k=_ncKey(t.v);
       if(t.member||(prev&&prev.k==='p'&&prev.v==='.')){
         var base=T[i-2],bd=base&&base.k==='w'?(base.decl||base.res):null,md=null;
-        if(bd&&bd.mod)md=bd.mod.scope.decls.get(k);
+        if(bd&&bd.mod)md=pickEnum(bd.mod.scope.decls.get(k),bd.mod.enums.get(k),t.v);
+        else if(bd&&bd.kind==='enum')md=bd.members.get(k);
         if(!md&&!(bd&&bd.mod))md=members.get(k)||((k==='length'||k==='push'||k==='pop')?{name:k}:null);
         if(md){t.res=md;if(md.name!==t.v)set(f,t.o,md.name)}
         continue;
@@ -21716,6 +22079,7 @@ function _ncCanon(text){
       var pref=null;
       if(t.ctx==='thing'){var pw=prev&&prev.k==='w'?_ncKey(prev.v):'';pref=pw==='sprite'?'sprite':pw==='map'?'map':'thing'}
       else if(t.ctx==='rules'){var pw2=prev&&prev.k==='w'?_ncKey(prev.v):'';pref=pw2==='play'?'sound':pw2==='music'?'music':pw2==='map'?'map':pw2==='controls'?'controls':'thing'}
+      t.dot=!!next&&next.k==='p'&&next.v==='.'; /* color(…) may be a builtin, color.red is not */
       var d=resolve(f,t,pref);
       if(d){t.res=d;if(d.name!==t.v)set(f,t.o,d.name);continue}
       if(_NC_CTX_WORDS[k]){if(k!==t.v)set(f,t.o,k)}
