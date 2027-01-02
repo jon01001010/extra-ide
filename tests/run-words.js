@@ -1,4 +1,4 @@
-// The newer words of the language: const, a ? b : c. What they do, and the one clear line a mistake gives.
+// The newer words of the language: const, a ? b : c, enum. What they do, and the one clear line a mistake gives.
 //   node tests/run-words.js [file.html] [part of a test's name]
 const { chromium } = require('playwright'), path = require('path');
 const FILE = path.resolve(process.argv[2] || path.join(__dirname, '../emit-ide-1_32.html')), ONLY = process.argv[3] || '';
@@ -6,6 +6,7 @@ const f = (body, type = 'int') => `export fn f() ${type} { ${body} }`;
 // [name, program, what f() gives, or a pattern for the error]
 const V = [[1], [0], [-3]]; // calls of f(x)
 const g = (body, type = 'int', top = '') => top + `\nexport fn f(x: int) ${type} { ${body} }`;
+const E = 'enum Color { Red, Green, Blue }\n';
 const CASES = [
   ['a ? b : c: int', g('return x > 0 ? 7 : 8'), '7 8 8', V],
   ['a ? b : c: int with num', g('let r = x > 0 ? 1 : 2.5\n return r', 'num'), '1 2.5 2.5', V],
@@ -74,10 +75,52 @@ const CASES = [
   ['const: without a value', f('const x\n return 1'), /^1:\d+: const x needs its value here/],
   ['const: without a value, with a type', 'const X: int\n' + f('return 1'), /^1:1: const X needs its value here/],
   ['const: without a name', f('const = 3\n return 1'), /^1:\d+: Expected IDENTIFIER/i],
+  ['enum: from 0', E + f('return Color.Red * 100 + Color.Green * 10 + Color.Blue'), '12'],
+  ['enum: its own numbers', 'enum K { A = 5, B, C = -2, D, E = 1 << 4 }\n' + f('return K.A * 10000 + K.B * 1000 + K.C * 100 + K.D * 10 + K.E'), '55806'],
+  ['enum: on lines, a comma at the end', 'enum K {\n  A\n  B = 3 // three\n  C,\n  D,\n}\n' + f('return K.C * 10 + K.D'), '45'],
+  ['enum: as a type', E + 'fn g(c: Color) Color { let d: Color = c\n return d == Color.Blue ? Color.Red : Color.Blue }\n' + f('return g(Color.Blue) * 10 + g(Color.Red)'), '2'],
+  ['enum: a variable with its name in small letters', E + 'mut color = Color.Green\n' + f('color = Color.Blue\n return color == Color.Blue ? color + Color.Green : 0'), '3'],
+  ['enum: a local and a parameter with its name', E + 'fn g(color: Color) int { let x: Color = color\n return x == Color.Green ? 1 : 0 }\n' + f('let color = Color.Green\n let c2: Color = color\n return g(color) + g(Color.Blue) + Color.Blue'), '3'],
+  ['enum: any case', 'ENUM Color { Red, Green }\n' + f('return COLOR.GREEN * 10 + color.green'), '11'],
+  ['enum: a field with the name of a value', E + 'struct P { red: int, color: Color }\nregion r: P[2]\nregion cs: Color[3]\n' + f('r[1].color = Color.Blue\n cs[2] = Color.Green\n return r[1].color * 10 + cs[2] + Color.Red'), '21'],
+  ['enum: a region of it, passed on', E + 'region cs: Color[3]\nfn g(r: region Color) int { return r[1] }\n' + f('cs[1] = Color.Blue\n return g(cs)'), '2'],
+  ['enum: at the top and in an index', E + 'let first = Color.Green\nregion a: int[3]\n' + f('a[Color.Blue] = 7\n return a[2] * 10 + first'), '71'],
+  ['enum: handed to js, 0 is not null', E + f('let o = {c: Color.Red}\n return o.c == null ? 1 : 2'), '2'],
+  ['enum: words of the language as names', 'enum K { If, Int, New, Enum }\n' + f('return K.New * 10 + K.Enum + K.Int'), '24'],
+  ['enum: a local hides it', E + 'fn g() int { let Color = {Red: 7}\n return Color.Red }\n' + f('return g()'), '7'],
+  ['enum: the size of a region', E + 'struct P { k: int[Color.Green + 1] }\nregion r: int[Color.Blue * 2]\nregion q: P[2]\n' + f('q[1].k[1] = 3\n return r.length * 10 + q[1].k[1]'), '43'],
+  ['enum: in an import fn', E + 'import fn j(c: Color) Color from "js"\nimport fn k() -> Color from "js"\n' + f('j(Color.Red)\n return Color.Blue'), '2'],
+  ['enum: in promises', E + 'fn g(c: Color) int requires c >= Color.Red && c <= Color.Blue ensures result != Color.Red { return c + 1 }\n' + f('return g(Color.Blue)'), '3'],
+  ['enum: enum is still a name', 'fn enum(enum: int) int { return enum }\n' + f('let o = {enum: 4}\n mut enum = 1\n enum = enum + o.enum\n return enum'), '5'],
+  ['enum: js that it was before', 'mut Color = {Red: 3}\n' + f('return Color.Red'), '3'],
+  ['enum: an unknown name', E + f('return Color.Gren'), /^2:\d+: Color has no "Gren" — did you mean "Green"\?/],
+  ['enum: a name far off', E + f('return Color.Zzzzzzz'), /Color has no "Zzzzzzz" — it has Red, Green, Blue/],
+  ['enum: alone', E + f('let c = Color\n return 1'), /^2:\d+: "Color" is an enum — use one of its names: Color\.Red/],
+  ['enum: called', E + f('return Color(1)'), /"Color" is an enum/],
+  ['enum: a value called', E + f('return Color.Red()'), /Color\.Red is a number, not a function/],
+  ['enum: set', E + f('Color.Red = 5\n return 1'), /Color\.Red is a fixed number/],
+  ['enum: ++', E + f('Color.Red++\n return 1'), /Color\.Red is a fixed number/],
+  ['enum: a name twice', 'enum C { Red, Blue, red }\n' + f('return 1'), /^1:21: enum C has the name Red twice \(Red and red: case does not count\)/],
+  ['enum: declared twice', E + E + f('return 1'), /"Color" is already declared at line 1/],
+  ['enum: and a function with its name', E + 'fn Color() { }\n' + f('return 1'), /already declared/],
+  ['enum: empty', 'enum C { }\n' + f('return 1'), /enum C is empty/],
+  ['enum: not a whole number', 'enum C { A = 1.5 }\n' + f('return 1'), /^1:10: C\.A needs a whole number that is written out/],
+  ['enum: a number from a variable', 'let n = 4\nenum C { A = n }\n' + f('return 1'), /C\.A needs a whole number/],
+  ['enum: no comma', 'enum C { A B }\n' + f('return 1'), /^1:12: Expected a comma before B/],
+  ['enum: not closed', 'enum C { A,\n B\n', /is not closed/],
+  ['enum: in a function', f('enum C { A }\n return 1'), /top level of a file/],
+  ['enum: text for it', E + 'fn g(c: Color) int { return c }\n' + f('return g("red")'), /parameter c is int, but this is str/],
 ];
 // several files: [name, {file: text}, what main's f() gives, or a pattern]
 const FILES = [
   ['const: public, from another file', { 'main.emit': 'import a\n' + f('return a.X + 1'), 'a.emit': 'public const X = 4' }, '5'],
+  ['enum: public, from another file', { 'main.emit': 'import a\nfn g(c: a.Color) int { return c }\n' + f('return g(a.Color.Blue) * 10 + a.next(a.Color.Red)'), 'a.emit': 'public enum Color { Red, Green, Blue }\npublic fn next(c: Color) Color { return c + 1 }' }, '21'],
+  ['enum: imported by name', { 'main.emit': 'import a.Color\n' + f('let color: Color = Color.Blue\n return color'), 'a.emit': 'public enum Color { Red, Green, Blue }' }, '2'],
+  ['enum: imported under another name', { 'main.emit': 'import a.Color as Hue\n' + f('let h: Hue = Hue.Green\n return hue.green + h'), 'a.emit': 'public enum Color { Red, Green, Blue }' }, '2'],
+  ['enum: imported with *', { 'main.emit': 'import a.*\n' + f('mut color: Color = Color.Green\n return color + Color.Blue'), 'a.emit': 'public enum Color { Red, Green, Blue }' }, '3'],
+  ['enum: one in each file', { 'main.emit': 'import a\nenum Color { X = 7 }\n' + f('return Color.X * 10 + a.Color.Green'), 'a.emit': 'public enum Color { Red, Green, Blue }' }, '71'],
+  ['enum: private to its file', { 'main.emit': 'import a\n' + f('return a.Color.Red'), 'a.emit': 'enum Color { Red, Green, Blue }' }, /"Color" is private to module a — declare it with public \(public enum Color/],
+  ['enum: an unknown name in another file', { 'main.emit': 'import a\n' + f('return a.Color.Pink'), 'a.emit': 'public enum Color { Red, Green, Blue }' }, /Color has no "Pink"/],
   ['const: public, set from another file', { 'main.emit': 'import a\n' + f('a.X = 1\n return a.X'), 'a.emit': 'public const X = 4' }, /declared with const/],
 ];
 (async () => {
@@ -108,6 +151,18 @@ const FILES = [
     ['a ? b : c: proved about', 'fn g(x: int) int requires x > -9 ensures result >= 0 { return x > 0 ? x : 0 - x }\nfn b(x: int) int ensures result > 0 { return x > 0 ? x : 0 }\nexport fn f() int { return g(3) + b(1) }', /✓ g — proved[^]*✗ b\(/],
   ];
   for (const [n, src, want] of PROVE) if (n.includes(ONLY)) report(n, '! ' + await page.evaluate(async s => { const t = _promiseProve(s), o = []; try { for (const f of t.fns) { const x = await t.one(f); o.push(x.mark + ' ' + x.text) } return o.join('\n') } finally { t.done() } }, src), want);
+  // the editor: what it suggests after a word
+  const AC = [
+    ['enum: suggests its names', E + 'export fn run() { let c = Color.', /^Red,Green,Blue$/],
+    ['enum: suggests the rest of a name', E + 'export fn run() { let c = Color.g', /^Green$/],
+    ['enum: suggests the enum', E + 'export fn run() {\n let c = Colo', /(^|,)Color(,|$)/],
+    ['enum: suggests the block', 'enu', /(^|,)enum(,|$)/],
+  ];
+  for (const [n, src, want] of AC) if (n.includes(ONLY)) {
+    const got = await page.evaluate(s => { _projLoad(s); ed.value = s; ed.selectionStart = ed.selectionEnd = s.length; checkAC(); return acActive ? acItems.map(x => x.name).join() : '' }, src);
+    report(n, '! ' + got, want);
+  }
+  if ('enum: coloured'.includes(ONLY)) report('enum: coloured', await page.evaluate(() => { const d = document.createElement('div'); ed.value = 'enum C { A }'; ed.dispatchEvent(new Event('input')); return String(/<span class="kw">enum<\/span>/.test(document.body.innerHTML)) }), 'true');
   await browser.close();
   console.log(`\n${passed}/${passed + failed} word tests passed`); process.exit(failed ? 1 : 0);
 })();

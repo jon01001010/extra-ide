@@ -400,6 +400,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>let x = 10</code> &mdash; variable; at the top of a file it can't be changed</p>
 <p><code>const SIZE = 10</code> &mdash; a name that can never be set again, in a function too; what is inside a list or a JS object can still change</p>
 <p><code>mut y = 0</code> &mdash; mutable variable (top-level becomes a global, persisting between calls)</p>
+<p><code>enum Color { Red, Green, Blue = 9 }</code> &mdash; names for whole numbers (0, 1, 9), used as <code>Color.Red</code>; <code>Color</code> can be a type too: <code>fn paint(c: Color) { }</code>. It may have the name of a variable in another case: <code>let color = Color.Red</code></p>
 <p>A top-level variable may start with any value: <code>let prices = [0, 0, 0]</code>, <code>mut best = load()</code> &mdash; see <em>Top-level values</em> below.</p>
 <p><code>fn add(a: int, b: int) int { return a + b }</code> &mdash; function</p>
 <p><code>export fn run() { }</code> &mdash; exported to JS, called by Run button</p>
@@ -811,7 +812,7 @@ class StringLiteral extends Z{constructor(v,l){super('StringLiteral',l);this.val
 class ArrayLiteral extends Z{constructor(elements,l){super('ArrayLiteral',l);this.elements=elements}}
 class NewExpr extends Z{constructor(c,a,l){super('NewExpr',l);this.callee=c;this.args=a}}
 // PARSER with import support
-class Parser{constructor(t){this.t=t;this.p=0}cur(){return this.t[this.p]}adv(){return this.t[this.p++]}expect(type,val){const t=this.cur();if(t.type!==type||(val!==undefined&&t.value!==val))throw this.err('Expected '+type+(val?'('+val+')':'')+', got '+t.type+'('+t.value+')');return this.adv()}match(type,val){const t=this.cur();if(t.type===type&&(val===undefined||t.value===val))return this.adv();return null}check(type,val){const t=this.cur();return t.type===type&&(val===undefined||t.value===val)}err(m){const t=this.cur();return new Error(t.line+':'+t.col+': '+m)}loc(){const t=this.cur();return{line:t.line,col:t.col}}parse(){const b=[];while(!this.check(TT.EOF)){var n=this.parseTop();if(n)b.push(n)}return new Program(b)}parseTop(){if(this.check(TT.KEYWORD,'use')){this.adv();while(!this.check(TT.EOF)&&this.cur().line===this.t[this.p-1].line)this.adv();this.match(TT.SEMICOLON);return null}if(this.check(TT.KEYWORD,'import'))return this.parseImport();if(this.check(TT.KEYWORD,'export')){const l=this.loc();this.adv();this.expect(TT.KEYWORD,'fn');return this.parseFn(true,l)}if(this.check(TT.KEYWORD,'fn')){const l=this.loc();this.adv();return this.parseFn(false,l)}if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))return this.parseVar();throw this.err('Unexpected "'+this.cur().value+'" — each line should be fn, let, mut, export, or use')}parseImport(){const l=this.loc();this.expect(TT.KEYWORD,'import');this.expect(TT.KEYWORD,'fn');const name=this.expect(TT.IDENTIFIER).value;this.expect(TT.LPAREN);const params=this.parseParams();this.expect(TT.RPAREN);let ret='void';if(this.match(TT.ARROW))ret=this.parseType();else if(this.check(TT.TYPE))ret=this.parseType();this.expect(TT.KEYWORD,'from');const mod=this.expect(TT.STRING).value;this.match(TT.SEMICOLON);return new ImportDecl(name,params,ret,mod,l)}parseFn(exp,sl){const name=this.expect(TT.IDENTIFIER).value;this.expect(TT.LPAREN);const params=this.parseParams();this.expect(TT.RPAREN);let ret='void';if(this.match(TT.ARROW))ret=this.parseType();else if(this.check(TT.TYPE))ret=this.parseType();const cl=this.parseClauses(params,ret),fn=new FunctionDecl(name,params,ret,this.parseBlock(),exp,sl);if(cl.length)_clauseInto(fn,cl);return fn}parseParams(){const p=[];if(this.check(TT.RPAREN))return p;do{const n=this.expect(TT.IDENTIFIER).value;this.expect(TT.COLON);p.push({name:n,type:this.parseType()})}while(this.match(TT.COMMA));return p}parseType(){const t=this.cur();if(t.type===TT.TYPE||t.type===TT.IDENTIFIER){this.adv();let ty=t.value;if(this.match(TT.QUESTION))ty+='?';return ty}throw this.err('Expected a type (int, num, str, bool, void) after :')}parseStmt(){if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))return this.parseVar();if(this.check(TT.KEYWORD,'return'))return this.parseReturn();if(this.check(TT.KEYWORD,'if'))return this.parseIf();if(this.check(TT.KEYWORD,'while'))return this.parseWhile();if(this.check(TT.KEYWORD,'for'))return this.parseFor();if(this.check(TT.KEYWORD,'break')){const l=this.loc();this.adv();this.match(TT.SEMICOLON);return new BreakStmt(l)}if(this.check(TT.KEYWORD,'continue')){const l=this.loc();this.adv();this.match(TT.SEMICOLON);return new ContinueStmt(l)}if(this.check(TT.LBRACE))return this.parseBlock();return this.parseExprStmt()}parseVar(){const l=this.loc();const m=this.cur().value==='mut';this.adv();const n=this.expect(TT.IDENTIFIER).value;let t=null;if(this.match(TT.COLON))t=this.parseType();let i=null;if(this.match(TT.ASSIGN))i=this.parseExpr();this.match(TT.SEMICOLON);return new VarDecl(n,t,i,m,l)}parseReturn(){const l=this.loc();this.adv();let v=null;if(!this.check(TT.SEMICOLON)&&!this.check(TT.RBRACE))v=this.parseExpr();this.match(TT.SEMICOLON);return new ReturnStmt(v,l)}parseIf(){const l=this.loc();this.adv();this.expect(TT.LPAREN);const c=this.parseExpr();this.expect(TT.RPAREN);const t=this.parseBlock();let a=null;if(this.match(TT.KEYWORD,'else')){a=this.check(TT.KEYWORD,'if')?this.parseIf():this.parseBlock()}return new IfStmt(c,t,a,l)}parseWhile(){const l=this.loc();this.adv();this.expect(TT.LPAREN);const c=this.parseExpr();this.expect(TT.RPAREN);return new WhileStmt(c,this.parseBlock(),l)}parseFor(){const l=this.loc();this.adv();this.expect(TT.LPAREN);let i=null;if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))i=this.parseVar();else if(!this.check(TT.SEMICOLON))i=this.parseExprStmt();else this.match(TT.SEMICOLON);let c=null;if(!this.check(TT.SEMICOLON))c=this.parseExpr();this.match(TT.SEMICOLON);let u=null;if(!this.check(TT.RPAREN))u=this.parseExpr();this.expect(TT.RPAREN);return new ForStmt(i,c,u,this.parseBlock(),l)}parseBlock(){const l=this.loc();this.expect(TT.LBRACE);const s=[];while(!this.check(TT.RBRACE)&&!this.check(TT.EOF))s.push(this.parseStmt());this.expect(TT.RBRACE);return new BlockStmt(s,l)}parseExprStmt(){const e=this.parseExpr();this.match(TT.SEMICOLON);return new ExprStmt(e,e.loc)}parseExpr(){return this.parseAssign()}parseAssign(){const l=this.parseNullC();if(this.match(TT.ASSIGN))return new AssignExpr(l,this.parseAssign(),l.loc);if(this.match(TT.PLUSEQ))return new AssignExpr(l,new BinaryExpr('+',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.MINUSEQ))return new AssignExpr(l,new BinaryExpr('-',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.STAREQ))return new AssignExpr(l,new BinaryExpr('*',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.SLASHEQ))return new AssignExpr(l,new BinaryExpr('/',l,this.parseAssign(),l.loc),l.loc);return l}parseNullC(){let l=this.parseOr();while(this.match(TT.NULLCOALESCE))l=new BinaryExpr('??',l,this.parseOr(),l.loc);return l}parseOr(){let l=this.parseAnd();while(this.match(TT.OR))l=new BinaryExpr('||',l,this.parseAnd(),l.loc);return l}parseAnd(){let l=this.parseBOr();while(this.match(TT.AND))l=new BinaryExpr('&&',l,this.parseBOr(),l.loc);return l}parseBOr(){let l=this.parseBXor();while(this.match(TT.PIPE))l=new BinaryExpr('|',l,this.parseBXor(),l.loc);return l}parseBXor(){let l=this.parseBAnd();while(this.match(TT.CARET))l=new BinaryExpr('^',l,this.parseBAnd(),l.loc);return l}parseBAnd(){let l=this.parseEq();while(this.match(TT.AMP))l=new BinaryExpr('&',l,this.parseEq(),l.loc);return l}parseEq(){let l=this.parseCmp();while(true){if(this.match(TT.EQ))l=new BinaryExpr('==',l,this.parseCmp(),l.loc);else if(this.match(TT.NEQ))l=new BinaryExpr('!=',l,this.parseCmp(),l.loc);else break}return l}parseCmp(){let l=this.parseShift();while(true){if(this.match(TT.LT))l=new BinaryExpr('<',l,this.parseShift(),l.loc);else if(this.match(TT.GT))l=new BinaryExpr('>',l,this.parseShift(),l.loc);else if(this.match(TT.LTE))l=new BinaryExpr('<=',l,this.parseShift(),l.loc);else if(this.match(TT.GTE))l=new BinaryExpr('>=',l,this.parseShift(),l.loc);else break}return l}parseShift(){let l=this.parseAdd();while(true){if(this.match(TT.SHL))l=new BinaryExpr('<<',l,this.parseAdd(),l.loc);else if(this.match(TT.SHR))l=new BinaryExpr('>>',l,this.parseAdd(),l.loc);else break}return l}parseAdd(){let l=this.parseMul();while(true){if(this.match(TT.PLUS))l=new BinaryExpr('+',l,this.parseMul(),l.loc);else if(this.match(TT.MINUS))l=new BinaryExpr('-',l,this.parseMul(),l.loc);else break}return l}parseMul(){let l=this.parseUnary();while(true){if(this.match(TT.STAR))l=new BinaryExpr('*',l,this.parseUnary(),l.loc);else if(this.match(TT.SLASH))l=new BinaryExpr('/',l,this.parseUnary(),l.loc);else if(this.match(TT.PERCENT))l=new BinaryExpr('%',l,this.parseUnary(),l.loc);else break}return l}parseUnary(){const ul=this.loc();if(this.match(TT.MINUS)){const lit=this.cur().type===TT.INTEGER,x=this.parseUnary();return lit&&x.type==='IntLiteral'&&BigInt(x.value)===1n<<63n?new IntLiteral('-9223372036854775808',ul):new UnaryExpr('-',x,ul)}if(this.match(TT.NOT))return new UnaryExpr('!',this.parseUnary(),ul);if(this.match(TT.TILDE))return new UnaryExpr('~',this.parseUnary(),ul);return this.parsePostfix()}parsePostfix(){let e=this.parsePrimary();while(true){if(this.match(TT.LPAREN)){const a=[];if(!this.check(TT.RPAREN)){do a.push(this.parseExpr());while(this.match(TT.COMMA))}this.expect(TT.RPAREN);e=new CallExpr(e,a,e.loc)}else if(this.match(TT.DOT)){var _pn;if(this.check(TT.INTEGER)){_pn=this.adv().value}else{_pn=this.expect(TT.IDENTIFIER).value}e=new MemberExpr(e,_pn,e.loc)}else if(this.match(TT.PLUSPLUS)){e=new AssignExpr(e,new BinaryExpr('+',e,new IntLiteral('1',e.loc),e.loc),e.loc)}else if(this.match(TT.MINUSMINUS)){e=new AssignExpr(e,new BinaryExpr('-',e,new IntLiteral('1',e.loc),e.loc),e.loc)}else break}return e}parsePrimary(){const t=this.cur();if(this.match(TT.LPAREN)){const e=this.parseExpr();this.expect(TT.RPAREN);return e}if(t.type===TT.INTEGER){this.adv();return new IntLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.FLOAT){this.adv();return new FloatLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.BOOLEAN){this.adv();return new BoolLiteral(t.value==='true',{line:t.line,col:t.col})}if(t.type===TT.NULL){this.adv();return new NullLiteral({line:t.line,col:t.col})}if(t.type===TT.STRING){this.adv();return new StringLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.KEYWORD&&t.value==='new')return this.parseNew();if(t.type===TT.KEYWORD&&t.value==='this'){this.adv();return new IdentifierExpr('this',{line:t.line,col:t.col})}if(t.type===TT.IDENTIFIER){this.adv();return new IdentifierExpr(t.value,{line:t.line,col:t.col})}if(this.match(TT.LBRACKET)){var _els=[];if(!this.check(TT.RBRACKET)){do _els.push(this.parseExpr());while(this.match(TT.COMMA))}this.expect(TT.RBRACKET);return new ArrayLiteral(_els,{line:t.line,col:t.col})}throw this.err(t.value?'Unexpected "'+t.value+'" — did you forget a function name or closing brace?':'Unexpected end of input — check for missing } or )')}}
+class Parser{constructor(t){this.t=t;this.p=0}cur(){return this.t[this.p]}adv(){return this.t[this.p++]}expect(type,val){const t=this.cur();if(t.type!==type||(val!==undefined&&t.value!==val))throw this.err('Expected '+type+(val?'('+val+')':'')+', got '+t.type+'('+t.value+')');return this.adv()}match(type,val){const t=this.cur();if(t.type===type&&(val===undefined||t.value===val))return this.adv();return null}check(type,val){const t=this.cur();return t.type===type&&(val===undefined||t.value===val)}err(m){const t=this.cur();return new Error(t.line+':'+t.col+': '+m)}loc(){const t=this.cur();return{line:t.line,col:t.col}}parse(){const b=[];while(!this.check(TT.EOF)){var n=this.parseTop();if(n)b.push(n)}return new Program(b)}parseTop(){if(this.check(TT.KEYWORD,'use')){this.adv();while(!this.check(TT.EOF)&&this.cur().line===this.t[this.p-1].line)this.adv();this.match(TT.SEMICOLON);return null}if(this.check(TT.KEYWORD,'import'))return this.parseImport();if(this.check(TT.KEYWORD,'export')){const l=this.loc();this.adv();this.expect(TT.KEYWORD,'fn');return this.parseFn(true,l)}if(this.check(TT.KEYWORD,'fn')){const l=this.loc();this.adv();return this.parseFn(false,l)}if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))return this.parseVar();throw this.err('Unexpected "'+this.cur().value+'" — each line should be fn, let, mut, export, or use')}parseImport(){const l=this.loc();this.expect(TT.KEYWORD,'import');this.expect(TT.KEYWORD,'fn');const name=this.expect(TT.IDENTIFIER).value;this.expect(TT.LPAREN);const params=this.parseParams();this.expect(TT.RPAREN);let ret='void';if(this.match(TT.ARROW))ret=this.parseType();else if(this.check(TT.TYPE)||this.check(TT.IDENTIFIER))ret=this.parseType();this.expect(TT.KEYWORD,'from');const mod=this.expect(TT.STRING).value;this.match(TT.SEMICOLON);return new ImportDecl(name,params,ret,mod,l)}parseFn(exp,sl){const name=this.expect(TT.IDENTIFIER).value;this.expect(TT.LPAREN);const params=this.parseParams();this.expect(TT.RPAREN);let ret='void';if(this.match(TT.ARROW))ret=this.parseType();else if(this.check(TT.TYPE))ret=this.parseType();const cl=this.parseClauses(params,ret),fn=new FunctionDecl(name,params,ret,this.parseBlock(),exp,sl);if(cl.length)_clauseInto(fn,cl);return fn}parseParams(){const p=[];if(this.check(TT.RPAREN))return p;do{const n=this.expect(TT.IDENTIFIER).value;this.expect(TT.COLON);p.push({name:n,type:this.parseType()})}while(this.match(TT.COMMA));return p}parseType(){const t=this.cur();if(t.type===TT.TYPE||t.type===TT.IDENTIFIER){this.adv();let ty=t.value;if(this.match(TT.QUESTION))ty+='?';return ty}throw this.err('Expected a type (int, num, str, bool, void) after :')}parseStmt(){if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))return this.parseVar();if(this.check(TT.KEYWORD,'return'))return this.parseReturn();if(this.check(TT.KEYWORD,'if'))return this.parseIf();if(this.check(TT.KEYWORD,'while'))return this.parseWhile();if(this.check(TT.KEYWORD,'for'))return this.parseFor();if(this.check(TT.KEYWORD,'break')){const l=this.loc();this.adv();this.match(TT.SEMICOLON);return new BreakStmt(l)}if(this.check(TT.KEYWORD,'continue')){const l=this.loc();this.adv();this.match(TT.SEMICOLON);return new ContinueStmt(l)}if(this.check(TT.LBRACE))return this.parseBlock();return this.parseExprStmt()}parseVar(){const l=this.loc();const m=this.cur().value==='mut';this.adv();const n=this.expect(TT.IDENTIFIER).value;let t=null;if(this.match(TT.COLON))t=this.parseType();let i=null;if(this.match(TT.ASSIGN))i=this.parseExpr();this.match(TT.SEMICOLON);return new VarDecl(n,t,i,m,l)}parseReturn(){const l=this.loc();this.adv();let v=null;if(!this.check(TT.SEMICOLON)&&!this.check(TT.RBRACE))v=this.parseExpr();this.match(TT.SEMICOLON);return new ReturnStmt(v,l)}parseIf(){const l=this.loc();this.adv();this.expect(TT.LPAREN);const c=this.parseExpr();this.expect(TT.RPAREN);const t=this.parseBlock();let a=null;if(this.match(TT.KEYWORD,'else')){a=this.check(TT.KEYWORD,'if')?this.parseIf():this.parseBlock()}return new IfStmt(c,t,a,l)}parseWhile(){const l=this.loc();this.adv();this.expect(TT.LPAREN);const c=this.parseExpr();this.expect(TT.RPAREN);return new WhileStmt(c,this.parseBlock(),l)}parseFor(){const l=this.loc();this.adv();this.expect(TT.LPAREN);let i=null;if(this.check(TT.KEYWORD,'let')||this.check(TT.KEYWORD,'mut'))i=this.parseVar();else if(!this.check(TT.SEMICOLON))i=this.parseExprStmt();else this.match(TT.SEMICOLON);let c=null;if(!this.check(TT.SEMICOLON))c=this.parseExpr();this.match(TT.SEMICOLON);let u=null;if(!this.check(TT.RPAREN))u=this.parseExpr();this.expect(TT.RPAREN);return new ForStmt(i,c,u,this.parseBlock(),l)}parseBlock(){const l=this.loc();this.expect(TT.LBRACE);const s=[];while(!this.check(TT.RBRACE)&&!this.check(TT.EOF))s.push(this.parseStmt());this.expect(TT.RBRACE);return new BlockStmt(s,l)}parseExprStmt(){const e=this.parseExpr();this.match(TT.SEMICOLON);return new ExprStmt(e,e.loc)}parseExpr(){return this.parseAssign()}parseAssign(){const l=this.parseNullC();if(this.match(TT.ASSIGN))return new AssignExpr(l,this.parseAssign(),l.loc);if(this.match(TT.PLUSEQ))return new AssignExpr(l,new BinaryExpr('+',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.MINUSEQ))return new AssignExpr(l,new BinaryExpr('-',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.STAREQ))return new AssignExpr(l,new BinaryExpr('*',l,this.parseAssign(),l.loc),l.loc);if(this.match(TT.SLASHEQ))return new AssignExpr(l,new BinaryExpr('/',l,this.parseAssign(),l.loc),l.loc);return l}parseNullC(){let l=this.parseOr();while(this.match(TT.NULLCOALESCE))l=new BinaryExpr('??',l,this.parseOr(),l.loc);return l}parseOr(){let l=this.parseAnd();while(this.match(TT.OR))l=new BinaryExpr('||',l,this.parseAnd(),l.loc);return l}parseAnd(){let l=this.parseBOr();while(this.match(TT.AND))l=new BinaryExpr('&&',l,this.parseBOr(),l.loc);return l}parseBOr(){let l=this.parseBXor();while(this.match(TT.PIPE))l=new BinaryExpr('|',l,this.parseBXor(),l.loc);return l}parseBXor(){let l=this.parseBAnd();while(this.match(TT.CARET))l=new BinaryExpr('^',l,this.parseBAnd(),l.loc);return l}parseBAnd(){let l=this.parseEq();while(this.match(TT.AMP))l=new BinaryExpr('&',l,this.parseEq(),l.loc);return l}parseEq(){let l=this.parseCmp();while(true){if(this.match(TT.EQ))l=new BinaryExpr('==',l,this.parseCmp(),l.loc);else if(this.match(TT.NEQ))l=new BinaryExpr('!=',l,this.parseCmp(),l.loc);else break}return l}parseCmp(){let l=this.parseShift();while(true){if(this.match(TT.LT))l=new BinaryExpr('<',l,this.parseShift(),l.loc);else if(this.match(TT.GT))l=new BinaryExpr('>',l,this.parseShift(),l.loc);else if(this.match(TT.LTE))l=new BinaryExpr('<=',l,this.parseShift(),l.loc);else if(this.match(TT.GTE))l=new BinaryExpr('>=',l,this.parseShift(),l.loc);else break}return l}parseShift(){let l=this.parseAdd();while(true){if(this.match(TT.SHL))l=new BinaryExpr('<<',l,this.parseAdd(),l.loc);else if(this.match(TT.SHR))l=new BinaryExpr('>>',l,this.parseAdd(),l.loc);else break}return l}parseAdd(){let l=this.parseMul();while(true){if(this.match(TT.PLUS))l=new BinaryExpr('+',l,this.parseMul(),l.loc);else if(this.match(TT.MINUS))l=new BinaryExpr('-',l,this.parseMul(),l.loc);else break}return l}parseMul(){let l=this.parseUnary();while(true){if(this.match(TT.STAR))l=new BinaryExpr('*',l,this.parseUnary(),l.loc);else if(this.match(TT.SLASH))l=new BinaryExpr('/',l,this.parseUnary(),l.loc);else if(this.match(TT.PERCENT))l=new BinaryExpr('%',l,this.parseUnary(),l.loc);else break}return l}parseUnary(){const ul=this.loc();if(this.match(TT.MINUS)){const lit=this.cur().type===TT.INTEGER,x=this.parseUnary();return lit&&x.type==='IntLiteral'&&BigInt(x.value)===1n<<63n?new IntLiteral('-9223372036854775808',ul):new UnaryExpr('-',x,ul)}if(this.match(TT.NOT))return new UnaryExpr('!',this.parseUnary(),ul);if(this.match(TT.TILDE))return new UnaryExpr('~',this.parseUnary(),ul);return this.parsePostfix()}parsePostfix(){let e=this.parsePrimary();while(true){if(this.match(TT.LPAREN)){const a=[];if(!this.check(TT.RPAREN)){do a.push(this.parseExpr());while(this.match(TT.COMMA))}this.expect(TT.RPAREN);e=new CallExpr(e,a,e.loc)}else if(this.match(TT.DOT)){var _pn;if(this.check(TT.INTEGER)){_pn=this.adv().value}else{_pn=this.expect(TT.IDENTIFIER).value}e=new MemberExpr(e,_pn,e.loc)}else if(this.match(TT.PLUSPLUS)){e=new AssignExpr(e,new BinaryExpr('+',e,new IntLiteral('1',e.loc),e.loc),e.loc)}else if(this.match(TT.MINUSMINUS)){e=new AssignExpr(e,new BinaryExpr('-',e,new IntLiteral('1',e.loc),e.loc),e.loc)}else break}return e}parsePrimary(){const t=this.cur();if(this.match(TT.LPAREN)){const e=this.parseExpr();this.expect(TT.RPAREN);return e}if(t.type===TT.INTEGER){this.adv();return new IntLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.FLOAT){this.adv();return new FloatLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.BOOLEAN){this.adv();return new BoolLiteral(t.value==='true',{line:t.line,col:t.col})}if(t.type===TT.NULL){this.adv();return new NullLiteral({line:t.line,col:t.col})}if(t.type===TT.STRING){this.adv();return new StringLiteral(t.value,{line:t.line,col:t.col})}if(t.type===TT.KEYWORD&&t.value==='new')return this.parseNew();if(t.type===TT.KEYWORD&&t.value==='this'){this.adv();return new IdentifierExpr('this',{line:t.line,col:t.col})}if(t.type===TT.IDENTIFIER){this.adv();return new IdentifierExpr(t.value,{line:t.line,col:t.col})}if(this.match(TT.LBRACKET)){var _els=[];if(!this.check(TT.RBRACKET)){do _els.push(this.parseExpr());while(this.match(TT.COMMA))}this.expect(TT.RBRACKET);return new ArrayLiteral(_els,{line:t.line,col:t.col})}throw this.err(t.value?'Unexpected "'+t.value+'" — did you forget a function name or closing brace?':'Unexpected end of input — check for missing } or )')}}
 // `new X(args)` / `new A.B.C(args)` → NewExpr, compiled to __jsNew. The argument list is optional (`new Map`).
 Parser.prototype.parseNew=function(){
   const t=this.adv(),l={line:t.line,col:t.col};
@@ -2836,10 +2837,10 @@ function _emitModLink(fr){
         else if(n.name!==pkg)E(m,n.loc,'package '+n.name+' does not match this file — '+m.path+' is module '+m.name+', so the line must be: package '+pkg);
       }
       first=false;
-      var kind=n.type==='FunctionDecl'?'fn':n.type==='VarDecl'?'var':n.type==='ImportDecl'?'raw':n.type==='StructDecl'?'struct':n.type==='RegionDecl'?'region':null;
+      var kind=n.type==='FunctionDecl'?'fn':n.type==='VarDecl'?'var':n.type==='ImportDecl'?'raw':n.type==='StructDecl'?'struct':n.type==='RegionDecl'?'region':n.type==='EnumDecl'?'enum':null;
       if(kind&&kind!=='raw'&&m.decls.has(n.name)&&m.decls.get(n.name).kind!=='raw'){var dup=m.decls.get(n.name);E(m,(n.nameRef&&n.nameRef.loc)||n.loc,'"'+n.name+'" is already declared at '+where(dup)+' of this file — every top-level name (fn, let, mut, struct, region) is declared once');return}
       if(!kind||m.decls.has(n.name))return;
-      m.decls.set(n.name,{name:n.name,kind:kind,node:n,mod:m,pub:kind==='fn'?!!(n.isPublic||n.exported):(kind==='var'||kind==='struct'||kind==='region')?!!n.isPublic:false,exported:kind==='fn'&&!!n.exported,leak:false,internal:n.name});
+      m.decls.set(n.name,{name:n.name,kind:kind,node:n,mod:m,pub:kind==='fn'?!!(n.isPublic||n.exported):(kind==='var'||kind==='struct'||kind==='region'||kind==='enum')?!!n.isPublic:false,exported:kind==='fn'&&!!n.exported,leak:false,internal:n.name});
     });
   });
   // ── 2. imports ──
@@ -2847,7 +2848,7 @@ function _emitModLink(fr){
     /* a top-level name of module t, used from module m */
     var d=t.decls.get(name);
     if(!d||d.kind==='raw'){E(m,loc,'Module '+t.name+' has no top-level name "'+name+'"'+hint(name,pubNames(t)));return null}
-    if(!d.pub&&t!==m){E(m,loc,'"'+name+'" is private to module '+t.name+' — declare it with public (public '+(d.kind==='fn'?'fn '+name+'(..)':d.kind==='struct'?'struct '+name+' { … }':d.kind==='region'?'region '+name+': …':(d.node.mutable?'mut ':'let ')+name)+') to use it from another file');return null}
+    if(!d.pub&&t!==m){E(m,loc,'"'+name+'" is private to module '+t.name+' — declare it with public (public '+(d.kind==='fn'?'fn '+name+'(..)':d.kind==='struct'?'struct '+name+' { … }':d.kind==='region'?'region '+name+': …':d.kind==='enum'?'enum '+name+' { … }':(d.node.mutable?'mut ':'let ')+name)+') to use it from another file');return null}
     return d;
   }
   mods.forEach(function(m){
@@ -2953,9 +2954,40 @@ function _emitModLink(fr){
     function ident(e){
       if(isLocal(e.name))return;
       var d=lookup(e.name,e.loc);
+      if(d&&d.kind==='enum'){bareEnum(e.name,d,e.loc);return}
       if(d){ref(e,d);return}
       if(m.aliases.has(e.name)){var a=m.aliases.get(e.name);a.used=true;E(m,e.loc,'"'+e.name+'" is a module (import '+a.target.name+') — use one of its members: '+e.name+'.name');return}
       free(e.name,e.loc,false);
+    }
+    /* ENUM: Color.Red and alias.Color.Red become their number here */
+    function bareEnum(name,d,loc){E(m,loc,'"'+name+'" is an enum — use one of its names: '+name+'.'+d.node.entries[0].name)}
+    function enumOf(o){
+      if(!o||seen.has(o))return null;
+      if(o.type==='IdentifierExpr'&&!isLocal(o.name)){var d=lookup(o.name,o.loc);return d&&d.kind==='enum'?d:null}
+      var a=o.type==='MemberExpr'&&o.object.type==='IdentifierExpr'&&!isLocal(o.object.name)&&!m.decls.has(o.object.name)&&m.aliases.get(o.object.name),t=a&&a.target.decls.get(o.property);
+      if(!t||t.kind!=='enum')return null;
+      a.used=true;
+      return member(m,a.target,o.property,o.loc)||t;
+    }
+    function enumMember(e){
+      var d=enumOf(e.object);
+      if(!d)return false;
+      var k=String(e.property).toLowerCase(),x=d.node.entries.find(function(y){return y.name.toLowerCase()===k}),names=d.node.entries.map(function(y){return y.name});
+      if(!x){E(m,e.loc,d.name+' has no "'+e.property+'"'+(hint(String(e.property),names)||' — it has '+names.slice(0,8).join(', ')+(names.length>8?' …':'')));x=d.node.entries[0]}
+      delete e.object;delete e.property;
+      e.enumOf=d.node;e.enumName=d.name+'.'+x.name;
+      if(x.value<0){e.type='UnaryExpr';e.op='-';e.operand=new IntLiteral(String(-x.value),e.loc)}
+      else{e.type='IntLiteral';e.value=String(x.value)}
+      return true;
+    }
+    function enumsIn(x){scopes=[];(function go(x){if(x&&typeof x==='object'&&!(x.type==='MemberExpr'&&enumMember(x)))for(var k in x)if(k!=='loc')go(x[k])})(x)} /* in the size of a region */
+    function enumType(obj,key,loc){ /* a variable, parameter or result of type Color is an int */
+      var w=/^([A-Za-z_]\w*)(?:\.(\w+))?(\??)$/.exec(obj[key]||'');
+      if(!w||_knownType(w[1]))return;
+      var a=w[2]&&m.aliases.get(w[1]),d=a?a.target.decls.get(w[2]):w[2]?null:lookup(w[1],loc);
+      if(!d||d.kind!=='enum')return;
+      if(a){a.used=true;if(!member(m,a.target,w[2],loc))return}
+      obj[key]='int'+w[3];obj.enumType=d.node;
     }
     function qualified(e){
       /* alias.name → the function / variable of that module */
@@ -2997,12 +3029,13 @@ function _emitModLink(fr){
     }
     function call(e){
       var c=e.callee,isFnRef=false;
-      if(c&&c.type==='MemberExpr')X(c);
+      if(c&&c.type==='MemberExpr'){X(c);if(c.enumOf)E(m,c.loc,c.enumName+' is a number, not a function')}
       if(c&&c.type==='IdentifierExpr'){
         if(!seen.has(c)){
           seen.add(c);
           var d=lookup(c.name,c.loc);
-          if(d&&d.kind!=='var')ref(c,d);
+          if(d&&d.kind==='enum'&&!isLocal(c.name))bareEnum(c.name,d,c.loc);
+          else if(d&&d.kind!=='var')ref(c,d);
           else if(isLocal(c.name))free(c.name,c.loc,true);
           else if(d)ref(c,d);
           else if(m.aliases.has(c.name)){var a=m.aliases.get(c.name);a.used=true;E(m,c.loc,'"'+c.name+'" is a module (import '+a.target.name+'), not a function — call one of its members: '+c.name+'.name(..)')}
@@ -3027,10 +3060,11 @@ function _emitModLink(fr){
       seen.add(e);
       switch(e.type){
         case'IdentifierExpr':ident(e);return;
-        case'MemberExpr':if(!qualified(e))X(e.object);return;
+        case'MemberExpr':if(!enumMember(e)&&!qualified(e))X(e.object);return;
         case'CallExpr':call(e);return;
         case'AssignExpr':{
           X(e.target);X(e.value);
+          if(e.target.enumOf){E(m,e.target.loc,e.target.enumName+' is a fixed number — it cannot be changed');return}
           var d=resolved.get(e.target);
           if(d&&d.kind==='var'&&d.mod!==m&&!d.node.mutable)E(m,e.target.loc,'"'+d.name+'" is declared with '+(d.node.isConst?'const':'let')+' in module '+d.mod.name+' — it cannot be assigned from another file (declare it: public mut '+d.name+')');
           return;
@@ -3041,7 +3075,7 @@ function _emitModLink(fr){
     function S(n){
       if(!n||typeof n!=='object')return;
       switch(n.type){
-        case'VarDecl':X(n.init);def(n.name,n.loc);return;
+        case'VarDecl':if(n.varType)enumType(n,'varType',n.loc);X(n.init);def(n.name,n.loc);return;
         case'WithStmt':X(n.target);scopes.push(new Set());def(n.alias,n.aliasLoc||n.loc);S(n.body);scopes.pop();return;
         case'BlockStmt':scopes.push(new Set());for(var i=0;i<n.statements.length;i++)S(n.statements[i]);scopes.pop();return;
         case'ForStmt':scopes.push(new Set());S(n.init);X(n.condition);X(n.update);S(n.body);scopes.pop();return;
@@ -3051,9 +3085,10 @@ function _emitModLink(fr){
     m.ast.body.forEach(function(n){
       if(n.type==='FunctionDecl'){
         scopes=[new Set()];
-        n.params.forEach(function(p){def(p.name,n.loc)});
+        n.params.forEach(function(p){enumType(p,'type',p.loc||n.loc);def(p.name,n.loc)});enumType(n,'returnType',n.loc);
         S(n.body);
-      }else if(n.type==='VarDecl'&&n.init){scopes=[new Set()];X(n.init)}
+      }else if(n.type==='VarDecl'){if(n.varType)enumType(n,'varType',n.loc);if(n.init){scopes=[new Set()];X(n.init)}}
+      else if(n.type==='ImportDecl'){n.params.forEach(function(p){enumType(p,'type',p.loc||n.loc)});enumType(n,'returnType',n.loc)}
     });
     /* struct names in types: struct fields, region element types, `region T` parameters (Ball, p.Ball) */
     (function(){
@@ -3069,12 +3104,13 @@ function _emitModLink(fr){
           d=lookup(name,loc);
           if(!d){var sn=[];m.decls.forEach(function(x){if(x.kind==='struct')sn.push(x.name)});E(m,loc,'Unknown type "'+name+'" — use i8 u8 i16 u16 i32 u32 int f32 num bool or a struct name'+hint(name,sn));return}
         }
+        if(d.kind==='enum'){obj[key]=wrapped?'region<int>':'int';obj.enumType=d.node;return}
         if(d.kind!=='struct'){E(m,loc,'"'+name+'" is '+(d.kind==='fn'?'a function':d.kind==='region'?'a region':'a variable')+', not a struct');return}
         (fr._rgTypeFix||(fr._rgTypeFix=[])).push({obj:obj,key:key,decl:d,wrapped:!!wrapped});
       }
       m.ast.body.forEach(function(n){
-        if(n.type==='StructDecl')n.fields.forEach(function(f){tref(f,'type',(f.typeRef&&f.typeRef.loc)||f.loc)});
-        else if(n.type==='RegionDecl')tref(n,'elem',(n.elemRef&&n.elemRef.loc)||n.loc);
+        if(n.type==='StructDecl')n.fields.forEach(function(f){if(f.count)enumsIn(f.count);tref(f,'type',(f.typeRef&&f.typeRef.loc)||f.loc)});
+        else if(n.type==='RegionDecl')enumsIn(n.size),tref(n,'elem',(n.elemRef&&n.elemRef.loc)||n.loc);
         else if(n.type==='FunctionDecl')n.params.forEach(function(p){if(/^region<.+>$/.test(p.type))tref(p,'type',p.loc||n.loc,true)});
       });
     })();
@@ -3127,7 +3163,7 @@ function _emitModLink(fr){
   (fr._rgTypeFix||[]).forEach(function(x){x.obj[x.key]=x.wrapped?'region<'+x.decl.internal+'>':x.decl.internal});
   mods.forEach(function(m){
     m.ast.body.forEach(function(n){
-      if(n.type==='PackageDecl'||n.type==='ModImportDecl'||dropped.has(n))return;
+      if(n.type==='PackageDecl'||n.type==='ModImportDecl'||n.type==='EnumDecl'||dropped.has(n))return;
       if(n.type==='FunctionDecl'||n.type==='VarDecl'||n.type==='StructDecl'||n.type==='RegionDecl'){
         var d=m.decls.get(n.name);
         if(d&&d.internal!==n.name){n.modName=n.name;n.name=d.internal}
@@ -3264,6 +3300,7 @@ function _emitModuleIndex(text){
 //            structs, source positions) ride on the import list like imports.asyncFns, so exported pages get
 //            them through importProps. The module's memory section and data segment are patched afterwards
 //            (initial pages = heapBase / 65536; the descriptor table as a data segment).
+class EnumDecl extends Z{constructor(n,e,l){super('EnumDecl',l);this.name=n;this.entries=e}} // entries: [{name, value, loc}]
 class StructDecl extends Z{constructor(n,f,l){super('StructDecl',l);this.name=n;this.fields=f}}
 class RegionDecl extends Z{constructor(n,e,s,l){super('RegionDecl',l);this.name=n;this.elem=e;this.size=s}}
 class WithStmt extends Z{constructor(t,a,b,l){super('WithStmt',l);this.target=t;this.alias=a;this.body=b}}
@@ -3301,7 +3338,7 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
     var ts=tk0.call(this);
     for(var i=0;i+2<ts.length;i++){
       var t=ts[i],n=ts[i+1],n2=ts[i+2];
-      if(t.type===TT.IDENTIFIER&&t.value==='public'&&n.type===TT.IDENTIFIER&&(n.value==='struct'||n.value==='region')&&n.line===t.line&&n2.type===TT.IDENTIFIER&&n2.line===t.line)t.type=TT.KEYWORD;
+      if(t.type===TT.IDENTIFIER&&t.value==='public'&&n.type===TT.IDENTIFIER&&(n.value==='struct'||n.value==='region'||n.value==='enum')&&n.line===t.line&&n2.type===TT.IDENTIFIER&&n2.line===t.line)t.type=TT.KEYWORD;
     }
     return ts;
   };
@@ -3332,6 +3369,36 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
     d.nameRef={loc:{line:nt.line,col:nt.col}};
     return d;
   };
+  P.parseEnum=function(l){ /* enum Color { Red, Green = 5, Blue }: 0, 5, 6 */
+    this.adv();
+    var nt=this.adv(),list=[],next=0;
+    this.expect(TT.LBRACE);
+    while(!this.check(TT.RBRACE)){
+      var t=this.cur(),name=String(t.value),last=this.t[this.p-1];
+      if(t.type===TT.EOF)throw this.err('enum '+nt.value+' is not closed — expected }');
+      if(t.type===TT.STRING||!/^[A-Za-z_]\w*$/.test(name))throw this.err('Expected a name in enum '+nt.value+' — enum '+nt.value+' { Red, Green = 5 }');
+      if(list.length&&last.type!==TT.COMMA&&last.type!==TT.SEMICOLON&&last.line===t.line)throw this.err('Expected a comma before '+name+' in enum '+nt.value);
+      var twin=list.find(function(x){return x.name.toLowerCase()===name.toLowerCase()});
+      if(twin)throw this.err('enum '+nt.value+' has the name '+twin.name+' twice'+(twin.name===name?'':' ('+twin.name+' and '+name+': case does not count)'));
+      this.adv();
+      if(this.match(TT.ASSIGN)){
+        var v=(function fold(x){
+          if(x.type!=='BinaryExpr'||!/^(<<|\||&)$/.test(x.op))return _rgTryFold(x);
+          var a=fold(x.left),b=fold(x.right);
+          return a===null||b===null?null:x.op==='<<'?(b<0||b>52?null:a*Math.pow(2,b)):Number(x.op==='|'?BigInt(a)|BigInt(b):BigInt(a)&BigInt(b));
+        })(this.parseOr());
+        if(v===null||!Number.isSafeInteger(Number(v)))throw new Error(t.line+':'+t.col+': '+nt.value+'.'+name+' needs a whole number that is written out, like '+name+' = 5');
+        next=Number(v);
+      }
+      list.push({name:name,value:next++,loc:{line:t.line,col:t.col}});
+      if(!this.match(TT.COMMA))this.match(TT.SEMICOLON);
+    }
+    if(!list.length)throw this.err('enum '+nt.value+' is empty — enum '+nt.value+' { Red, Green }');
+    this.adv();this.match(TT.SEMICOLON);
+    var d=new EnumDecl(nt.value,list,l);d.nameRef={loc:{line:nt.line,col:nt.col}};
+    return d;
+  };
+  P.isEnum=function(at){var a=this.t[at],b=this.t[at+1],c=this.t[at+2];return a&&a.type===TT.IDENTIFIER&&a.value==='enum'&&b&&b.type===TT.IDENTIFIER&&b.line===a.line&&!!c&&c.type===TT.LBRACE};
   P.parseRegion=function(l){
     this.adv();
     var nt=this.cur();
@@ -3350,6 +3417,8 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
   };
   P.parseTop=function(){
     var t=this.cur(),n=this.t[this.p+1];
+    if(this.isEnum(this.p))return this.parseEnum(this.loc());
+    if(t.type===TT.KEYWORD&&t.value==='public'&&this.isEnum(this.p+1)){var el=this.loc();this.adv();var ed=this.parseEnum(el);ed.isPublic=true;return ed}
     if(t.type===TT.KEYWORD&&t.value==='public'&&n&&n.type===TT.IDENTIFIER&&(n.value==='struct'||n.value==='region')){
       var sl=this.loc();this.adv();
       var d=n.value==='struct'?this.parseStruct(sl):this.parseRegion(sl);
@@ -3363,6 +3432,7 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
   };
   P.parseStmt=function(){
     var t=this.cur(),n=this.t[this.p+1];
+    if(this.isEnum(this.p))throw this.err('enum declarations belong at the top level of a file, not inside a function');
     if(t.type===TT.IDENTIFIER&&n&&n.line===t.line&&n.type===TT.IDENTIFIER){
       if(t.value==='with')return this.parseWith();
       var n2=this.t[this.p+2];
@@ -3386,7 +3456,8 @@ _JS_CONV_IMPORTS.__regionScreen=[[['rg','i32'],['w','int'],['h','int'],['scale',
   P.parseType=function(){
     var t=this.cur(),n=this.t[this.p+1];
     if(t.type===TT.IDENTIFIER&&t.value==='region'&&n&&(n.type===TT.IDENTIFIER||n.type===TT.TYPE)&&n.line===t.line){this.adv();return'region<'+typeName(this,'')+'>'}
-    const ty=type0.call(this);
+    let ty=type0.call(this);
+    if(this.check(TT.DOT)&&!_knownType(ty)&&!/\?$/.test(ty)){this.adv();ty+='.'+this.expect(TT.IDENTIFIER).value;if(this.match(TT.QUESTION))ty+='?'} /* other.Color */
     return ty==='js?'?'js':ty; /* a js value can always be null */
   };
   // As the original, plus the position of a `region T` parameter (for its error messages).
@@ -16619,7 +16690,7 @@ function _memDecorate(n){
   });
 })();
 // ── Editor: highlighting and autocomplete for structs and regions ──
-['struct','region'].forEach(function(n){_emitKw.add(n)});
+['struct','region','enum'].forEach(function(n){_emitKw.add(n)});
 ['i8','u8','i16','u16','u32'].forEach(function(n){_emitTy.add(n)});
 var _MEM_BLT=[
   ['fill','fill(r: region, v)','every element = v'],['wipe','wipe(r: region)','every byte = 0'],
@@ -16642,7 +16713,9 @@ function _memScan(src){
   }
   var rre=/(^|\n)[ \t]*(public[ \t]+)?region[ \t]+([A-Za-z_]\w*)[ \t]*:[ \t]*([A-Za-z_]\w*)[ \t]*\[([^\]\n]*)\]/g;
   while((m=rre.exec(code)))regions.push({name:m[3],public:!!m[2],elem:m[4],length:m[5].trim()});
-  return{structs:structs,regions:regions};
+  var enums=[],ere=/(^|\n)[ \t]*(public[ \t]+)?enum[ \t]+([A-Za-z_]\w*)[ \t]*\{([^{}]*)/gi;
+  while((m=ere.exec(code)))enums.push({name:m[3],public:!!m[2],names:m[4].split(/[,;\n]/).map(function(x){return(/^\s*([A-Za-z_]\w*)/.exec(x)||[])[1]}).filter(Boolean)});
+  return{structs:structs,regions:regions,enums:enums};
 }
 function _memModSrc(idx,name){
   var mod=idx.modules[name];if(!mod)return'';
@@ -16653,27 +16726,29 @@ function _memModSrc(idx,name){
 function _memModDecls(idx,name){
   var mod=idx.modules[name]||{},sc=_memScan(_memModSrc(idx,name));
   function merge(a,b){var out=Array.isArray(a)?a.filter(function(x){return x&&x.name}).slice():[],seen={};out.forEach(function(x){seen[x.name]=1});b.forEach(function(x){if(!seen[x.name])out.push(x)});return out}
-  return{structs:merge(mod.structs,sc.structs),regions:merge(mod.regions,sc.regions)};
+  return{structs:merge(mod.structs,sc.structs),regions:merge(mod.regions,sc.regions),enums:sc.enums};
 }
 // What the active file can name: its own structs/regions, imported public ones, and import aliases
 function _memScope(){
   var idx=_projIndex(),cur=_projCurModule(idx),curName=null,k;
   for(k in idx.modules)if(idx.modules[k]===cur)curName=k;
-  var regions={},structs={},quals={};
+  var regions={},structs={},quals={},enums={};
   var own=curName?_memModDecls(idx,curName):_memScan(ed.value);
   own.regions.forEach(function(r){regions[r.name]={r:r,mod:curName}});
   own.structs.forEach(function(s){structs[s.name]={s:s,mod:curName}});
+  own.enums.forEach(function(e){enums[e.name]=e});
   ((cur&&cur.imports)||[]).forEach(function(im){
     if(!im||!im.module||!idx.modules[im.module])return;
     var d=_memModDecls(idx,im.module);
     if(im.star||(im.names&&im.names.length)){
       d.regions.forEach(function(r){if(r.public&&(im.star||im.names.indexOf(r.name)>=0)&&!regions[r.name])regions[r.name]={r:r,mod:im.module}});
       d.structs.forEach(function(s){if(s.public&&(im.star||im.names.indexOf(s.name)>=0)&&!structs[s.name])structs[s.name]={s:s,mod:im.module}});
+      d.enums.forEach(function(e){if(e.public&&(im.star||im.names.indexOf(e.name)>=0)&&!enums[im.alias||e.name])enums[!im.star&&im.alias||e.name]=e});
       return;
     }
     quals[im.alias||im.module.substring(im.module.lastIndexOf('.')+1)]=im.module;
   });
-  return{idx:idx,cur:curName,regions:regions,structs:structs,quals:quals};
+  return{idx:idx,cur:curName,regions:regions,structs:structs,quals:quals,enums:enums};
 }
 function _memFindStruct(sc,name,mod){
   var r=_memFindStruct0(sc,name,mod);if(r||!name)return r;
@@ -16704,7 +16779,7 @@ function _memShowItems(items,before,key){_builtinAC=false;_methodAC=false;if(!it
 // Runs first in checkAC. Returns true when it handled the position.
 // Cheap gate: no `region` / `struct` anywhere in the project -> no index work at all
 function _memAny(){
-  var re=/\b(region|struct)\b/i;if(re.test(ed.value))return true;
+  var re=/\b(region|struct|enum)\b/i;if(re.test(ed.value))return true;
   for(var i=0;i<_proj.files.length;i++)if(i!==_proj.active&&re.test(_proj.files[i].source))return true;
   return false;
 }
@@ -16739,7 +16814,17 @@ function _memACCheck(before){
     }
     // region.length   alias.region.length
     if((m=before.match(/(?:^|[^\w$.\]])(?:([A-Za-z_]\w*)\.)?([A-Za-z_]\w*)\.(\w*)$/))){
-      sc=_memScope();var rf=_memRegionRef(sc,m[1],m[2]);
+      sc=_memScope();
+      /* Color.Red   alias.Color.Red */
+      var en=m[1]?_ncGet(sc.quals,m[1]):null;
+      en=m[1]?en&&_memModDecls(sc.idx,en).enums.filter(function(e){return e.public&&e.name.toLowerCase()===m[2].toLowerCase()})[0]:sc.enums[m[2]];
+      if(en){
+        p=m[3].toLowerCase();items=[];
+        en.names.forEach(function(n){if(n.toLowerCase().indexOf(p)===0&&n!==m[3])items.push([n,_memItem(n,'int · '+en.name)])});
+        _memShowItems(_memRank(items,m[3]),before,'me:'+before.length+':'+m[0]);
+        return true;
+      }
+      var rf=_memRegionRef(sc,m[1],m[2]);
       if(!rf)return false;
       items='length'.indexOf(m[3])===0&&m[3]!=='length'?[_memItem('length','int · '+rf.r.elem+'['+rf.r.length+']')]:[];
       _memShowItems(items,before,'ml:'+before.length+':'+m[0]);
@@ -16749,7 +16834,7 @@ function _memACCheck(before){
   return false;
 }
 // Runs last in checkAC: region and struct names join identifier suggestions; region / struct snippets at a line start
-var _MEM_SNIPS=[['region','region name: int[64]','name'],['public region','public region name: int[64]','name'],['struct','struct Name { x: num, y: num }','Name'],['public struct','public struct Name { x: num, y: num }','Name']];
+var _MEM_SNIPS=[['region','region name: int[64]','name'],['public region','public region name: int[64]','name'],['struct','struct Name { x: num, y: num }','Name'],['public struct','public struct Name { x: num, y: num }','Name'],['enum','enum Name { One, Two }','Name'],['public enum','public enum Name { One, Two }','Name']];
 function _memACFallback(before){
   try{
     if(_libInStrOrComment(before))return;
@@ -16764,6 +16849,7 @@ function _memACFallback(before){
       var sc=_memScope();
       Object.keys(sc.regions).forEach(function(n){if(n!==wm[1]&&n.toLowerCase().indexOf(w)===0){var r=sc.regions[n].r;items.push(_memItem(n,'region '+r.elem+'['+r.length+']'+(sc.regions[n].mod&&sc.regions[n].mod!==sc.cur?' · '+sc.regions[n].mod:'')))}});
       Object.keys(sc.structs).forEach(function(n){if(n!==wm[1]&&n.toLowerCase().indexOf(w)===0)items.push(_memItem(n,'struct · '+(sc.structs[n].s.fields||[]).length+' fields'))});
+      Object.keys(sc.enums).forEach(function(n){if(n!==wm[1]&&n.toLowerCase().indexOf(w)===0)items.push(_memItem(n,'enum · '+sc.enums[n].names.slice(0,4).join(', ')))});
     }
     if(!items.length)return;
     var base=acActive?acItems.filter(function(it){return it._libac!=='hint'}):[];
@@ -21604,7 +21690,7 @@ function _ncCanon(text){
   }
   files.forEach(function(f){
     var T=f.toks=lex(f),fileScope=f.scope=new Scope(null,'file',f);
-    f.imports=[];f.stars=[];f.structFields=new Map();
+    f.imports=[];f.stars=[];f.structFields=new Map();f.enums=new Map(); /* an enum may differ from a variable by case only: let color = Color.Red */
     var scope=fileScope,stack=[],pending=[],parens=[],objKey=[],structNext=false,structFields=null;
     function sig(i){return T[i]}
     function isW(t,v){return t&&t.k==='w'&&(v===undefined||_ncKey(t.v)===v)}
@@ -21709,6 +21795,13 @@ function _ncCanon(text){
       if(key==='struct'&&isW(next)&&isP(T[i+2],'{')&&(!prev||prev.line!==t.line||isW(prev,'public'))){
         set(f,t.o,'struct');t.done=true;declare(f,scope,next,'struct');next.done=true;next.scope=scope;structNext=true;i++;continue;
       }
+      if(key==='enum'&&isW(next)&&next.line===t.line&&isP(T[i+2],'{')&&scope===fileScope&&(!prev||prev.line!==t.line||isW(prev,'public')||isP(prev,';')||isP(prev,'}'))){
+        set(f,t.o,'enum');t.done=next.done=true;
+        var en={name:next.v,key:_ncKey(next.v),file:f,line:next.line,col:next.col,kind:'enum',tok:next,members:new Map()},was=f.enums.get(en.key);
+        if(was){if(was.name!==en.name)clash(f,next,was)}else f.enums.set(en.key,en);
+        for(i+=3;i<T.length&&!isP(T[i],'}');i++)if(T[i].k==='w'){T[i].done=true;if(!isP(T[i-1],'=')&&!en.members.has(_ncKey(T[i].v)))en.members.set(_ncKey(T[i].v),{name:T[i].v})}
+        continue;
+      }
       if(key==='region'&&isW(next)&&isP(T[i+2],':')&&(!prev||prev.line!==t.line||isW(prev,'public'))){
         set(f,t.o,'region');t.done=true;declare(f,scope,next,'region');next.done=true;next.scope=scope;i++;continue;
       }
@@ -21730,6 +21823,8 @@ function _ncCanon(text){
       }
     }
   });
+  /* the enum, when it is written exactly so and the other name isn't, or when there is no other name */
+  function pickEnum(d,en,v){return en&&(!d||(d.name!==v&&(en.name===v||d.builtin)))?en:d}
   // ── imports: resolved against the modules (folded); the path takes the spelling of the file path ──
   files.forEach(function(f){
     f.imports.forEach(function(im){
@@ -21737,7 +21832,7 @@ function _ncCanon(text){
       if(m&&!im.star&&false){}
       if(!m&&!im.star&&segs.length>1){
         var pm=modByKey.get(segs.slice(0,-1).join('.'));
-        if(pm){var td=pm.scope.decls.get(segs[segs.length-1]);if(td){m=pm;d=td}}
+        if(pm){var td=pickEnum(pm.scope.decls.get(segs[segs.length-1]),pm.enums.get(segs[segs.length-1]),im.segs[segs.length-1].v);if(td){m=pm;d=td}}
       }
       if(!m)return;
       var parts=m.mod.split('.');
@@ -21746,6 +21841,7 @@ function _ncCanon(text){
       if(im.star){f.stars.push(m);return}
       var at=im.alias||im.segs[im.segs.length-1];
       if(!im.alias)at={v:d?d.name:parts[parts.length-1],line:at.line,col:at.col,o:at.o};
+      if(d&&d.kind==='enum'){f.enums.set(_ncKey(at.v),{name:at.v,key:_ncKey(at.v),kind:'enum',members:d.members,file:f,line:at.line,col:at.col,tok:at});return}
       var ad=declare(f,f.scope,at,'import',d?{target:d}:{mod:m});
       if(im.alias)im.alias.decl=ad;
     });
@@ -21782,6 +21878,12 @@ function _ncCanon(text){
     return null;
   }
   function resolve(f,t,pref){
+    var k=_ncKey(t.v),en=f.enums.get(k);
+    for(var i=0;!en&&i<f.stars.length;i++)en=f.stars[i].enums.get(k);
+    var d=resolve1(f,t,pref);
+    return en&&d&&d.builtin&&t.dot?en:pickEnum(d,en,t.v);
+  }
+  function resolve1(f,t,pref){
     var k=_ncKey(t.v),d=lookupScope(t.scope||f.scope,k,t.inInit);
     if(d)return d;
     for(var i=0;i<f.stars.length;i++){var sd=f.stars[i].scope.decls.get(k);if(sd)return sd}
@@ -21812,7 +21914,8 @@ function _ncCanon(text){
       var k=_ncKey(t.v);
       if(t.member||(prev&&prev.k==='p'&&prev.v==='.')){
         var base=T[i-2],bd=base&&base.k==='w'?(base.decl||base.res):null,md=null;
-        if(bd&&bd.mod)md=bd.mod.scope.decls.get(k);
+        if(bd&&bd.mod)md=pickEnum(bd.mod.scope.decls.get(k),bd.mod.enums.get(k),t.v);
+        else if(bd&&bd.kind==='enum')md=bd.members.get(k);
         if(!md&&!(bd&&bd.mod))md=members.get(k)||((k==='length'||k==='push'||k==='pop')?{name:k}:null);
         if(md){t.res=md;if(md.name!==t.v)set(f,t.o,md.name)}
         continue;
@@ -21823,6 +21926,7 @@ function _ncCanon(text){
       var pref=null;
       if(t.ctx==='thing'){var pw=prev&&prev.k==='w'?_ncKey(prev.v):'';pref=pw==='sprite'?'sprite':pw==='map'?'map':'thing'}
       else if(t.ctx==='rules'){var pw2=prev&&prev.k==='w'?_ncKey(prev.v):'';pref=pw2==='play'?'sound':pw2==='music'?'music':pw2==='map'?'map':pw2==='controls'?'controls':'thing'}
+      t.dot=!!next&&next.k==='p'&&next.v==='.'; /* color(…) may be a builtin, color.red is not */
       var d=resolve(f,t,pref);
       if(d){t.res=d;if(d.name!==t.v)set(f,t.o,d.name);continue}
       if(_NC_CTX_WORDS[k]){if(k!==t.v)set(f,t.o,k)}

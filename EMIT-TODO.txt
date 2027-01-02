@@ -336,9 +336,13 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       jan 2. done. js or null with anything else is js, as with ??. text with a number is an
       error that says to make it text. as a statement, ok ? hit() : miss(), the sides may
       return nothing. 4,585 random programs gave what js gives, none of 2,337 proofs wrong.
-  [ ] enum Color { Red, Green, Blue }, used as Color.Red. each is an int from 0, or
+  [x] enum Color { Red, Green, Blue }, used as Color.Red. each is an int from 0, or
       Red = 5. fixed when compiled, no memory. an unknown name says what there is. two of
       the same name is an error. Color can be the type of a parameter: an int.
+      jan 2. done. also public enum, and the type of a variable, result, field or region,
+      and the size of a region. color and Color may both be there (let color = Color.Red),
+      though case does not count elsewhere: written exactly so, Color is the enum. any int
+      fits where a Color is asked: it is an int with a name, nothing is checked.
   [ ] switch (x) { case 1, 2: ... case Color.Red: ... default: ... }. decide first and
       write down here: a case does not run on into the next (unlike js), break leaves the
       switch, continue goes to the loop around it. int, str and bool. the same case twice

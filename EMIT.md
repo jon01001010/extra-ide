@@ -16,7 +16,8 @@ Written on dec 31 for the work on `requires` / `ensures` (EMIT-TODO.txt), from r
 ## 1. Writing it without mistakes
 
 ```
-mut count = 0                                  // top level: let, mut, fn, import, use, struct, region, blocks
+mut count = 0                                  // top level: let, mut, const, enum, fn, import, use, struct, region, blocks
+enum Color { Red, Green, Blue = 9 }            // ints: 0, 1, 9. Color.Red, and c: Color
 let sizes = [1, 2, 3]
 
 fn clamp(x: int, lo: int, hi: int) int {       // the type comes after ")". "-> int" also works. none = void
