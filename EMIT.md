@@ -212,6 +212,8 @@ Found by running step 1 on headers with clauses in them:
 
 **Nums.** `_pvNums`: a num is its 64 bits. Comparing, `abs`, `min`, `max` and minus are exact on those. The result of `+ - * /`, `sqrt` and rounding is an unknown about which facts hold (when it is nan, its sign, bounds, order). A question only gets the facts about what it depends on. A wrong fact is a wrong proof, so `run-prove.js` tries every fact with real numbers; add a kind of fact only with that test. Ints and nums have a different order: compare an int with `T.cmp`, never with `le`.
 
+**Texts.** `_pvTexts`: a text is an id (equal texts have equal ids) and a length. `length`, `==`, `+`, `s[i]` and a few methods are known, by the length of the result and when it is the same text. Half an emoji changes when a js text becomes a `str`, its length doesn't (`from`). Not counted: js that changes `String.prototype`, and running out of string memory. `run-prove.js` tries every fact against js; a new method needs to be in that test.
+
 **Calls.** A call is followed. Where that fails (it calls itself, or has an open loop) `trust` has it taken by its promise. An import with a promise always is: `import fn f(n: int) int from "js" ensures result > 0` becomes a function `f` that calls the import `f$js`. A plain import with a result type is made the same way since Jan 1, to turn the value into that type; `void` and `js` ones are left as they are. An `int` keeps a js object as a handle.
 
 - an import gives back any value of its type. `abs min max` on ints are described exactly. Imports in `_PV_PURE` give the same unknown for the same arguments. Imports that aren't in `_PV_QUIET` may change every variable outside the function.

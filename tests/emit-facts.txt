@@ -1882,3 +1882,9 @@ export fn f() int { let o = [1, 2]
 export fn f() int { let q: int? = null
  return 1 }
 => THROWN 1:21: 'q' has the type int?, but an int can't be null — use js, which holds a number or null
+
+@@ a str keeps U+FEFF at its start
+export fn f() int { let s: str = String.fromCharCode(65279) + "a"
+ let t = s + "b"
+ return t.length }
+=> 3n

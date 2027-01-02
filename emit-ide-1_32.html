@@ -417,7 +417,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
 <p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there.</p>
-<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; some loops, texts, lists and what depends on the exact digits of a num can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has a loop that isn't worked out, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. Emit works simple loops out by itself. Another loop needs an <code>invariant</code>: something that is true before every turn and after the last one, such as <code>while (i &lt; n) invariant i &gt;= 0 &amp;&amp; i &lt;= n { … }</code>. It goes between the <code>)</code> and the <code>{</code> of a <code>while</code> or <code>for</code>, and there can be several. It is checked at every turn while the program runs. The proof shows that it holds at the start and that no turn can break it; after the loop, only the invariant is known. The answers also stand beside the line numbers until the text changes. It names a promise that says nothing, such as <code>ensures true</code>. For regions it says when every index is inside, or where one may not be, and it knows what was written: after <code>a[i] = 5</code>, <code>a[i]</code> is 5, until JS or a loop may have changed it. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
+<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; some loops, lists, most methods of a text and what depends on the exact digits of a num can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has a loop that isn't worked out, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. Emit works simple loops out by itself. Another loop needs an <code>invariant</code>: something that is true before every turn and after the last one, such as <code>while (i &lt; n) invariant i &gt;= 0 &amp;&amp; i &lt;= n { … }</code>. It goes between the <code>)</code> and the <code>{</code> of a <code>while</code> or <code>for</code>, and there can be several. It is checked at every turn while the program runs. The proof shows that it holds at the start and that no turn can break it; after the loop, only the invariant is known. The answers also stand beside the line numbers until the text changes. It names a promise that says nothing, such as <code>ensures true</code>. For regions it says when every index is inside, or where one may not be, and it knows what was written: after <code>a[i] = 5</code>, <code>a[i]</code> is 5, until JS or a loop may have changed it. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code>, <code>invariant</code> and <code>result</code> are ordinary names.</p>
 
@@ -6641,7 +6641,7 @@ function _chartInit(w,h,type){
   _chart.canvas=cv;_chart.ctx=cv.getContext('2d');
   document.getElementById('tab-output').appendChild(cv);
 }
-function _readStr(ptr){if(!_wasmMem)return'[no memory]';var v=new DataView(_wasmMem.buffer);var len=v.getUint32(ptr,true);return new TextDecoder().decode(new Uint8Array(_wasmMem.buffer,ptr+4,len))}
+function _readStr(ptr){if(!_wasmMem)return'[no memory]';var v=new DataView(_wasmMem.buffer);var len=v.getUint32(ptr,true);return new TextDecoder('utf-8',{ignoreBOM:true}).decode(new Uint8Array(_wasmMem.buffer,ptr+4,len))}
 // Scratch region at offset 49152 (48KB). JS-built strings are no longer written here (see _writeBigStr);
 // only the "" that _writeStr returns when the string area is exhausted is.
 var _strScratchBase=49152,_strScratchSlots=8,_strScratchSize=512,_strScratchIdx=0;
@@ -12574,7 +12574,7 @@ var _PV_ASKED=-600000000; /* i32.const of this, drop: what the function requires
 var _PV_TURN=-600000001; /* the same: the invariants of this loop are checked */
 var _PV_CLAIM=-700000000; /* i32.const of this minus n, drop: promise check n fails here */
 function _pvRead(b){
-  const m={types:[],imports:[],funcs:[],globals:[],codes:[]};let p=8;
+  const m={types:[],imports:[],funcs:[],globals:[],codes:[],data:[]};let p=8;
   const leb=()=>{let r=0,s=0,c;do{c=b[p++];r+=(c&127)*2**s;s+=7}while(c&128);return r};
   const sleb=()=>{let r=0n,s=0n,c;do{c=b[p++];r|=BigInt(c&127)<<s;s+=7n}while(c&128);return c&64?r-(1n<<s):r};
   const str=()=>{const n=leb();p+=n;return new TextDecoder().decode(b.subarray(p-n,p))};
@@ -12598,6 +12598,9 @@ function _pvRead(b){
       const size=leb(),end=p+size,locals=[];
       for(let k=leb();k--;){const c=leb(),t=b[p++];for(let i=0;i<c;i++)locals.push(t)}
       m.codes.push({locals,at:p,end});p=end;
+    }else if(id===11)for(let n=leb();n--;){
+      if(leb()!==0||b[p++]!==0x41)break; /* only data with a fixed place */
+      const at=Number(sleb());p++;const size=leb();m.data.push({at,from:p,size});p+=size;
     }
     p=end;
   }
@@ -12618,12 +12621,17 @@ function _pvNext(b,p){
 }
 // What a piece of code can change: the locals, and the globals, also through the functions it calls. Js may call
 // back into the program, so after an import that isn't calm every global may be changed.
+function _pvLit(m,a){ /* the text that is written in the program at this place, or null */
+  const d=a&&m.data.find(d=>a>=d.at&&a+4<=d.at+d.size);if(!d)return null;
+  const q=d.from+a-d.at,n=new DataView(m.bytes.buffer,m.bytes.byteOffset+q,4).getUint32(0,true);
+  return a+4+n<=d.at+d.size?new TextDecoder('utf-8',{ignoreBOM:true}).decode(m.bytes.subarray(q+4,q+4+n)):null;
+}
 function _pvSets(m,at,end,calm){
-  const b=m.bytes,ni=m.imports.length,num=p=>{let r=0,s=0,c;do{c=b[p++];r|=(c&127)<<s;s+=7}while(c&128);return r},locals=new Set(),globals=new Set(),seen=new Set(),reads=new Set(),readsG=new Set(),consts=new Set();let writes=false;
+  const b=m.bytes,ni=m.imports.length,num=p=>{let r=0,s=0,c;do{c=b[p++];r|=(c&127)<<s;s+=7}while(c&128);return r},locals=new Set(),globals=new Set(),seen=new Set(),reads=new Set(),readsG=new Set(),consts=new Set(),strs=new Set();let writes=false,was=[];
   const all=()=>m.globals.forEach((g,i)=>{if(g.mut)globals.add(i)});
   (function go(at,end,top){
     for(let p=at;p<end;p=_pvNext(b,p)){
-      const op=b[p];
+      const op=b[p],before=was;was=[p,before[0],before[1]];
       if(top&&(op===0x21||op===0x22))locals.add(num(p+1));
       else if(top&&op===0x20)reads.add(num(p+1));
       else if(top&&op===0x23)readsG.add(num(p+1));
@@ -12632,7 +12640,9 @@ function _pvSets(m,at,end,calm){
       else if(op>=0x36&&op<=0x3E)writes=true;
       else if(op===0x11){all();writes=true}
       else if(op===0x10){
-        const f=num(p+1);
+        const f=num(p+1),name=f<ni&&m.imports[f].name,[x,y]=before;
+        if(top&&name==='__jsFromStr'&&b[x]===0x20)strs.add(num(x+1));
+        if(name==='__jsGet'&&b[x]===0x41&&b[y]===0x10&&num(y+1)<ni&&m.imports[num(y+1)].name==='__jsFromStr'&&_pvLit(m,num(x+1))==='length')continue; /* s.length runs no other code */
         if(seen.has(f))continue;
         seen.add(f);
         if(f<ni&&!_pvStill(m.imports[f]))writes=true;
@@ -12640,18 +12650,19 @@ function _pvSets(m,at,end,calm){
       }
     }
   })(at,end,true);
-  return{locals,globals,reads,readsG,consts,writes};
+  return{locals,globals,reads,readsG,consts,strs,writes};
 }
 // Invariants to try for a loop without one (or with one that says too little): what it changes compared with what it
 // doesn't, with the numbers in it and with the values from before it. They are only guesses: _pvTry throws out every
 // one that isn't true at the start or that a turn can break, until the rest holds together. Only those are used.
-// a, b: {l: local} {g: global} {c: number} {was: one of those, before the loop}
+// a, b: {l: local} {g: global} {c: number} {s: local, the length of this text} {was: one of those, before the loop}
 function _pvGuesses(may,types,gtypes){
   const out=[],int=x=>x===0x7E,V=[],W=[{c:0n},{c:1n}],have=new Set([0n,1n]);
   for(const l of may.locals)if(int(types[l]))V.push({l});
   for(const g of may.globals)if(int(gtypes[g]))V.push({g});
   for(const l of may.reads)if(int(types[l])&&!may.locals.has(l))W.push({l});
   for(const g of may.readsG)if(int(gtypes[g])&&!may.globals.has(g))W.push({g});
+  for(const s of may.strs)if(!may.locals.has(s))W.push({s});
   for(const c of may.consts)for(const x of [c,c+1n,c-1n])if(!have.has(x)&&x===BigInt.asIntN(64,x)){have.add(x);W.push({c:x})}
   V.length=Math.min(V.length,8);W.length=Math.min(W.length,16);
   for(const a of V){
@@ -12744,7 +12755,9 @@ function _pvFollow(m,T,h,fn,args,active){
   }
   function run(fi,args,head){
     if(fi<ni){
-      const f=m.imports[fi],r=h.call(f,args,calls[calls.length-1],st,calls[calls.length-2]);
+      const f=m.imports[fi],known=h.texts&&h.texts(f,args,(k,op)=>read(st.mem,T.c(32,BigInt(_argBufBase+k*16+(op===0x2D?0:8))),op,null,0));
+      if(known!==undefined)return known;
+      const r=h.call(f,args,calls[calls.length-1],st,calls[calls.length-2]);
       if(!_pvStill(f))st.mem={by:h.wrote&&h.wrote(f,calls[calls.length-1],calls[calls.length-2])};
       return r;
     }
@@ -12807,7 +12820,7 @@ function _pvFollow(m,T,h,fn,args,active){
       if(may.writes)st.mem={by:why};
     };
     const holds=(f,c)=>{
-      const v=(r,s)=>r.was?v(r.was,f.from):r.c!==undefined?T.c(64,r.c):r.l!==undefined?s.locals[r.l]:s.globals[r.g],a=v(c.a,st),was=v(c.a,f.from);
+      const v=(r,s)=>r.was?v(r.was,f.from):r.c!==undefined?T.c(64,r.c):r.s!==undefined?h.len(s.locals[r.s]):r.l!==undefined?s.locals[r.l]:s.globals[r.g],a=v(c.a,st),was=v(c.a,f.from);
       if(c.u)return T.cmp('eq',T.bin('sub',a,was),T.bin('mul',T.c(64,c.k),T.bin('sub',v(c.u,st),v(c.u,f.from))));
       const t=T.cmp(c.op,c.more?T.bin('add',a,T.c(64,c.more)):a,v(c.b,st));
       return c.or?T.or(t,T.cmp('eq',a,was)):t;
@@ -12952,7 +12965,7 @@ function _pvFollow(m,T,h,fn,args,active){
 // Bytes that a load (0x28 up) or a store (0x36 up) is about.
 var _PV_LOAD={0x28:4,0x29:8,0x2A:4,0x2B:8,0x2C:1,0x2D:1,0x2E:2,0x2F:2,0x30:1,0x31:1,0x32:2,0x33:2,0x34:4,0x35:4},_PV_STORE={0x36:4,0x37:8,0x38:4,0x39:8,0x3A:1,0x3B:2,0x3C:1,0x3D:2,0x3E:4};
 // An import that writes nothing to the memory of the program.
-function _pvStill(i){return /^__throw|^__regionFail$/.test(i.name)||i.mod==='std'&&(_PV_PURE.test(i.name)||/^(abs|min|max|random|randInt|now|print|printNum|printStr)$/.test(i.name))}
+function _pvStill(i){return /^__throw|^__regionFail$/.test(i.name)||i.mod==='std'&&(_PV_PURE.test(i.name)||/^(abs|min|max|random|randInt|now|print|printNum|printStr)$/.test(i.name))||/^__(strCat|strOf\w*|js(StrEq|FromStr|FromBool|FromNum|IntH|CmpNum|Bool|Same|EqStr))$/.test(i.name)}
 function _pvNum(w,v){const d=new DataView(new ArrayBuffer(8));if(w===64){d.setBigUint64(0,BigInt.asUintN(64,v));return d.getFloat64(0)}d.setUint32(0,Number(BigInt.asUintN(32,v)));return d.getFloat32(0)}
 function _pvBits(w,x){const d=new DataView(new ArrayBuffer(8));if(w===64){d.setFloat64(0,x);return d.getBigUint64(0)}d.setFloat32(0,x);return BigInt(d.getUint32(0))}
 function _pvFloat(op,w,vs){ /* the same answers as wasm; the bits of a nan may differ, and nothing looks at those */
@@ -12990,7 +13003,7 @@ function _pvConv(k,v){ /* between ints and nums; undefined: wasm stops here */
 // Imports that give a value back and do nothing else: the same question gets the same answer.
 var _PV_PURE=/^(sqrt|sin|cos|tan|asin|acos|atan|ln|exp|pow|floor|ceil|round|sign|absNum|minNum|maxNum|lerp|clamp|dist|collides|PI|TAU|E)$/;
 // Emit's own helpers for texts, lists and regions, and what only reads or shows something: nothing of the program changes.
-var _PV_QUIET=/^(print|printNum|printStr|log|random|randInt|now|sleep|getItem|setItem|getNumItem|setNumItem|newArray|push|pop|arrayLen|intToStr|numToStr|strLen|strConcat|substr|strEq|charAt|__strCat|__strOf\w*|__jsStrEq|__arr\w*|__region\w*|__rg\w*)$/;
+var _PV_QUIET=/^(print|printNum|printStr|log|random|randInt|now|sleep|getItem|setItem|getNumItem|setNumItem|newArray|push|pop|arrayLen|intToStr|numToStr|strLen|strConcat|substr|strEq|charAt|__strCat|__strOf\w*|__jsStrEq|__jsFromStr|__jsFromBool|__jsFromNum|__jsIntH|__jsCmpNum|__jsBool|__jsSame|__jsEqStr|__arr\w*|__region\w*|__rg\w*)$/;
 // How a call is written, for the message.
 function _pvName(e){
   if(!e)return'';
@@ -13028,6 +13041,137 @@ async function _pvOne(p,t,f,o){
     }
   }
 }
+// ── texts ──
+// A text is {id, len}: id stands for what is in it (two texts are equal when their ids are), len is its .length. Texts
+// that are written in the program have a fixed id, "" has 0. About the others some facts hold: len is 0 only for "", and
+// equal texts are equally long. What js does with a text is known here for a few methods, by the length of the result.
+// not: js that changes String.prototype, and a program that runs out of memory. tests/run-prove.js tries the facts.
+function _pvTexts(T,N,m,blurs,unknown,once){
+  const c=v=>T.c(64,BigInt(v)),eq=(a,b)=>T.cmp('eq',a,b),le=(a,b)=>T.cmp('le_s',a,b),lt=(a,b)=>T.cmp('lt_s',a,b),imp=(a,b)=>T.or(T.not(a),b),all=(...l)=>l.reduce(T.and),iff=(a,b)=>all(imp(a,b),imp(b,a));
+  const min=(a,b)=>T.ite(lt(a,b),a,b),max=(a,b)=>T.ite(lt(a,b),b,a),add=(a,b)=>T.bin('add',a,b),sub=(a,b)=>T.bin('sub',a,b),not=T.not;
+  const known=new Map([['',{id:c(0),len:c(0),none:T.ff,s:''}]]),of=new Map(),js=new Map(),base=[],W={why:'text'};
+  const lit=s=>{if(!known.has(s))known.set(s,{id:c(known.size),len:c(s.length),none:T.ff,s});return known.get(s)};
+  // a text with an id of its own. more: () => what else is known about it
+  const make=(id,len,more,none)=>{
+    const t={id,len,none:none||T.ff};
+    const facts=()=>[iff(eq(len,c(0)),eq(id,c(0)))].concat([...known.values()].filter(k=>k.s).map(k=>imp(eq(id,k.id),eq(len,k.len))),more?more():[]);
+    N.tell(id,facts);if(T.op(len)==='var')N.tell(len,()=>[le(c(0),len),le(len,c(1<<30))].concat(facts()));
+    for(const o of base.slice(-12))N.pair(id,o.id,()=>imp(eq(id,o.id),eq(len,o.len)));
+    base.push(t);
+    return t;
+  };
+  const text=why=>make(unknown(0x7E,why),unknown(0x7E,why));
+  const part=(len,more,none)=>make(unknown(0x7E,W),len,more,none);
+  const mix=(a,x,y)=>({id:T.ite(a,x.id,y.id),len:T.ite(a,x.len,y.len),none:T.ite(a,x.none,y.none)});
+  const at=ptr=>{ /* the text a pointer points to */
+    if(!of.has(ptr)){
+      const v=T.val(ptr),k=T.parts(ptr);let t=null;
+      if(v!==null){const s=_pvLit(m,Number(v));if(s!==null)t=lit(s)}else if(k)t=mix(k[0],at(k[1]),at(k[2]));
+      of.set(ptr,t||text(blurs.get(ptr)||{why:'memory'}));
+    }
+    return of.get(ptr);
+  };
+  const put=(key,t)=>once('ptr'+key,()=>{const p=unknown(0x7F,W);of.set(p,t());N.tell(p,()=>[T.cmp('ne',p,T.c(32,0n))]);return p});
+  const val=h=>{ /* what is known about a js value: {text}, {int} or {bool} */
+    if(js.has(h))return js.get(h);
+    const k=T.parts(h);if(!k)return null;
+    const a=val(k[1]),b=val(k[2]);let v=null;
+    if(a&&b){if(a.text&&b.text)v={text:mix(k[0],a.text,b.text)};else if(a.int&&b.int)v={int:T.ite(k[0],a.int,b.int)};else if(a.bool&&b.bool)v={bool:T.ite(k[0],a.bool,b.bool)}}
+    js.set(h,v);return v;
+  };
+  const give=(key,v)=>once('js'+key,()=>{const h=unknown(0x7E,W);js.set(h,v());N.tell(h,()=>[iff(eq(h,c(0)),js.get(h).text?js.get(h).text.none:T.ff)]);return h});
+  const same=(a,b)=>T.or(all(a.none,b.none),all(not(a.none),not(b.none),eq(a.id,b.id)));
+  const key=t=>T.id(t.id)+T.id(t.len)+T.id(t.none);
+  // an int from 2^48 on may be the number of a js value
+  const small=a=>all(lt(a,c(2**48)),lt(c(-(2**48)),a)),sure=(l,x)=>{const w=l.reduce((s,a)=>T.and(s,small(a)),T.tt);return T.isTrue(w)?x:T.ite(w,x,once('big'+T.id(x),()=>{const u=unknown(0x7E,W);N.tell(u,()=>[le(c(0),u),le(u,c(1<<30))]);return u}))};
+  const cut=(a,L)=>T.ite(lt(a,c(0)),max(add(L,a),c(0)),min(a,L)),clip=(a,L)=>max(c(0),min(a,L));
+  const whole=(t,len)=>make_=>imp(eq(len,t.len),eq(make_,t.id));
+  const shorter=(t,len)=>{const x=unknown(0x7E,W);return Object.assign(make(x,len,()=>[whole(t,len)(x)]),{from:t.from||t})}; /* from: the str it was cut from */
+  const METHODS={
+    slice:(t,a,b)=>{const L=t.len,from=cut(a,L),to=b?cut(b,L):L;return{text:shorter(t,sure(b?[a,b]:[a],max(sub(to,from),c(0))))}},
+    substring:(t,a,b)=>{const L=t.len,from=clip(a,L),to=b?clip(b,L):L;return{text:shorter(t,sure(b?[a,b]:[a],sub(max(from,to),min(from,to))))}},
+    charAt:(t,a)=>({text:shorter(t,sure([a],T.ite(all(le(c(0),a),lt(a,t.len)),c(1),c(0))))}),
+  };
+  const trim=t=>{const n=unknown(0x7E,W),x=unknown(0x7E,W);return{text:Object.assign(make(x,n,()=>[le(n,t.len),whole(t,n)(x)]),{from:t.from})}};
+  const letters=t=>{const n=unknown(0x7E,W);return{text:Object.assign(make(unknown(0x7E,W),n,()=>[iff(eq(n,c(0)),eq(t.len,c(0)))]),{from:t.from})}};
+  const has=(t,q)=>{const h=unknown(0x7E,W),b=not(eq(h,c(0)));N.tell(h,()=>[imp(b,le(q.len,t.len)),imp(eq(q.len,c(0)),b),imp(eq(q.id,t.id),b),imp(all(b,eq(q.len,t.len)),eq(q.id,t.id))]);return{bool:b}};
+  const where=last=>(t,q)=>{const n=unknown(0x7E,W);N.tell(n,()=>[le(c(-1),n),le(n,t.len),imp(le(c(0),n),le(add(n,q.len),t.len)),imp(eq(q.len,c(0)),eq(n,last?t.len:c(0))),imp(eq(q.id,t.id),eq(n,c(0)))]);return{int:n}};
+  const ON={trim,trimStart:trim,trimEnd:trim,toUpperCase:letters,toLowerCase:letters},IN={includes:has,startsWith:has,endsWith:has,indexOf:where(false),lastIndexOf:where(true)};
+  const long=(k,a,b)=>put('of'+k,()=>{const n=unknown(0x7E,W);return make(unknown(0x7E,W),n,()=>[le(c(a),n),le(n,c(b))])});
+  const digits=(k,a)=>put('of'+k,()=>{ /* how long an int is. From 2^48 on it may be the number of a js value */
+    const n=unknown(0x7E,W),is=lt(a,c(2**48)),l=[imp(is,all(le(c(1),n),le(n,c(20))))];
+    for(let k=1;k<7;k++)l.push(imp(all(le(c(0),a),lt(a,c(10**k))),le(n,c(k))),imp(all(le(c(10**k),a),is),lt(c(k),n)));
+    return make(unknown(0x7E,W),n,()=>l);
+  });
+  return{at,text,val,lit,words:()=>[...known.values()],
+    param:i=>{const p=T.v('q'+i,32);N.tell(p,()=>[T.cmp('ne',p,T.c(32,0n))]);blurs.set(p,W);of.set(p,make(T.v('t'+i,64),T.v('l'+i,64)));return p},
+    // the texts for a model: one that is written in the program, or as many letters
+    show:(model,n)=>{
+      const seen=new Map([...known.values()].map(k=>[T.val(k.id),k.s]));
+      return n.map(i=>{
+        const id=BigInt.asIntN(64,model.get('t'+i)||0n),len=Number(model.get('l'+i)||0n);
+        if(!seen.has(id))seen.set(id,len>1e5||len<1?undefined:'a'.repeat(len-1)+String.fromCharCode(97+seen.size%26));
+        return seen.get(id);
+      });
+    },
+    lens:n=>n.map(i=>le(T.v('l'+i,64),c(40))).reduce(T.and,T.tt),
+    // → the result of a call of js that is only about texts, or undefined. arg(i, op): what is in the arguments
+    call:(i,as,arg)=>{
+      if(i.mod==='std'&&!/^__/.test(i.name))return;
+      const key2=(...l)=>i.name+l.map(x=>typeof x==='string'?x+',':x.id&&x.len?key(x):T.id(x)).join('');
+      const v=n=>val(as[n]);
+      switch(i.name){
+        case'__jsFromStr':{const t=at(as[0]);return give('s'+key(t),()=>({text:t}))}
+        case'__jsFromBool':{const b=T.i2b(as[0]);return give('b'+T.id(b),()=>({bool:b}))}
+        case'__jsStrEq':return T.b2i(eq(at(as[0]).id,at(as[1]).id));
+        case'__strCat':{
+          const a=at(as[0]),b=at(as[1]);
+          if(a.s!==undefined&&b.s!==undefined)return put(key2(a,b),()=>lit(a.s+b.s));
+          return put(key2(a,b),()=>{const x=unknown(0x7E,W);return make(x,add(a.len,b.len),()=>[imp(eq(a.len,c(0)),eq(x,b.id)),imp(eq(b.len,c(0)),eq(x,a.id))])});
+        }
+        case'__strOfInt':return digits(key2(as[0]),as[0]);
+        case'__strOfNum':return long(key2(as[0]),1,25);
+        case'__strOfBool':{const b=T.i2b(as[0]);return put(key2(b),()=>mix(b,lit('true'),lit('false')))}
+      }
+      const x=as.length&&T.w(as[0])===64?v(0):null;
+      if(!x)return;
+      const t=x.text;
+      switch(i.name){
+        case'__jsIntH':case'__jsInt':return x.int||(x.bool?T.ite(x.bool,c(1),c(0)):undefined);
+        case'__jsCmpNum':return x.int?N.from(x.int):x.bool?N.from(T.ite(x.bool,c(1),c(0))):undefined;
+        case'__jsBool':return T.b2i(t?all(not(t.none),not(eq(t.len,c(0)))):x.int?not(eq(x.int,c(0))):x.bool);
+        case'__jsEqStr':return t?T.b2i(all(not(t.none),eq(t.id,at(as[1]).id))):undefined;
+        case'__jsSame':{const y=v(1);return!y?undefined:t&&y.text?T.b2i(same(t,y.text)):x.int&&y.int?T.b2i(eq(x.int,y.int)):undefined}
+        case'__jsStr':
+          if(x.int)return digits(key2(x.int),x.int);
+          if(x.bool)return put(key2(x.bool),()=>mix(x.bool,lit('true'),lit('false')));
+          if(!t.from)return T.isFalse(t.none)&&!T.parts(as[0])?put(key2(t),()=>t):undefined;
+          /* half of an emoji changes when it becomes a str, but not its length */
+          return put(key2(t),()=>{const y=unknown(0x7E,W);return make(y,t.len,()=>[imp(eq(t.id,t.from.id),eq(y,t.from.id))])});
+      }
+      if(!t||!T.isFalse(t.none))return;
+      if(i.name==='__jsGet')return at(as[1]).s==='length'?give('n'+T.id(t.len),()=>({int:t.len})):undefined;
+      const num=k=>{const g=T.val(arg(k,0x2D));if(g!==0n&&g!==3n&&g!==5n)return null;const a=arg(k,0x29),y=val(a);return y?y.int||null:g===3n?null:a}; /* an int */
+      const str=k=>{const g=T.val(arg(k,0x2D));if(g===2n)return at(T.conv('wrap',arg(k,0x29)));const y=g===0n||g===3n?val(arg(k,0x29)):null;return y&&y.text&&T.isFalse(y.text.none)?y.text:null};
+      if(i.name==='__jsIdx'){
+        const a=num(0);if(!a)return;
+        const ok=all(le(c(0),a),lt(a,t.len));
+        return once('at'+key2(t,a),()=>{const y=shorter(t,sure([a],T.ite(ok,c(1),c(0))));y.none=sure([a],T.ite(ok,c(0),c(1)));y.none=not(eq(y.none,c(0)));return give('at'+key2(t,a),()=>({text:y}))});
+      }
+      if(i.name!=='__jsCall')return;
+      const name=at(as[1]).s,n=Number(T.val(as[2])??-1n),own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k)?o[k]:null;
+      if(name===undefined)return;
+      const now=(k,f)=>{const x=f();return give(k,()=>typeof x==='string'?{text:lit(x)}:typeof x==='number'?{int:c(x)}:{bool:x?T.tt:T.ff})}; /* all of it is known */
+      if(t.s!==undefined&&own(ON,name)&&n===0)return now(name+key2(t),()=>t.s[name]());
+      if(own(ON,name)&&n===0)return give(name+key2(t),()=>ON[name](t));
+      if(own(IN,name)&&n===1){const q=str(0);if(q&&t.s!==undefined&&q.s!==undefined)return now(name+key2(t,q),()=>t.s[name](q.s));return q?give(name+key2(t,q),()=>IN[name](t,q)):undefined}
+      if(own(METHODS,name)&&(n===1||n===2&&name!=='charAt')){
+        const a=num(0),b=n===2?num(1):undefined;
+        if(!a||b===null)return;
+        return give(name+key2(t,a,b||''),()=>METHODS[name](t,a,b));
+      }
+    }};
+}
 // ── nums ──
 // A num is its 64 bits. Comparing, abs, min, max and the sign are exact that way: for anything but nan the bits are in
 // order, once the negative ones are turned round. The result of + - * / sqrt and rounding is any value about which some
@@ -13050,7 +13194,7 @@ function _pvNums(T,unknown,once){
   const bound=(z,v)=>{if(v===v&&isFinite(v)){const l=own.get(z)||new Set();own.set(z,l);if(l.size<8)l.add(v)}};
   const force=t=>{for(const v of T.vars(t)){const f=about.get(v);if(typeof f==='function'){about.set(v,[]);about.set(v,f())}}}; /* what goes in first: its bounds give the bounds of this */
   const result=(name,as,loc,facts)=>once(name+as.map(T.id),()=>{
-    const z=unknown(0x7C,{why:'num',loc});
+    const z=unknown(0x7C,{why:/^from/.test(name)?'whole':'num',loc});
     about.set(z,()=>{as.forEach(force);return facts(z)});
     for(const o of made.filter(o=>o.name===name).slice(-6))pairs.push([z,o.z,()=>follow(name,z,as,o.z,o.as)]);
     made.push({name,z,as});
@@ -13128,34 +13272,54 @@ function _pvNums(T,unknown,once){
     return l;
   });
   const I=v=>v>=-(2**62)&&v<=2**62&&Number.isInteger(v);
-  return{made,ONE,isNum:x=>T.not(nan(x)),
-    float:(op,as,loc)=>{
-      as.forEach(see);
-      if(op==='sub')return F.add(as[0],neg(as[1]),loc);
-      return F[op]?F[op](...as,loc):ONE[op]?one(op,as[0],loc):null;
-    },
-    cmp:(op,x,y)=>{
-      see(x);see(y);
-      const o=op==='ne'?T.not(all(ok(x,y),same(x,y))):all(ok(x,y),op==='eq'?same(x,y):op==='lt'?lt(x,y):op==='gt'?lt(y,x):op==='le'?le(x,y):le(y,x));
-      return o;
-    },
-    // int → num
-    from:(i,loc)=>result('from'+i.w,[i],loc,z=>{
+  const ints=new Map(); /* num → {i: the int it was made of, when: if this holds} */
+  const int=x=>{const v=num(x);return ints.get(x)||(v!==null&&Number.isInteger(v)&&Math.abs(v)<=2**53?{i:c(BigInt(v)),when:T.tt}:null)};
+  // + - * of whole numbers stays whole, and exact up to 2^53
+  const whole2=(op,x,y,z,loc)=>{
+    const a=int(x),b=int(y);
+    if(!a||!b||num(z)!==null||ints.has(z)||num(x)!==null&&num(y)!==null)return z;
+    const small=v=>T.and(T.cmp('le_s',v,c(1n<<31n)),T.cmp('ge_s',v,c(-(1n<<31n)))),i=T.bin(op,a.i,b.i);
+    const when=all(a.when,b.when,op==='mul'?T.and(small(a.i),small(b.i)):exact(a.i,b.i),exact(i)),old=about.get(z);
+    ints.set(z,{i,when});
+    if(old)about.set(z,()=>[...(typeof old==='function'?old():old),imp(when,same(z,from(i,loc)))]);
+    return z;
+  };
+  const exact=(...l)=>all(...l.map(i=>T.and(T.cmp('le_s',i,c(1n<<53n)),T.cmp('ge_s',i,c(-(1n<<53n))))));
+  const floats=(op,x,y)=>op==='ne'?T.not(all(ok(x,y),same(x,y))):all(ok(x,y),op==='eq'?same(x,y):op==='lt'?lt(x,y):op==='gt'?lt(y,x):op==='le'?le(x,y):le(y,x));
+  const from=(i,loc)=>result('from'+i.w,[i],loc,z=>{
       const w=whole.get(i),l=[ok(z),T.not(inf(z))];
       if(w)l.push(same(z,one(w.op,w.x,loc))); /* floor(x) was made an int and is a num again */
       for(const k of new Set([...K,0,1,-1]))if(I(k))l.push(imp(T.cmp('le_s',i,T.c(i.w,BigInt(k))),le(z,n(k))),imp(T.cmp('ge_s',i,T.c(i.w,BigInt(k))),le(n(k),z)));
       return l;
-    }),
+    });
+  return{made,ONE,tell:(z,f)=>about.set(z,f),pair:(a,b,f)=>pairs.push([a,b,f]),isNum:x=>T.not(nan(x)),
+    float:(op,as,loc)=>{
+      as.forEach(see);
+      if(op==='sub')return whole2('sub',as[0],as[1],F.add(as[0],neg(as[1]),loc),loc);
+      if(op==='add'||op==='mul')return whole2(op,as[0],as[1],F[op](...as,loc),loc);
+      return F[op]?F[op](...as,loc):ONE[op]?one(op,as[0],loc):null;
+    },
+    cmp:(op,x,y)=>{
+      see(x);see(y);
+      const i=int(x),j=int(y);
+      if(i&&j&&(T.val(i.i)===null||T.val(j.i)===null)){ /* two ints made nums: up to 2^53 a num holds every int */
+        const s=all(exact(i.i,j.i),i.when,j.when),q={eq:'eq',ne:'ne',lt:'lt_s',gt:'gt_s',le:'le_s',ge:'ge_s'}[op];
+        return T.isTrue(s)?T.cmp(q,i.i,j.i):T.ite(s,T.cmp(q,i.i,j.i),floats(op,x,y));
+      }
+      return floats(op,x,y);
+    },
+    // int → num
+    from:(i,loc)=>{const z=from(i,loc);if(i.w===64)ints.set(z,{i,when:T.tt});return z},
     // num → int, the rest is cut off (sat) or floor, ceil, round, sign, which stop for nan and for what is too large
     to:(op,x,loc)=>{
       see(x);
       return once('to'+op+T.id(x),()=>{
-        const z=unknown(0x7E,{why:'num',loc}),f=ONE[op==='sat'?'trunc':op],m=made.find(o=>o.z===x&&o.name==='from64');
+        const z=unknown(0x7E,{why:'num',loc}),f=ONE[op==='sat'?'trunc':op],m=ints.get(x);
         if(op!=='sat')whole.set(z,{op,x});
         about.set(z,()=>{
           force(x);
           const l=op==='sat'?[imp(nan(x),T.cmp('eq',z,c(0n)))]:[ok(x)];
-          if(m&&op!=='sign'){const i=m.as[0];l.push(imp(all(T.cmp('le_s',i,c(1n<<53n)),T.cmp('ge_s',i,c(-(1n<<53n)))),T.cmp('eq',z,i)))}
+          if(m&&op!=='sign'){const i=m.i;l.push(imp(all(m.when,T.cmp('le_s',i,c(1n<<53n)),T.cmp('ge_s',i,c(-(1n<<53n)))),T.cmp('eq',z,i)))}
           for(const a of ks(x,10)){const k=f(a);if(I(k))l.push(imp(ok(x),all(imp(le(x,n(a)),T.cmp('le_s',z,c(BigInt(k)))),imp(le(n(a),x),T.cmp('ge_s',z,c(BigInt(k)))))));near(a,op==='sat'?'trunc':op,(d,v)=>{if(I(v))l.push(imp(ok(x),d<0?imp(lt(x,n(a)),T.cmp('le_s',z,c(BigInt(v)))):imp(lt(n(a),x),T.cmp('ge_s',z,c(BigInt(v))))))})}
           return l;
         });
@@ -13191,12 +13355,13 @@ async function _pvTry(p,t,f,o,trust,guess){
   const W=t=>t===0x7E||t===0x7C?64:32;
   const unknown=(type,why)=>{const v=T.v('u'+fresh++,W(type));blurs.set(v,why);return v};
   const once=(key,make)=>{if(!same.has(key))same.set(key,make());return same.get(key)};
-  const N=_pvNums(T,unknown,once),records=new Map();let indexes=0,idling=false; /* address of a region's record → its length, -1 = any */
+  const N=_pvNums(T,unknown,once),X=_pvTexts(T,N,p.m,blurs,unknown,once),records=new Map();let indexes=0,idling=false; /* address of a region's record → its length, -1 = any */
   const params=type.params.map((w,i)=>{
     const q=f.params[i];
     if(q.type==='int')return T.v('p'+i,64);
     if(q.type==='bool')return T.b2i(T.bv('p'+i));
     if(q.type==='num')return T.v('p'+i,64);
+    if(q.type==='str')return X.param(i);
     const v=unknown(w,{why:'param',name:q.name,type:q.type});
     if(/^region</.test(q.type))records.set(v,-1);
     return v;
@@ -13210,7 +13375,7 @@ async function _pvTry(p,t,f,o,trust,guess){
   for(const q of trust.values())q.result=(w,loc)=>unknown(w,{why:'call',loc,name:q.name,promise:q.promise});
   const tries=[];
   const h={
-    trust,guess,fits:N.fits,
+    trust,guess,fits:N.fits,texts:(i,as,arg)=>X.call(i,as,arg),len:p=>X.at(p).len,
     index:()=>{if(!idling)indexes++},
     wrote:(i,at,from)=>{const l=(from&&/\$js(\(\))?$/.test(_pvName(at&&at.loc&&at.loc.e))?from:at||{}).loc;return i.mod==='std'?null:{why:'js',loc:l,varies:'region',name:/^__await/.test(i.name)?'other code, while it waits,':_pvName(l&&l.e)||i.name}},
     // A length never changes while a program runs, and nothing is frozen where no freeze is written.
@@ -13254,7 +13419,7 @@ async function _pvTry(p,t,f,o,trust,guess){
       const num=i.mod==='std'&&_PV_PURE.test(name),quiet=num||_PV_QUIET.test(name);
       if(!quiet)st.globals=st.globals.map((g,k)=>p.m.globals[k].mut?unknown(p.m.globals[k].type,{why:'js',loc,varies:true,name:/^__await/.test(name)?'other code, while it waits,':_pvName(loc&&loc.e)||name}):g);
       if(out===undefined)return null;
-      const why={why:num?'num':quiet?(/^(random|randInt|now|getItem|getNumItem)$/.test(name)?'js':'list'):'js',loc,name:quiet?name+'()':_pvName(loc&&loc.e)||name};
+      const why={why:num?'num':quiet&&!/^__js/.test(name)?(/^(random|randInt|now|getItem|getNumItem)$/.test(name)?'js':'list'):'js',loc,name:quiet&&!/^__js/.test(name)?name+'()':_pvName(loc&&loc.e)||name};
       if(num){
         const[a,b,d]=as,f=(op,...l)=>_pvKnown(T,op,l)??N.float(op,l,loc);
         if(name==='absNum')return f('abs',a);if(name==='minNum')return f('min',a,b);if(name==='maxNum')return f('max',a,b);if(name==='sqrt')return f('sqrt',a);
@@ -13272,7 +13437,7 @@ async function _pvTry(p,t,f,o,trust,guess){
     },
   };
   _pvExec(p.m,T,h,fn,params);
-  const args=model=>f.params.map((q,i)=>q.type==='int'?BigInt.asIntN(64,model.get('p'+i)||0n):q.type==='bool'?!!model.get('p'+i):q.type==='num'?_pvNum(64,BigInt.asUintN(64,model.get('p'+i)||0n)):undefined);
+  const strs=f.params.map((q,i)=>q.type==='str'?i:-1).filter(i=>i>=0),args=model=>{const shown=X.show(model,strs);return f.params.map((q,i)=>q.type==='int'?BigInt.asIntN(64,model.get('p'+i)||0n):q.type==='bool'?!!model.get('p'+i):q.type==='num'?_pvNum(64,BigInt.asUintN(64,model.get('p'+i)||0n)):q.type==='str'?shown[strs.indexOf(i)]:undefined)};
   const own=T.not(taken);
   if(!T.isTrue(own)&&(await ask(own)).answer==='unsat')return Object.assign(res,{state:'none',why:'no input meets what it requires'});
   // the guessed invariants: what an input can break goes, and with what is left everything starts again
@@ -13295,7 +13460,7 @@ async function _pvTry(p,t,f,o,trust,guess){
   }
   // the promises, one by one; the worst answer counts
   const worse=(a,b)=>{const k=x=>['proved','unproven','unprovable','broken'].indexOf(x.state);return k(a)>k(b)?a:b};
-  const plain=f.params.every(q=>/^(int|bool|num)$/.test(q.type));
+  const plain=f.params.every(q=>/^(int|bool|num|str)$/.test(q.type));
   let all={state:'proved'};
   for(const c of claims.values()){
     const a=await ask(c.pc);
@@ -13303,16 +13468,18 @@ async function _pvTry(p,t,f,o,trust,guess){
     if(a.answer==='unsat')x={state:'proved'};
     else if(a.answer!=='sat')x={state:'unproven',why:'ran out of time',c};
     else{
-      const in_=T.vars(c.pc).map(v=>blurs.get(v)).filter(Boolean),js=in_.find(b=>b.why==='js'),odd=js||in_.find(b=>b.why==='loop')||in_.find(b=>b.why==='call')||in_[0];
+      const in_=T.vars(c.pc).map(v=>blurs.get(v)).filter(Boolean),js=in_.find(b=>b.why==='js'),odd=js||in_.find(b=>b.why==='loop')||in_.find(b=>b.why==='call')||in_.find(b=>b.why!=='whole')||(strs.length?undefined:in_[0]);
       let out=null;
-      if(plain){
+      if(strs.length){const b=await solve(T.and(c.pc,X.lens(strs)),Object.assign({},o,{ms:1000}));if(t.off)throw _TP_OFF;if(b.answer==='sat')a.model=b.model} /* short texts, if they do it as well */
+      const texts=strs.length&&T.vars(c.pc).some(v=>/^[tl]\d/.test(v.k));
+      if(plain&&args(a.model).every(v=>v!==undefined)){
         const v=args(a.model),d=await _tpCall(t,f.test,v);
         if(d.kind==='outside')out={msg:d.msg,v};
         if(d.kind==='broken'){const s={};await _tpSmallest(t,f.test,v,d,s);x={state:'broken',args:s.args,msg:s.msg,c}}
       }
       const weak=in_.find(b=>b.why==='loop'&&!b.open);
-      if(!x)x=js?{state:'unprovable',js,c}:{state:'unproven',why:!odd&&out?_pvText({state:'broken',name:res.name,f,args:out.v,msg:'this should break it, but that was not run: it uses '+out.msg+', which would really happen'}).text:!odd&&!plain?'there may be an input that breaks it':!odd?'the solver and the run do not agree, which is a mistake in this page':
-        odd.why==='num'?'a calculation with nums here can\'t be followed exactly':odd.why==='global'?'it depends on a variable outside the function':
+      if(!x)x=js?{state:'unprovable',js,c}:{state:'unproven',why:!odd&&out?_pvText({state:'broken',name:res.name,f,args:out.v,msg:'this should break it, but that was not run: it uses '+out.msg+', which would really happen'}).text:!odd&&!plain?'there may be an input that breaks it':!odd&&texts?'it depends on what is in a text':!odd?'the solver and the run do not agree, which is a mistake in this page':
+        odd.why==='num'||odd.why==='whole'?'a calculation with nums here can\'t be followed exactly':odd.why==='global'?'it depends on a variable outside the function':
         odd.why==='loop'&&odd.open?'this loop needs an invariant':
         odd.why==='loop'?(c.after&&c.c.kind==='invariant'?'one turn of the loop may end with this invariant broken':'the invariant of the loop doesn\'t say enough'):
         odd.why==='call'?'it depends on what '+odd.name+'() gives back, and '+(odd.promise?'its promise doesn\'t say enough':'that has no ensures'):
@@ -13346,7 +13513,7 @@ async function _pvTry(p,t,f,o,trust,guess){
     if(a.answer==='unsat')continue;
     const sure=a.answer==='sat'&&!T.vars(s.pc).some(v=>blurs.has(v));
     if(s.what===_PV_OUT)indexes=0;
-    res.stops.push({what:s.what,loc:s.loc,sure,args:sure&&plain?args(a.model):null});
+    res.stops.push({what:s.what,loc:s.loc,sure,args:sure&&plain&&args(a.model).every(v=>v!==undefined)?args(a.model):null});
   }
   res.inside=indexes>0&&[...trust.keys()].every(k=>p.r.functions[k].node.fromJs); /* what isn't followed isn't known */
   return res;
@@ -13391,6 +13558,7 @@ function _pvTerms(){
     val:t=>t.op==='const'&&t.w?t.k:null,isFalse:t=>t===B.false,isTrue:t=>t===B.true,
     and:(a,b)=>B.and(a,b),or:(a,b)=>B.or(a,b),not:a=>B.not(a),ite:(c,a,b)=>B.ite(c,a,b),
     b2i:x=>B.fromBool(x,32),i2b:x=>B.toBool(x),
+    op:t=>t.op,w:t=>t.w,parts:t=>t.op==='ite'?t.a:null,
     vars:t=>BVSolve.vars(t).map(v=>v.term),
     bin:(op,a,b)=>{if(!_PV_OPS[op])throw _pvWhy('wasm '+op+' is not known here');return B[_PV_OPS[op]](a,b)},
     cmp:(op,a,b)=>B[_PV_ASK[op]](a,b),

@@ -265,7 +265,12 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       1693 random functions compared with real runs: 547 proved, none wrong. it finds
       nan, infinity and "x + 1 > x is false for 8e217". still unproven: what needs the
       exact digits, and nums that change in a loop.
-  [ ] strings. do: tested first. then only length and equal, if that is worth it.
+  [x] strings. do: tested first. then only length and equal, if that is worth it.
+      jan 2. length, ==, +, s[i], slice, substring, charAt, trim, upper and lower case,
+      includes, startsWith, endsWith, indexOf, and loops up to s.length. other methods
+      stay unprovable. 41 million facts tried against js, all true; that found one
+      wrong one first. also fixed: a string that starts with the character U+FEFF lost it
+      each time it was read.
   [x] regions. why: the proof must follow memory, and two names can mean one
       place. do: first only prove that an index is inside, and show it. jan 2. it says
       "every index is inside its region", or which line may be outside, also for a region

@@ -149,6 +149,36 @@ const ANSWERS = [
   ["num: infinity", "fn sub(a: num, b: num) num requires a >= b ensures result >= 0.0 { return a - b }", /^✗ sub\(-?Infinity, -?Infinity\) — /],
   ["num: floor can stop", "fn g(x: num) int ensures result == floor(x) { return floor(x) }", /^✓ g — proved: .* It can stop: this num does not fit an int \(line 1\), like g\(.*\)\./],
   ["num: needs the exact digits", "fn g(x: num) num requires x >= 0.0 && x <= 10.0 ensures result >= 0.0 { return x * x - x * x }", /^\? g — unproven: a calculation with nums here can't be followed exactly \(line 1\), for result >= 0\.0\. It is checked while it runs\. Tested with \d+ inputs: kept/],
+  ["text: slice", "fn short(s: str, n: int) str requires n >= 0 ensures result.length <= n { return s.slice(0, n) }", /^✓ short — proved: it keeps its promises for every input/],
+  ["text: cut off with dots", "fn short2(s: str) str ensures result.length <= 10 { if (s.length <= 10) { return s }\n return s.slice(0, 7) + \"...\" }", /^✓ short2 — proved: it keeps its promises for every input/],
+  ["text: equal", "fn same(s: str) bool ensures result == (s == \"ab\") { return s == \"ab\" }", /^✓ same — proved: it keeps its promises for every input/],
+  ["text: equal to a known one", "fn two(s: str) int requires s == \"ab\" ensures result == 2 { return s.length }", /^✓ two — proved: it keeps its promises for every input/],
+  ["text: +", "fn cat(a: str, b: str) str ensures result.length >= a.length { return a + b }", /^✓ cat — proved: it keeps its promises for every input/],
+  ["text: empty", "fn empty(s: str) bool ensures result == (s.length == 0) { return s == \"\" }", /^✓ empty — proved: it keeps its promises for every input/],
+  ["text: a name for nobody", "fn name(s: str) str ensures result != \"\" { if (s == \"\") { return \"nobody\" }\n return s }", /^✓ name — proved: it keeps its promises for every input/],
+  ["text: trim", "fn tr(s: str) str ensures result.length <= s.length { return s.trim() }", /^✓ tr — proved: it keeps its promises for every input/],
+  ["text: charAt", "fn first(s: str) str requires s != \"\" ensures result.length == 1 { return s.charAt(0) }", /^✓ first — proved: it keeps its promises for every input/],
+  ["text: an index", "fn firsti(s: str) str requires s != \"\" ensures result.length == 1 { return s[0] }", /^✓ firsti — proved: it keeps its promises for every input/],
+  ["text: includes", "fn inc(s: str, t: str) bool ensures !result || t.length <= s.length { return s.includes(t) }", /^✓ inc — proved: it keeps its promises for every input/],
+  ["text: one of two", "fn level(x: int) str ensures result == \"low\" || result == \"high\" { if (x > 5) { return \"high\" }\n return \"low\" }", /^✓ level — proved: it keeps its promises for every input/],
+  ["text: a password", "fn pw(s: str) bool ensures !result || s.length >= 8 { return s.length >= 8 && s != \"password\" }", /^✓ pw — proved: it keeps its promises for every input/],
+  ["text: equal is equally long", "fn eqlen(a: str, b: str) bool requires a == b ensures result { return a.length == b.length }", /^✓ eqlen — proved: it keeps its promises for every input/],
+  ["text: the last letter", "fn last(s: str) str requires s.length > 0 ensures result.length == 1 { return s[s.length - 1] }", /^✓ last — proved: it keeps its promises for every input/],
+  ["text: without the last letter", "fn init(s: str) str requires s != \"\" ensures result.length == s.length - 1 { return s.slice(0, -1) }", /^✓ init — proved: it keeps its promises for every input/],
+  ["text: the same or three", "fn cutn(s: str) str ensures result == s || result.length == 3 { if (s.length < 3) { return s }\n return s.substring(0, 3) }", /^✓ cutn — proved: it keeps its promises for every input/],
+  ["text: a loop over it", "fn loop(s: str) int ensures result <= s.length { let i = 0\n while (i < s.length) { i++ }\n return i }", /^✓ loop — proved: it keeps its promises for every input/],
+  ["text: indexOf", "fn find(s: str, t: str) int ensures result < s.length || t == \"\" { let i: int = s.indexOf(t)\n return i }", /^✓ find — proved: it keeps its promises for every input/],
+  ["text: counting a letter", "fn count(s: str) int ensures result >= 0 && result <= s.length { let n = 0\n for (let i = 0; i < s.length; i++) { if (s[i] == \"a\") { n++ } }\n return n }", /^✓ count — proved: it keeps its promises for every input/],
+  ["text: into a region", "region buf: int[100]\nfn copy(s: str) requires s.length <= 100 { let i = 0\n while (i < s.length) { buf[i] = i\n i++ }\n }", /^✓ copy — proved: .* Every index is inside its region/],
+  ["text: .length leaves a region alone", "region buf: int[100]\nfn keep(s: str) ensures buf[3] == 7 { buf[3] = 7\n let i = 0\n while (i < s.length) { i++ }\n }", /^✓ keep — proved/],
+  ["text: one too long", "fn short3(s: str) str ensures result.length <= 9 { if (s.length <= 10) { return s }\n return s.slice(0, 7) + \"...\" }", /^✗ short3\("a{10}"\) — short3 broke its promise/],
+  ["text: trim is not the same", "fn bad(s: str) str ensures result == s { return s.trim() }", /^✗ bad\("\s*"\) — bad broke/],
+  ["text: a known one that breaks it", "fn notx(s: str) int ensures result != 3 { if (s == \"xyzzy\") { return 3 }\n return 0 }", /^✗ notx\("xyzzy"\) — /],
+  ["text: how long an int is", "fn g(n: int) str requires n >= 0 && n < 100 ensures result.length <= 2 { return \"\" + n }", /^✓ g — proved/],
+  ["text: worked out", "fn g() str ensures result == \"AB\" { return \"ab\".toUpperCase() }", /^✓ g — proved/],
+  ["text: upper case can be longer", "fn up(s: str) str ensures result.length == s.length { return s.toUpperCase() }", /^\? up — unproven: it depends on what is in a text/],
+  ["text: a method not known here", "fn g(s: str) str ensures result.length <= s.length { return s.normalize() }", /^\? g — unprovable: it depends on what s\.normalize\(\) gives back/],
+  ["text: half an emoji", "fn g(s: str) bool requires s.length > 1 ensures result { let h: str = s.slice(0, 1)\n return s.startsWith(h) }", /^[?✗] g/],
   ['js decides', 'import fn roll() int from "js"\nfn g() int ensures result >= 0 { return roll() }', /^\? g — unprovable: it depends on what roll\(\) gives back \(line 2\)\. It is checked while it runs\.$/],
   ['js that changes nothing', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.max(x % 100, 0)\n return r }', /^\? g — unprovable: it depends on what Math\.max\(\) gives back \(line 1\)/],
   ['js breaks it', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.min(x, 5)\n return r }', /^✗ g\(-1\) — /],
@@ -384,7 +414,7 @@ fn m4(a: int, b: int) int { let t: bool = a > b
           const put = (t, v) => { if (t.op === 'var') model.set(t.k, v); };
           e.p.forEach((v, i) => model.set('p' + i, bits(v))); e.i.forEach((v, i) => model.set('i' + i, v));
           try { for (const x of steps) { const v = x.f(e); put(x.t, x.int ? v : bits(v)); } } catch (q) { if (q !== 0) throw q; stops = true; }
-          for (const m of N.made) if (!model.has(m.z.k) && N.ONE[m.name]) model.set(m.z.k, bits(N.ONE[m.name](_pvNum(64, BigInt.asUintN(64, T.valueOf(m.as[0], model))))));
+          for (const m of N.made) if (!model.has(m.z.k) && /^from/.test(m.name)) model.set(m.z.k, bits(Number(T.valueOf(m.as[0], model)))); else if (!model.has(m.z.k) && N.ONE[m.name]) model.set(m.z.k, bits(N.ONE[m.name](_pvNum(64, BigInt.asUintN(64, T.valueOf(m.as[0], model))))));
           if (stops) continue; /* floor(nan) and the like stop the program: nothing comes after it */
           const show = () => JSON.stringify({ p: e.p.map(v => Object.is(v, -0) ? '-0' : String(v)), i: e.i.map(String), steps: steps.map(x => x.op + ' ' + x.f(e)) });
           // values that are not an unknown but worked out from others have to be right too
@@ -398,6 +428,85 @@ fn m4(a: int, b: int) int { let t: bool = a > b
       return out;
     });
     report('nums: every fact holds', !r.bad.length && r.facts > 100000 && Object.keys(r.used).length === 19, JSON.stringify(r).replace(/\\n/g, '\n').slice(0, 3000));
+    if (!r.bad.length) console.log('      ' + r.facts + ' facts tried in ' + r.programs + ' programs');
+  };
+  // The same for texts: what the prover believes about slice, trim, + and so on against what js does.
+  const texts = async () => {
+    const page = await open();
+    const r = await page.evaluate(() => {
+      let s = 4321; const R = n => { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return (s >> 8) % n; }, pick = a => a[R(a.length)];
+      const F = ['', 'a', 'ab', 'abc', ' a ', ' ', '\t \n', 'ß', '😀', 'a😀', '😀😀b', '\uFEFF', '\uFEFFa', 'İ', 'ŉ', 'aa', 'aba', 'hello world', 'true', '12', '-3', 'A', 'x'.repeat(40)];
+      const I = [0n, 1n, 2n, 3n, 4n, -1n, -2n, -3n, 9n, 10n, 99n, 100n, 39n, 40n, 41n, 12345n, 999999n, 1000000n, 2n ** 31n, -(2n ** 31n), 2n ** 47n, 2n ** 48n - 1n, -(2n ** 47n), -(2n ** 63n), 2n ** 53n];
+      const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { ignoreBOM: true }), asStr = v => dec.decode(enc.encode(v)); /* a js text that becomes a str */
+      const no = { mod: '__js__' }, out = { programs: 0, facts: 0, used: {}, bad: [] }, T0 = performance.now();
+      while (performance.now() - T0 < 12000 && out.bad.length < 4) {
+        const T = _pvTerms(), same = new Map(); let n = 0;
+        const unknown = t => T.v('u' + n++, t === 0x7F ? 32 : 64), once = (k, f) => { if (!same.has(k)) same.set(k, f()); return same.get(k); };
+        // the texts written in the program, as they are in its memory: 4 bytes length, then utf-8
+        const lits = ['length', 'slice', 'substring', 'charAt', 'trim', 'trimStart', 'trimEnd', 'toUpperCase', 'toLowerCase', 'includes', 'startsWith', 'endsWith', 'indexOf', 'lastIndexOf', '', pick(F), pick(F)], where = {}, bytes = [];
+        for (const l of lits) { const e = enc.encode(l); where[l] = 1000 + bytes.length; bytes.push(e.length, 0, 0, 0, ...e); }
+        const N = _pvNums(T, unknown, once), X = _pvTexts(T, N, { data: [{ at: 1000, from: 0, size: bytes.length }], bytes: new Uint8Array(bytes) }, new Map(), unknown, once);
+        const lit = l => ({ t: T.c(32, BigInt(where[l])), f: () => l }), strs = [lit(lits[15]), lit(lits[16]), lit('')], js = [], ints = [], steps = [], bools = [{ t: T.b2i(T.bv('b')), f: e => e.b }];
+        for (let i = 0; i < 3; i++) strs.push({ t: X.param(i), f: e => e.s[i] });
+        for (let i = 0; i < 2; i++) ints.push({ t: T.v('i' + i, 64), f: e => e.i[i], tag: 0n });
+        ints.push((v => ({ t: T.c(64, v), f: () => v, tag: 5n }))(pick(I)));
+        const call = (name, as, args) => X.call(Object.assign({ name }, no), as, (k, op) => op === 0x2D ? T.c(32, args[k].tag) : args[k].wide || args[k].t);
+        const add = (kind, name, t, f) => { if (t === undefined) return; const x = { kind, name, t, f }; steps.push(x); out.used[name] = (out.used[name] || 0) + 1; if (kind === 'js') js.push(x); if (kind === 'str') strs.push(x); return x; };
+        const own = f => e => { const v = f(e); return v === undefined ? null : v; };
+        for (let q = 0; q < 9; q++) {
+          const a = pick(strs), b = pick(strs), x = pick(ints), y = pick(ints), k = R(12);
+          const big = z => e => z.f(e) >= 2n ** 48n ? null : 1; /* may be the number of a js value */
+          if (k === 0) add('str', '+', call('__strCat', [a.t, b.t]), e => a.f(e) + b.f(e));
+          else if (k === 1) { const w = add('str', 'int', call('__strOfInt', [x.t]), e => String(x.f(e))); }
+          else if (k === 2) add('str', 'bool', call('__strOfBool', [bools[0].t]), e => String(e.b));
+          else if (k === 3) { const z = { t: T.v('n', 64), f: e => e.n }; add('str', 'num', call('__strOfNum', [z.t]), e => String(z.f(e))); }
+          else if (k === 4 && js.length) { const j = pick(js); add('str', 'js to str', call('__jsStr', [j.t]), e => { const v = j.f(e); return v === null ? '' : asStr(String(v)); }); }
+          else {
+            const h = js.length && R(3) === 0 ? pick(js) : add('js', 'str to js', call('__jsFromStr', [a.t]), e => a.f(e)), two = R(2);
+            const num = z => Number(z.f({ i: [0n, 0n] }));
+            const m = pick(['length', '[]', 'slice', 'slice', 'substring', 'charAt', 'trim', 'trimStart', 'trimEnd', 'toUpperCase', 'toLowerCase', 'includes', 'startsWith', 'endsWith', 'indexOf', 'lastIndexOf']);
+            const on = f => own(e => { const v = h.f(e); return typeof v === 'string' ? f(v, e) : null; }), nr = z => e => Number(z.f(e));
+            if (m === 'length') add('js', m, call('__jsGet', [h.t, lit(m).t]), on(v => v.length));
+            else if (m === '[]') add('js', m, call('__jsIdx', [h.t], [x]), on((v, e) => v[nr(x)(e)]));
+            else if (/^(slice|substring|charAt)$/.test(m)) { const c = two && m !== 'charAt' ? [x, y] : [x]; add('js', m, call('__jsCall', [h.t, lit(m).t, T.c(64, BigInt(c.length))], c), on((v, e) => v[m](...c.map(z => nr(z)(e))))); }
+            else if (/^(tr|to)/.test(m)) add('js', m, call('__jsCall', [h.t, lit(m).t, T.c(64, 0n)], []), on(v => v[m]()));
+            else { const arg = { tag: 2n, wide: T.conv('ext_u', b.t), t: b.t }; add('js', m, call('__jsCall', [h.t, lit(m).t, T.c(64, 1n)], [arg]), on((v, e) => v[m](b.f(e)))); }
+          }
+        }
+        const asked = [];
+        for (let q = 0; q < 6; q++) { const a = pick(strs), b = pick(strs); asked.push({ name: '==', t: T.i2b(call('__jsStrEq', [a.t, b.t])), f: e => a.f(e) === b.f(e) }); if (js.length) { const j = pick(js), i = pick(js);
+          for (const [name, as, f] of [['__jsEqStr', [j.t, a.t], e => j.f(e) === a.f(e)], ['__jsSame', [j.t, i.t], e => j.f(e) === i.f(e)], ['__jsBool', [j.t], e => !!j.f(e)]]) { const t = call(name, as); if (t !== undefined) asked.push({ name, t: T.i2b(t), f }); } } }
+        out.programs++;
+        const facts = N.facts(steps.map(x => T.cmp('eq', x.t, T.c(x.kind === 'str' ? 32 : 64, 5n))).concat(steps.map(x => { const v = x.kind === 'str' ? { text: X.at(x.t) } : X.val(x.t); return v.text ? T.cmp('eq', T.bin('add', v.text.id, v.text.len), T.c(64, 5n)) : v.int ? T.cmp('eq', v.int, T.c(64, 5n)) : v.bool; }), asked.map(q => q.t)));
+        for (let n = 0; n < 25; n++) {
+          const e = { s: [pick(F), pick(F), pick(F)], i: [pick(I), BigInt(R(8) - 3)], b: !!R(2), n: pick([0, -1.5, 1e300, NaN, -Infinity, -1.2345678901234567e-300, 1e21, 0.1]) }, model = new Map([['b', e.b ? 1 : 0], ['i0', e.i[0]], ['i1', e.i[1]], ['n', 0n]]), ids = new Map();
+          if (R(3) === 0) e.s[1] = e.s[0]; if (R(3) === 0) e.s[2] = e.s[0].slice(0, 1 + R(2)); e.s = e.s.map(asStr);
+          const id = v => { const k = X.lit ? lits.indexOf(v) : -1; if (!ids.has(v)) ids.set(v, v === '' ? 0n : 1000n + BigInt(ids.size)); return ids.get(v); };
+          const known = l => { const t = X.at(T.c(32, BigInt(where[l]))); ids.set(l, T.val(t.id)); };
+          lits.forEach(known); for (const l of X.words()) ids.set(l.s, T.val(l.id));
+          const set = (t, v) => { for (const x of T.vars(t)) if (!model.has(x.k)) model.set(x.k, v); };
+          const learn = (t, v) => { /* the values behind a text */ set(t.id, id(v === null ? '' : v)); set(t.len, BigInt(v === null ? 0 : v.length)); if (t.none) set(t.none, v === null ? 1n : 0n); };
+          e.s.forEach((v, i) => { model.set('q' + i, 1n); learn(X.at(strs[3 + i].t), v); });
+          for (const x of steps) {
+            const v = x.f(e);
+            if (x.kind === 'str') { learn(X.at(x.t), v); set(x.t, 7n); continue; }
+            const k = X.val(x.t); set(x.t, v === null ? 0n : 7n);
+            if (k.text) learn(k.text, v); else if (k.int) set(k.int, BigInt(v)); else if (k.bool) set(k.bool, v ? 1n : 0n);
+          }
+          const show = () => JSON.stringify({ e: [e.s, e.i.map(String), e.b, String(e.n)], lits: lits.slice(15), steps: steps.map(x => x.name + ' ' + JSON.stringify(x.f(e))) });
+          for (const x of steps) {
+            const v = x.f(e), k = x.kind === 'str' ? { text: X.at(x.t) } : X.val(x.t);
+            const ok = k.text ? v === null ? T.holds(k.text.none, model) : T.valueOf(k.text.len, model) === BigInt(v.length) && T.valueOf(k.text.id, model) === id(v) && !T.holds(k.text.none, model) : k.int ? T.valueOf(k.int, model) === BigInt(v) : T.holds(k.bool, model) === v;
+            if (!ok) out.bad.push('value of ' + x.name + ' ' + show());
+          }
+          for (const q of asked) if (T.holds(q.t, model) !== q.f(e)) out.bad.push(q.name + ' ' + show());
+          facts.forEach((f, k) => { out.facts++; if (!T.holds(f, model)) out.bad.push('fact ' + k + ' of ' + facts.length + ' ' + show()); });
+          if (out.bad.length > 3) break;
+        }
+      }
+      return out;
+    });
+    report('texts: every fact holds', !r.bad.length && r.facts > 100000 && Object.keys(r.used).length === 21, JSON.stringify(r).replace(/\\n/g, '\n').slice(0, 3000));
     if (!r.bad.length) console.log('      ' + r.facts + ' facts tried in ' + r.programs + ' programs');
   };
   // The solver gives up: at its first question, at its second, … Then nothing that is false may be called proved.
@@ -415,7 +524,7 @@ fn m4(a: int, b: int) int { let t: bool = a > b
     }, 'fn a(n: int) int ensures result < 5000 { let i = 0\n while (i < n) { i++ }\n return i }\nfn b(n: int) int ensures result != 1234 { let i = 0\n while (i < n) invariant i >= 0 { i = i + 2 }\n return i }');
     report('gives up', !r.length, r.join('\n'));
   };
-  await Promise.all([answers().then(faults), on('gives up') && givesUp(), on('nums: every') && nums(), (async () => { if (on('operators')) await operators(); if (on('page')) await ui(); })(), on('known') && known(1, 900), on('known') && known(4242, 900)]);
+  await Promise.all([answers().then(faults), on('gives up') && givesUp(), on('nums: every') && nums(), on('texts: every') && texts(), (async () => { if (on('operators')) await operators(); if (on('page')) await ui(); })(), on('known') && known(1, 900), on('known') && known(4242, 900)]);
   await browser.close();
   console.log('\n' + passed + '/' + (passed + failed) + ' prove tests passed');
   process.exit(failed ? 1 : 0);
