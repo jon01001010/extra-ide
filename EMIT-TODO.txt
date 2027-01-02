@@ -1,0 +1,326 @@
+EMIT: TODO, ensures
+
+THE AIM
+  a function says what it promises, and emit checks it:
+
+      fn clamp(x: int, lo: int, hi: int) int
+        requires lo <= hi
+        ensures result >= lo && result <= hi
+      {
+        if (x < lo) { return lo }
+        if (x > hi) { return hi }
+        return x
+      }
+
+  ensures  = what is true of the result when the function returns.
+  requires = what the caller must make true first. most proofs need it.
+  first the promise is checked while the program runs. then it is proved for every
+  input, where that is possible. the page never says "proved" when it only tested.
+  a program without these words compiles to the same bytes as before.
+
+THE RULE FOR JS
+  emit can import all of js, and that is the main part of emit. so ensures NEVER refuses
+  a function because it uses js, a library, the canvas or anything else. it compiles and
+  runs as always, its promises are checked while it runs, and the page says what it
+  knows:
+    unproven     no proof yet: out of time, no invariant, or a part not built yet.
+    unprovable   it depends on code that emit can't see into, such as js.
+  these are plain facts about the function. they are not errors, and stop nothing.
+
+READ FIRST
+  EMIT.md: how the language and the compiler really work, checked by running them
+  (tests/run-facts.js). part 7 of it lists what requires / ensures will run into.
+
+WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run on dec 31)
+  - compile() goes: Lexer, Parser, injectBuiltins, TypeAnnotator, TypeChecker,
+    WasmCodegen. later features are added by wrapping prototype methods. ensures can
+    go in the same way.
+  - parseFn reads name, params, return type, then the block. today ensures gives
+    "Expected LBRACE, got IDENTIFIER(ensures)", so the place for it is free.
+  - ensures, requires and result are legal variable names today. names ignore case.
+  - int is 64 bits and wraps: the largest int + 1 is the smallest int.
+  - so abs, written as if (x < 0) { return 0 - x }, returns a NEGATIVE number for the
+    smallest int. this is the first bug the prover has to find.
+  - x % 0 stops the program, and so do x / 0 and smallest / -1 where an int is wanted.
+    -7 / 2 is -3.5, cut to -3 where an int is wanted. -7 % 3 is -1. 1 << 64 is 1.
+  - an int function with a path that has no return made a module that the browser
+    refuses. ensures needs a result on every path. fixed on this branch.
+  - regions check every index at run time, except constant ones (_rgCheck, _rgAddr).
+
+0. FIX FIRST: wrong today, found on dec 31 while writing EMIT.md
+  a promise on top of these would be checked, or proved, against the wrong program. each
+  one is in tests/emit-facts.txt with "bug" in its name. when it is fixed, its expected
+  line and EMIT.md change too. programs that don't have the problem keep the same bytes.
+  [x] an inner variable overwrites the outer one of the same name: blocks, for loops,
+      catch (e), parameters, globals. nested loops that share i can run forever.
+      dec 31. each let now writes down what its name meant, and the end of the block
+      puts it back. a finally that runs on return, break or continue needed the same.
+      no existing program changed its bytes.
+  [x] a ?? b always gives b. dec 31. only js values and str? can be null, so any other
+      left side is the answer and the right side is left out. the right side runs only
+      when it is needed. int? on the left is an error: null is stored as 0 there.
+  [x] too many arguments: the last ones are used. too few: a broken module. both should
+      be an error with its line, for emit functions and builtins. dec 31. declared
+      imports too. js functions still take any number. no example had a wrong count.
+  [x] an int or num as a condition, in if, while, && and ||: a broken module. a string
+      there is always true. make it an error that says: write x != 0. dec 31. s == null
+      with a str? was a broken module too. fixed.
+  [x] a str? compared with a str, s == "a", is a broken module. dec 31. with a js value
+      and print(s) too. null is not "".
+  [x] ~x is a broken module. dec 31. it is -x - 1 on all 64 bits. a num is an error.
+  [x] the smallest int can't be written, and a literal that is too big is a broken
+      module. dec 31. too big is an error with its line, but fine where a num is wanted.
+  [x] ints above 2^53 change in top level values. dec 31. / 0 and % 0 in a constant there
+      gave 0 silently, now an error.
+  [x] ints above 2^53 change in arrays. the largest int comes back from an array as the
+      smallest. dec 31. the runtime keeps those as they are. js still sees them rounded.
+  [x] a call that returns nothing used as a value, and 0.5 + (q = a / b): broken modules.
+      dec 31. the first is an error, the second works. zz = 3 with an unknown name was
+      a broken module too, now an error that says to write window.zz for a js global.
+  [x] top level let g: num = 7 / 2 is 3, but a local one is 3.5. dec 31, with the
+      exact division below.
+  [x] let t: int without a value, in a loop, keeps the value of the last turn. dec 31.
+  [x] a variable used after its block ended still reads its old value when the program
+      uses js. dec 31. now an error with the line it was declared on, js or not. so is a
+      local used above its let, or in its own first value.
+  [x] for (let x of list) compiles, but its body never runs. dec 31. works for arrays,
+      regions, strings and js lists, and so does for (let k in obj). the parser writes it
+      out as a counting loop.
+  [x] strings in an emit array read back as ints: for (let w of ["a", "b"]) gives numbers.
+      dec 31. a list with only strings in it is now a strarr, next to arr and numarr.
+  [x] a list of plain ints given to js can turn into strings: [1024] became ["hello"].
+      dec 31. the runtime no longer guesses. the compiler tells it where the strings are,
+      and only when the program keeps strings in an arr. print(list) prints the list.
+  [x] silent today, should be errors: two functions with one name, two parameters with
+      one name, a type that doesn't exist, break outside a loop, a comment that never
+      ends. dec 31. all errors now, with a hint for names such as string and number.
+  [x] the ? types: null in an int? or num? is a broken module, js? and num? can't be
+      returned as js and num, and an int? of 0 equals null. dec 31. an int has no room for
+      null, so only str? and js have one; the others are errors that say what to use.
+      also: 0 stored in a js variable was null, and toStr(0) was empty. fixed.
+  [x] floor, ceil and round of nan or infinity stop the call and try can't catch it. jan 1.
+      try catches it now, sign too, and the error says why. a num too big for an int is
+      the same error: it gave a wrong number before.
+  [x] a warning for an index such as grid[(y / 4) * w + x]: the row isn't cut first, so
+      it lands in the wrong place, silently. say: write floor(y / 4) * w.
+      jan 1. only when something is added to it: list[(n / 2) * 3] alone gives none.
+  [x] a / b is exact: 7 / 2 is 3.5 wherever it stands, and is cut only where the code
+      says int. the owner decided it. dec 31. also found: a list of nums without a
+      written decimal, [x * 0.5], was empty. fixed. the Memory example worked out a row
+      as (62 + x / 4) * W and needed floor. see EMIT.md part 3.
+
+1. READ IT
+  [x] a clear error with its line for a path without a return, in place of the broken
+      module. dec 31. also found: an if and else that both return, and while (true),
+      gave broken modules too. they work now. a try as the last statement still gives 0
+      when it falls through, as before.
+  [x] parse requires and ensures between the return type and the block. any number of
+      each, in any order. store them on FunctionDecl. jan 1. they also stand in front of
+      the body as ordinary statements, so names, files, js, async and try work in them
+      without extra code.
+  [x] they are words only in that place, so old programs that use them as names work.
+  [x] result means the returned value, only inside ensures. an error if the function
+      returns nothing, or if a parameter is called result.
+  [x] names in a clause: the parameters come first, also when a global has the same name
+      in another case. strings in a clause, names of other files, and result / requires /
+      ensures in any case.
+  [x] each clause must be a bool. errors point at the clause. a js value is fine too, as
+      in an if.
+  [x] a clause may use any emit expression that gives a bool, js calls too. what the
+      prover can read: parameters, constants, literals, + - * / %, comparisons, && ||
+      and !. anything else is still checked at run time, and marked unprovable or
+      unproven (that is part 2 and 3).
+  [x] a clause should only look. an assignment in one is an error.
+  [x] HELP: how to write them, and that a js call in a clause may change things that emit
+      can't see. jan 1.
+  [x] old programs give the same bytes as before (tests/run-bytes.js).
+
+2. CHECK IT WHILE IT RUNS
+  [x] requires is checked on entry, ensures at every return, also the early ones. jan 1.
+      ensures became a function of its own, clamp$ensures, so names of the body can't get
+      in its way. a broken promise is an error that try catches, but not the function's
+      own try. a function that throws gives no result, so its ensures isn't checked.
+  [x] the result is computed once, kept, checked, then returned.
+  [x] a parameter in ensures means its value on ENTRY, also if the body changed it.
+  [x] a failure says the function, the clause, its line, and the values:
+        clamp broke its promise: result >= lo (line 3), with result = 5, x = 5, lo = 9
+  [x] blame the right side: a broken requires points at the caller. jan 1. clamp was called
+      wrongly on line 9: it requires lo <= hi (line 2), with ... a call from js, a button
+      or RUN has no line, so none is given.
+  [x] RUN calls every exported function by itself, with 1, 5 and 10. when requires says
+      no to those, skip the call and say so. nobody is to blame. jan 1.
+  [x] exports: the checks stay in unless the person turns them off. say the choice. jan 1.
+      File menu, "Promise checks in exports: on / off". off gives the same bytes as the
+      program without the words. the line under the editor says which one was exported.
+  [x] try random and edge inputs (0, 1, -1, smallest, largest) and shrink a failure to
+      a small one. this is called TESTED, not proved. jan 1. "Test the promises" in the
+      output of RUN. it found abs(smallest int) and Math.abs of it. each call gets a fresh
+      program, loops have a step limit, and nothing outside really happens: a call that
+      gets to the canvas, sound, network or page ends there, and the result says so.
+  [x] test functions that take a list or a js value, and those that await. jan 1. lists
+      and js values are made up too, sleep doesn't wait. Run and Stop end a test.
+  [x] show js values and lists in the message of a broken promise. jan 1.
+  [x] test functions that take a region. jan 1. the test compile gets a hidden region of 8
+      elements for each region parameter and fills it. two region parameters are always
+      two regions: a function called with the same region twice isn't tried.
+
+3. PROVE IT: whole numbers, no loops
+  [x] turn each path through the function into a formula: requires, the ifs taken, the
+      result. ask if any input makes ensures false. jan 1. where paths meet, a value
+      becomes "if this way a, else b", so the formula stays as small as the function.
+  [x] first compare two ways to get the formula: from the tree, or from the wasm the
+      compiler makes. jan 1. from the wasm: scopes, int / num rules and wrapping are what
+      really runs. a check that fails is a mark in the code (see _pvExec).
+  [x] use 64-bit wrapping numbers in the formula, the same as the wasm. jan 1. abs is
+      broken, x + 1 > x is broken.
+  [x] the parts that stop the program (/ 0, % 0, smallest / -1) are shown too. jan 1.
+      "It can stop: divide by zero (line 3), like q(0, 0)".
+  [x] choose the solver. jan 1. measured with 24 questions, at most 10 s each:
+        z3, one thread   21 right, 3 out of time. 5.3 MB to fetch. from file:// it only
+                         runs with a loader of our own. the official one is 9.3 MB and
+                         needs threads, which a file:// page doesn't have
+        our own          24 right, most under 0.1 s. it is in the page, 59 KB, and needs
+                         no network
+      so: our own, in plain js (section THE SOLVER). when it has to search, its "no input
+      does" is checked again by a second, simpler piece of code. an input it finds is run.
+      tests/run-solver.js checks it with random questions against trying every input: no
+      wrong answer in 206,000. 35 mistakes planted in it were all noticed.
+  [x] a time limit for each function, and a STOP that works. jan 1. 5 s for a question.
+      STOP and RUN end it.
+  [x] four answers and no others. jan 1. proved, broken, unproven, unprovable. what isn't
+      proved is tested right away with up to 1000 inputs, and that can still break it.
+      "broken" is only said after a run with that input.
+  [x] js inside a function doesn't end the proof: it gives back ANY value of its type.
+      jan 1. min(max(jsRoll(), 0), 9) is proved to be 0 to 9. calls into emit functions
+      are followed too, except recursion.
+  [x] a requires that no input can meet proves anything. jan 1. "nothing to prove: no
+      input meets what it requires".
+  [x] show the answer beside the function. it goes away when the code changes. jan 1.
+
+4. TESTS (tests/run-prove.js)
+  [x] clamp, min, max and sign are proved. jan 1.
+  [x] abs is broken, with the smallest int. with requires on x it is proved. jan 1.
+  [x] planted faults: change < to <=, swap lo and hi, drop a branch. jan 1. 35 of them in
+      7 functions, all found. 3 more turned out to keep the promise as written: in clamp,
+      returning lo for every x < hi is still between lo and hi. the prover was right.
+      also: the prover itself broken on purpose in 8 ways. the tests noticed all 8.
+  [x] every operator: the formula and the wasm give the same answer on random and edge
+      inputs. jan 1. 31 functions, 6975 calls. and random programs with so few inputs
+      that all are run first, so the right answer is known: not one wrong answer in 4755,
+      5 out of time. 1800 of them are in the tests.
+  [x] early returns, changed parameters, names in any case, modules, exports. jan 1.
+
+  DONE WHEN clamp says proved, abs says broken with its input, every planted fault is
+  found, and all the old tests pass.
+
+5. THE LIMITS, one at a time, after 1 to 4
+  why there are limits: some questions can't be answered for every program by any tool,
+  and a proof only covers what emit can see and describe exactly.
+  in all of these the function still runs and its promise is still checked.
+  [x] calls. why: going into every body makes the formula explode, and recursion has no
+      bottom. do: use the promise of the called function: prove its requires at the
+      call, then rely on its ensures. without a promise its result can be anything.
+      jan 1. a call is followed where that is possible. the promise is used for a
+      function that calls itself or has an open loop: "proved, if count keeps its own".
+  [x] js, libraries, canvas, async, script blocks. why: emit can't see inside. do: any
+      value of its type comes back. js can also call back into emit, so globals and
+      regions can be anything after it. it may throw: then nothing is returned. jan 1.
+  [x] trusted promises for js. the person may write requires / ensures on an import. it
+      is checked at every call while it runs, and a proof that uses it says "proved, if
+      NAME keeps its promise". never just "proved". jan 1. written after the from:
+        import fn roll(n: int) int from "js" requires n > 0 ensures result >= 1
+  [x] found while doing that, older than this branch: a plain import fn f() int from "js"
+      gave back a handle and not the number, so r <= 5 was false; num, bool and str came
+      out as nan, false and empty. jan 1. now it has the written type. an int can still
+      hold a js object, so creatething() int goes on working.
+  [x] globals. why: any function might change them between two lines. do: work out which
+      globals each function changes, and forget only those after a call. jan 1. followed
+      calls change exactly what they change. after js, await or a call taken by its
+      promise every global can be anything. that is safe, and can be made finer later.
+  [x] loops. why: a loop runs any number of times. do: the person writes an invariant:
+      true before, kept by each turn. without one: unproven, "this loop needs an
+      invariant", with the line. jan 1. while and for, several are allowed:
+        while (i < n) invariant i >= 0 && i <= n { i++ }
+      checked at every turn while it runs. 8482 random loops compared with real runs,
+      697 of them proved, none wrong. no name for the place in a for of loop yet.
+  [x] guess the easy invariants, such as 0 <= i <= n. jan 2. for a loop without one (or
+      with one that says too little) prove the promises tries many: what the loop changes
+      against its bounds, its numbers, the values before it, and "s grows k times as fast
+      as i". the solver throws out each one that isn't true at the start or that a turn
+      can break; only what is left is used. still needs one: s = s + i, things times
+      things, every second number.
+  [x] the tester let confirm(...), settimeout(...) and fetch(...) really happen, up to a
+      thousand times. found with the loops, jan 1. now it stops there and says so.
+  [x] recursion and ending. why: no tool can say for every program if it stops. do: say
+      "if it returns, the promise holds", on the page and in HELP. later, maybe: a
+      number that gets smaller each turn, as proof that it ends. jan 1: the page and the
+      help say it, and functions that call themselves are proved by their own promise.
+  [x] multiplying or dividing two unknown ints. why: too many 64-bit cases. do: the time
+      limit, then unproven, "ran out of time". jan 1, with a test.
+  [x] num. why: decimals round, 0.1 + 0.2 is not 0.3, and nan is not equal to itself.
+      do: tested first. then try the solver's floats on small functions, and measure.
+      jan 2. done another way: comparing, abs, min, max and the sign are exact. for + - *
+      / sqrt and rounding the solver gets facts that hold for every rounded result (if
+      x <= 10 then x + 5 <= 15). 3.7 million of them tried with real numbers, all true.
+      1693 random functions compared with real runs: 547 proved, none wrong. it finds
+      nan, infinity and "x + 1 > x is false for 8e217". still unproven: what needs the
+      exact digits, and nums that change in a loop.
+  [x] strings. do: tested first. then only length and equal, if that is worth it.
+      jan 2. length, ==, +, s[i], slice, substring, charAt, trim, upper and lower case,
+      includes, startsWith, endsWith, indexOf, and loops up to s.length. other methods
+      stay unprovable. 41 million facts tried against js, all true; that found one
+      wrong one first. also fixed: a string that starts with the character U+FEFF lost it
+      each time it was read.
+  [x] regions. why: the proof must follow memory, and two names can mean one
+      place. do: first only prove that an index is inside, and show it. jan 2. it says
+      "every index is inside its region", or which line may be outside, also for a region
+      that is passed in (requires i < r.length) and in loops. a write no longer "may
+      stop" when nothing in the program is ever frozen.
+  [x] what is in a region: a[i] = 5, then a[i] is 5. jan 2. writes are remembered, also in
+      fields of a struct and through functions. two names can be one region, so a write to
+      r[i] may change a[i]. after js or a loop it can be anything again, unless an
+      invariant says so: invariant a[0] == 2. 1538 random programs, none wrong.
+  [x] what is in a list, and its length. still any value. a list never stops: outside 0.
+      jan 2. length, items, push, pop, and loops that copy, filter or build a list. two
+      names can be one list. after js it can be anything. a wrong proof was found with
+      two indexes above 2^53 that js rounds to one place, and fixed. still unproven: a
+      promise about every item of a list, unless an invariant names the item. also fixed:
+      the message of a broken promise froze the page when a list was billions long.
+  [x] leaving out the check of a proved index, which makes loops faster. a wrong proof
+      here touches wrong memory, so: last, off unless asked for, and only with every
+      planted fault found.
+      jan 2. "run without proved checks" after a run, for that one run. six programs got
+      0 to 20 % faster. proving takes up to 30 seconds first. a program with try
+      keeps every check. 18 planted mistakes, all found. a second reader found 4 wrong
+      skips and, in "prove the promises", 7 ways to a wrong "proved": a struct that is
+      copied, js named like a helper of the page, toString of a js object, very long
+      texts. all fixed, each with a test.
+  [x] texts longer than about 48 kb in one program run into the memory where calls of js
+      are put together, and into the regions: wrong texts, and a region that doesn't start
+      with 0. in every version, not only on this branch. nothing is called proved there.
+      jan 2. what doesn't fit in the first 48 kb goes above the regions, so nothing else
+      moves and shorter programs keep their bytes. they can be proved about again. also
+      fixed: a program with very long texts, or thousands, didn't compile at all.
+  [x] an error that nobody catches, inside try, leaves the page thinking it is still in
+      try. a function that js then calls itself goes on after an error. do: start clean.
+      jan 2. it was so for app.exports of an exported .js: each call starts clean now. run,
+      buttons, timers and fnRef always did. only window._wi.exports, which is not meant
+      for programs, is still raw: use fnRef, or _emitCallExport(window._wi, name, args).
+  [x] useless promises. why: the page can't know what was meant. do: warn when a promise
+      is always true whatever the body does (ensures true), or never says result.
+      jan 1. prove the promises names them: one that holds for every result there could
+      be, or one that only looks at what comes in. that finds result == result too.
+  [x] what we trust: the parser, the formula maker, the solver, WasmCodegen and the
+      browser. the proof is about the emit source, not the wasm bytes. say it in HELP.
+      jan 1. the formula is now made from the wasm itself, so WasmCodegen is checked too.
+
+  these can't go away: whether every program ends, what js does inside, what was meant.
+
+ORDER
+  0, 1, 2, then the tests for them, and that is useful alone. then 3 and the rest of 4.
+  then 5, from the top.
+
+HOW IT IS WORKED ON
+  once an hour, one [ ] from the top, unless one is still being worked on. it is marked
+  [x] with the date and what was found, only when its tests pass. if it can't be
+  finished it stays [ ] with a note of why. work is pushed to the branch emit only.

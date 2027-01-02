@@ -225,7 +225,7 @@ export fn report() int {
   check('a throw in a function called by an initialiser', r.status === 'Error' && same(r.red, ["✗ 8:1: Top-level 'b' could not be set — too big: 3"]), JSON.stringify(r.lines));
   r = await run(page, join([['main.emit', 'import b\nexport fn run() {\n  print(b.x)\n}'], ['b.emit', '// one\npublic let x = fakeLib.boom()']]));
   check('an initialiser error in another file names that file', r.status === 'Error' && same(r.red, ["✗ b.emit:2:1: Top-level 'x' could not be set — jsCall .boom(): kaboom"]), JSON.stringify(r.lines));
-  r = await run(page, 'let n = 2\nlet v = 10 / (n - 2)\nexport fn run() {\n  print(v)\n}\n');
+  r = await run(page, 'let n = 2\nlet v: int = 10 / (n - 2)\nexport fn run() {\n  print(v)\n}\n');
   check('a WebAssembly trap in an initialiser (integer divide by zero)', r.status === 'Error' && r.red.length === 1 && /^✗ 2:1: Top-level 'v' could not be set — /.test(r.red[0]), JSON.stringify(r.lines));
 
   // compile errors

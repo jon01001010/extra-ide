@@ -713,7 +713,7 @@ export fn run() {
   { name: 'diag-duplicate-names', diag: ['2:8: "r" is already declared at line 1 of this file — every top-level name (fn, let, mut, struct, region) is declared once', '4:8: "S" is already declared at line 3 of this file — every top-level name (fn, let, mut, struct, region) is declared once', '5:1: "r" is already declared at line 1 of this file — every top-level name (fn, let, mut, struct, region) is declared once'], src: 'region r: int[3]\nregion r: u8[3]\nstruct S { a: int }\nstruct S { b: int }\nfn r() {}\nexport fn run() {}' },
   { name: 'diag-duplicate-field', diag: ['1:20: Field "a" is declared twice in struct S'], src: 'struct S { a: int, a: num }\nexport fn run() {}' },
   { name: 'diag-constant-index-out-of-range', diag: ['2:21: r[3]: index out of range (length 3)'], src: 'region r: int[3]\nexport fn run() { r[3] = 1 }' },
-  { name: 'diag-negative-constant-index', diag: ['2:29: r[-1]: index out of range (length 3)'], src: 'region r: int[3]\nexport fn run() { print(r[-1]) }' },
+  { name: 'diag-negative-constant-index', diag: ['2:27: r[-1]: index out of range (length 3)'], src: 'region r: int[3]\nexport fn run() { print(r[-1]) }' },
   { name: 'diag-constant-field-index', diag: ['3:26: r[0].p[3]: index out of range (length 3)'], src: 'struct A { p: num[3] }\nregion r: A[2]\nexport fn run() { r[0].p[3] = 1.0 }' },
   { name: 'diag-store-str', diag: ['2:26: Cannot store a str in r[0] (int) — it holds whole numbers'], src: 'region r: int[3]\nexport fn run() { r[0] = "x" }' },
   { name: 'diag-store-num-in-int', diag: ['2:26: Cannot store a num in r[0] (u8) — it holds whole numbers: round the value first, e.g. floor(x) or round(x)'], src: 'region r: u8[3]\nexport fn run() { r[0] = 1.5 }' },
@@ -738,7 +738,7 @@ export fn run() {
   { name: 'diag-struct-element-as-value', diag: ['3:27: r[0] is a whole A — use one of its fields (r[0].x), copy it into another element (… = r[0]) or name it for a block: with r[0] as b { … }'], src: 'struct A { x: num }\nregion r: A[3]\nexport fn run() { let v = r[0] }' },
   { name: 'diag-field-array-as-value', diag: ['3:28: r[0].p is an array of 3 num — index it: r[0].p[0]'], src: 'struct A { p: num[3] }\nregion r: A[2]\nexport fn run() { printNum(r[0].p) }' },
   { name: 'diag-fill-struct-region', diag: ['3:19: fill sets every element to one number, but r holds A structs — use wipe(r) to zero it'], src: 'struct A { x: num }\nregion r: A[3]\nexport fn run() { fill(r, 0) }' },
-  { name: 'diag-index-not-int', diag: ['3:10: An index must be an int, but this is num'], src: 'region r: int[3]\nexport fn run() { let f = 1.5\n print(r[f]) }' },
+  { name: 'diag-index-not-int', diag: ['3:10: An index must be an int, but this is num — declare it as int (let i: int = a / b) or round it: floor(x)'], src: 'region r: int[3]\nexport fn run() { let f = 1.5\n print(r[f]) }' },
   // the alias cannot escape
   { name: 'diag-alias-stored', diag: ['3:44: "b" stands for r[0] inside its with block — it is not a value: use its fields (b.x) or copy the whole element into another one (… = b)'], src: 'struct A { x: num }\nregion r: A[3]\nexport fn run() { with r[0] as b { let c = b } }' },
   { name: 'diag-alias-returned', diag: [/^3:38: "b" stands for r\[0\] inside its with block — it is not a value/], src: 'struct A { x: num }\nregion r: A[3]\nfn f() int { with r[0] as b { return b } return 0 }\nexport fn run() {}' },
@@ -818,7 +818,7 @@ public fn total(r: region Item) int {
       const keys = Object.keys(EX).map(k => 'ex:' + k).concat(progs.map((_, i) => 'interop:' + i));
       const srcs = Object.keys(EX).map(k => EX[k]).concat(progs), out = {};
       for (let n = 0; n < srcs.length; n++) { const s = srcs[n], key = keys[n];
-        try { const r = compile(s, 'wasm32'), props = {}; Object.keys(r.imports).forEach(k => { if (!/^\d+$/.test(k)) props[k] = r.imports[k]; }); out[key] = Array.from(r.wasm).join(',') + '|' + JSON.stringify(props); }
+        try { const r = compile(s, 'wasm32'), props = {}; Object.keys(r.imports).forEach(k => { if (!/^\d+$/.test(k) && k !== 'strAt') props[k] = r.imports[k]; /* strAt: a note on where the strings are, not code */ }); out[key] = Array.from(r.wasm).join(',') + '|' + JSON.stringify(props); }
         catch (e) { out[key] = 'THROW ' + e.message; }
       }
       return out;
@@ -839,7 +839,9 @@ public fn total(r: region Item) int {
     // statement-only spill: they are not compared (tests/run-memory.js covers them).
     const srcOf = k => (k in EXsrc ? EXsrc[k] : progs[Number(k.slice(8))]) || '';
     const awaits = common.filter(k => /\bawait\b/.test(srcOf(k)) && now[k] !== before[k]);
-    common.forEach(k => { if (now[k] !== before[k] && awaits.indexOf(k) < 0 && !/^THROW /.test(before[k])) p.push(k + ' differs'); });
+    // and two give an int to typeOf / toStr: an int 0 is the number 0 there, no longer null (EMIT.md, part 2)
+    const divides = common.filter(k => k === 'ex:memory' || srcOf(k).includes('print(obj.count / 2)') || /typeOf\(o\)\)\n|"resolved ", toStr\(v\)/.test(srcOf(k))); // exact division (EMIT.md, part 3): these two divide outside an int place
+    common.forEach(k => { if (now[k] !== before[k] && divides.indexOf(k) < 0 && awaits.indexOf(k) < 0 && !/^THROW /.test(before[k])) p.push(k + ' differs'); });
     const added = Object.keys(now).filter(k => !(k in before));
     ctx.note = (common.length - awaits.length) + ' programs (examples + interop) byte-identical to ' + BASE_COMMIT + (awaits.length ? '; ' + awaits.length + ' with await not compared (shadow stack)' : '') + (added.length ? '; not in ' + BASE_COMMIT + ': ' + added.join(', ') : '');
     return p;

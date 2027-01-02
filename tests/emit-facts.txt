@@ -1,0 +1,1890 @@
+# Small Emit programs and what they do today. Run by tests/run-facts.js (the format is explained there); EMIT.md is
+# written from them. "bug" in a label: wrong today, listed in EMIT.md and EMIT-TODO.txt.
+
+@@ param reassign | 5n
+export fn f(x: int) int { x = x + 1
+ return x }
+=> 6n
+
+@@ param ++ | 5n
+export fn f(x: int) int { x++
+ return x }
+=> 6n
+
+@@ local let reassign | 5n
+export fn f(x: int) int { let y = x
+ y = y + 1
+ return y }
+=> 6n
+
+@@ shadow in block, outer keeps | 5n
+export fn f(x: int) int { let y = 1
+ { let y = 2
+ y = 9 }
+ return y }
+=> 1n
+
+@@ shadow param in body | 5n
+export fn f(x: int) int { let x = 2
+ return x }
+=> 2n
+
+@@ shadow param in block | 5n
+export fn f(x: int) int { if (x > 0) { let x = 2 }
+ return x }
+=> 5n
+
+@@ inner init uses outer | 5n
+export fn f(x: int) int { let y = 1
+ { let y = y + 10
+ return y } }
+=> 11n
+
+@@ after block with inner other type | 5n
+export fn f(x: int) int { let y = 1
+ { let y = 2.5 }
+ return y }
+=> 1n
+
+@@ same name twice same scope | 5n
+export fn f(x: int) int { let y = 1
+ let y = 2
+ return y }
+=> 2n
+
+@@ for var seen after | 5n
+export fn f(x: int) int { for (let i = 0; i < 3; i++) { }
+ return i }
+=> THROWN 2:9: 'i' only exists inside its block (line 1) — declare it before the block to use it here
+
+@@ for var in two loops | 5n
+export fn f(x: int) int { let s = 0
+ for (let i = 0; i < 3; i++) { s += i }
+ for (let i = 0; i < 4; i++) { s += i }
+ return s }
+=> 9n
+
+@@ let in loop body resets | 5n
+export fn f(x: int) int { let s = 0
+ for (let i = 0; i < 3; i++) { let t = 0
+ t++
+ s += t }
+ return s }
+=> 3n
+
+@@ let without init in loop | 5n
+export fn f(x: int) int { let s = 0
+ for (let i = 0; i < 3; i++) { let t: int
+ t++
+ s += t }
+ return s }
+=> 3n
+
+@@ let no init
+export fn f() int { let t: int
+ return t }
+=> 0n
+
+@@ use before declare
+export fn f() int { let a = b
+ let b = 2
+ return a }
+=> THROWN 1:29: 'b' is used above its let (line 2) — move the let up
+
+@@ global shadowed by local
+mut g = 7
+export fn f() int { let g = 1
+ g = 2
+ return g }
+=> 2n
+
+@@ global let assign
+let g = 7
+export fn f() int { g = 1
+ return g }
+=> ERRORS 2:21: 'g' is declared with let, so it cannot be changed — declare it with mut to assign it
+
+@@ global mut persists | ;
+mut g = 7
+export fn f() int { g++
+ return g }
+=> 8n ; 9n
+
+@@ func same name twice
+fn a() int { return 1 }
+fn a() int { return 2 }
+export fn f() int { return a() }
+=> ERRORS 2:1: "a" is already declared at line 1 of this file — every top-level name (fn, let, mut, struct, region) is declared once
+
+@@ fn and global same name
+mut a = 5
+fn a() int { return 1 }
+export fn f() int { return a() + a }
+=> ERRORS 2:1: "a" is already declared at line 1 of this file — every top-level name (fn, let, mut, struct, region) is declared once
+
+@@ call too few args
+fn a(x: int, y: int) int { return x + y }
+export fn f() int { return a(1) }
+=> THROWN 2:28: a() takes 2 arguments (x, y), but this call has 1
+
+@@ call too many args
+fn a(x: int) int { return x }
+export fn f() int { return a(1, 2) }
+=> THROWN 2:33: a() takes 1 argument (x), but this call has 2
+
+@@ forward call
+export fn f() int { return z(3) }
+fn z(x: int) int { return x * 2 }
+=> 6n
+
+@@ recursion | 10n
+export fn f(x: int) int { if (x < 2) { return x }
+ return f(x - 1) + f(x - 2) }
+=> 55n
+
+@@ endless recursion | 1n
+export fn f(x: int) int { return f(x + 1) + 1 }
+=> TRAP Maximum call stack size exceeded
+
+@@ undefined name
+export fn f() int { return nope }
+=> 0n
+
+@@ dup params | 1n,2n
+export fn f(a: int, a: int) int { return a }
+=> THROWN 1:21: Two parameters are called "a" — every parameter needs its own name
+
+@@ unknown param type | 1n
+export fn f(a: foo) int { return 1 }
+=> THROWN 1:16: Parameter 'a' of f() has the type foo, which does not exist — the types are int, num, str, bool, js, arr, numarr and strarr
+
+@@ unknown return type | 1n
+export fn f(a: int) foo { return 1 }
+=> THROWN 1:1: The result of f() has the type foo, which does not exist — the types are int, num, str, bool, js, arr, numarr and strarr
+
+@@ builtin shadowed by fn | -3n
+fn abs(x: int) int { return 77 }
+export fn f(x: int) int { return abs(x) }
+=> 77n
+
+@@ builtin name as variable | 3n
+export fn f(x: int) int { let max = x
+ return max }
+=> 3n
+
+@@ void as value
+fn v() { }
+export fn f() int { let a = v()
+ return 1 }
+=> THROWN 2:29: This returns nothing — there is no value to use here
+
+@@ unused expression | 2n
+export fn f(x: int) int { x + 1
+ x == 2
+ return x }
+=> 2n
+
+@@ eval order left to right
+mut s = 0
+fn t(n: int) int { s = s * 10 + n
+ return n }
+export fn f() int { let q = t(1) + t(2) * t(3)
+ return s }
+=> 123n
+
+@@ eval order args
+mut s = 0
+fn t(n: int) int { s = s * 10 + n
+ return n }
+fn g(a: int, b: int, c: int) int { return 0 }
+export fn f() int { g(t(1), t(2), t(3))
+ return s }
+=> 123n
+
+@@ and short circuit | 0n;1n
+mut s = 0
+fn t() bool { s = 5
+ return true }
+export fn f(x: int) int { s = 0
+ if (x > 0 && t()) { }
+ return s }
+=> 0n ; 5n
+
+@@ or short circuit | 0n;1n
+mut s = 0
+fn t() bool { s = 5
+ return true }
+export fn f(x: int) int { s = 0
+ if (x > 0 || t()) { }
+ return s }
+=> 5n ; 0n
+
+@@ guard div | 0n;5n
+export fn f(x: int) bool { return x != 0 && 10 / x > 1 }
+=> 0 ; 1
+
+@@ assign is expression
+export fn f() int { let a = 1
+ let b = (a = 5) + 1
+ return a * 100 + b }
+=> 506n
+
+@@ postfix ++ value
+export fn f() int { let a = 1
+ let b = a++
+ return a * 100 + b }
+=> 202n
+
+@@ global assign as expression
+mut g = 1
+export fn f() int { let b = (g = 5) + 1
+ return g * 100 + b }
+=> 506n
+
+@@ chain assign
+export fn f() int { let a = 1
+ let b = 2
+ a = b = 7
+ return a * 100 + b }
+=> 707n
+
+@@ read and change in one expression
+export fn f() int { let a = 1
+ return a + (a = 5) + a }
+=> 11n
+
+@@ num assign int
+export fn f() num { let a = 1.5
+ a = 2
+ return a }
+=> 2
+
+@@ num += int
+export fn f() num { let a = 1.5
+ a += 2
+ return a }
+=> 3.5
+
+@@ int += num
+export fn f() int { let a = 1
+ a += 2.5
+ return a }
+=> THROWN 2:2: Cannot assign a num to 'a' (int) — round it first, e.g. floor(x)
+
+@@ global num = int
+mut a = 1.5
+export fn f() num { a = 2
+ return a }
+=> 2
+
+@@ num = int div
+export fn f() num { let a: num = 7 / 2
+ return a }
+=> 3.5
+
+@@ num return of int div
+export fn f() num { return 7 / 2 }
+=> 3.5
+
+@@ num param of int div
+fn g(x: num) num { return x }
+export fn f() num { return g(7 / 2) }
+=> 3.5
+
+@@ num * (int/int)
+export fn f() num { return 1.0 * (7 / 2) }
+=> 3.5
+
+@@ num + int/int vars | 7n,2n
+export fn f(a: int, b: int) num { return 0.5 + a / b }
+=> 4
+
+@@ num = int div vars | 7n,2n
+export fn f(a: int, b: int) num { let r: num = a / b
+ return r }
+=> 3.5
+
+@@ int overflow promoted | 9223372036854775807n
+export fn f(a: int) num { let r: num = a + 1
+ return r }
+=> 9223372036854776000
+
+@@ int overflow then num var | 9223372036854775807n
+export fn f(a: int) num { let b = a + 1
+ let r: num = b
+ return r }
+=> -9223372036854776000
+
+@@ num of paren mixed | 7n,2n
+export fn f(a: int, b: int) num { return (a / b) * 1.0 }
+=> 3.5
+
+@@ num assign to num var | 7n,2n
+export fn f(a: int, b: int) num { let r = 0.0
+ r = a / b
+ return r }
+=> 3.5
+
+@@ compare num with int div | 7n,2n
+export fn f(a: int, b: int) bool { return a / b == 3.5 }
+=> 1
+
+@@ return -int/int as num | 7n,2n
+export fn f(a: int, b: int) num { return -(a / b) }
+=> -3.5
+
+@@ num arg of call int | 7n,2n
+fn g(a: int, b: int) int { return a / b }
+export fn f(a: int, b: int) num { return g(a, b) }
+=> 3
+
+@@ sqrt(int div) builtin | 7n,2n
+export fn f(a: int, b: int) num { return pow(a / b, 1) }
+=> 3.5
+
+@@ region num store | 7n,2n
+region r: num[2]
+export fn f(a: int, b: int) num { r[0] = a / b
+ return r[0] }
+=> 3.5
+
+@@ num % via int in num ctx | 7n,2n
+export fn f(a: int, b: int) num { let r: num = a % b
+ return r }
+=> 1
+
+@@ shift in num ctx | 7n,2n
+export fn f(a: int, b: int) num { return a << b }
+=> 28
+
+@@ big int to num ctx add | 9007199254740993n
+export fn f(a: int) num { return a + 0 }
+=> 9007199254740992
+
+@@ int literal big
+export fn f() int { return 9223372036854775807 }
+=> 9223372036854775807n
+
+@@ int literal too big
+export fn f() int { return 9223372036854775808 }
+=> THROWN 1:28: This number is too big for an int (the largest is 9223372036854775807) — for a num write 9223372036854775808.0
+
+@@ min literal
+export fn f() int { return -9223372036854775808 }
+=> -9223372036854775808n
+
+@@ int literal 2^53+1
+export fn f() int { return 9007199254740993 }
+=> 9007199254740993n
+
+@@ global literal 2^53+1
+let g = 9007199254740993
+export fn f() int { return g }
+=> 9007199254740993n
+
+@@ global const math
+let g: int = 7 / 2
+let h: int = -7 / 2
+export fn f() int { return g * 10 + h }
+=> 27n
+
+@@ global num from int const div
+let g: num = 7 / 2
+export fn f() num { return g }
+=> 3.5
+
+@@ hex
+export fn f() int { return 0xFF + 1_000 }
+=> 1255n
+
+@@ exp literal
+export fn f() num { return 1e3 }
+=> 1000
+
+@@ dot literal
+export fn f() num { return .5 }
+=> THROWN 1:28: Unexpected "." — did you forget a function name or closing brace?
+
+@@ num 1.
+export fn f() num { return 1. }
+=> THROWN 1:31: Expected IDENTIFIER, got RBRACE(})
+
+@@ div ctx: via int var | 7n,2n
+export fn f(a: int, b: int) num { let q = a / b
+ let r: num = q
+ return r }
+=> 3.5
+
+@@ div ctx: num plus | 7n,2n
+export fn f(a: int, b: int) num { return 1.0 + a / b }
+=> 4.5
+
+@@ div ctx: compare to num var | 7n,2n
+export fn f(a: int, b: int) bool { let x = 3.0
+ return a / b == x }
+=> 0
+
+@@ div ctx: floor(a/b) | -7n,2n
+export fn f(a: int, b: int) int { return floor(a / b) }
+=> -4n
+
+@@ div ctx: assign += | 7n,2n
+export fn f(a: int, b: int) num { let r = 0.0
+ r += a / b
+ return r }
+=> 3.5
+
+@@ div ctx: numarr push | 7n,2n
+export fn f(a: int, b: int) num { let r = [1.0]
+ r.push(a / b)
+ return r[1] }
+=> 3.5
+
+@@ div ctx: numarr literal | 7n,2n
+export fn f(a: int, b: int) num { let r = [1.0, a / b]
+ return r[1] }
+=> 3.5
+
+@@ div ctx: user fn num param | 7n,2n
+fn g(x: num) num { return x }
+export fn f(a: int, b: int) num { return g(a / b) }
+=> 3.5
+
+@@ div ctx: print | 7n,2n
+export fn f(a: int, b: int) { print(a / b)
+ printNum(a / b)
+ printStr("" + a / b) }
+=> undefined   printed 3.5 | 3.5 | 3.5
+
+@@ num ctx: div by zero int | 1n,0n
+export fn f(a: int, b: int) num { let r: num = a / b
+ return r }
+=> Infinity
+
+@@ num ctx: overflow mul | 4611686018427387904n,4n
+export fn f(a: int, b: int) num { let r: num = a * b
+ return r }
+=> 18446744073709552000
+
+@@ num ctx: and op | 7n,2n
+export fn f(a: int, b: int) num { return 0.5 + (a & b) }
+=> 2.5
+
+@@ num ctx: unary minus | 7n,2n
+export fn f(a: int, b: int) num { return 0.5 + -(a / b) }
+=> -3
+
+@@ num ctx: int assigned expr | 7n,2n
+export fn f(a: int, b: int) num { let q = 0
+ return 0.5 + (q = a / b) }
+=> 3.5
+
+@@ num div zero | 1,0;0,0;-1,0
+export fn f(a: num, b: num) num { return a / b }
+=> Infinity ; NaN ; -Infinity
+
+@@ nan compare | 0
+export fn f(a: num) bool { let n = a / a
+ return n == n }
+=> 0
+
+@@ nan not less | 0
+export fn f(a: num) bool { let n = a / a
+ return !(n < 1.0) }
+=> 1
+
+@@ neg zero | 0
+export fn f(a: num) num { return 1.0 / -a }
+=> -Infinity
+
+@@ floor nan, inf, huge | 0/0;1/0;-1/0;1e30;-1.5;2.5
+export fn f(a: num) int { return floor(a) }
+=> TRAP floor() of nan: it is not a number ; TRAP floor() of infinity: it has no whole number ; TRAP floor() of infinity: it has no whole number ; TRAP floor() of 1e+30: too big for an int ; -2n ; 2n
+
+@@ round | 2.5;-2.5;0.49999999999999994
+export fn f(a: num) int { return round(a) }
+=> 3n ; -2n ; 0n
+
+@@ ceil | -1.5
+export fn f(a: num) int { return ceil(a) }
+=> -1n
+
+@@ abs min | -9223372036854775808n;-3n;-9007199254740993n
+export fn f(a: int) int { return abs(a) }
+=> -9223372036854775808n ; 3n ; 9007199254740993n
+
+@@ min max builtin big | 9007199254740993n,9007199254740994n
+export fn f(a: int, b: int) int { return min(a, b) }
+=> 9007199254740993n
+
+@@ abs of num | -2.7
+export fn f(a: num) int { return abs(a) }
+=> 2n
+
+@@ min of nums | 2.7,3.9
+export fn f(a: num, b: num) num { return min(a, b) }
+=> 2
+
+@@ neg min | -9223372036854775808n
+export fn f(a: int) int { return -a }
+=> -9223372036854775808n
+
+@@ bitnot | 5n
+export fn f(a: int) int { return ~a }
+=> -6n
+
+@@ shift big, negative | 1n,63n;1n,64n;1n,-1n
+export fn f(a: int, b: int) int { return a << b }
+=> -9223372036854775808n ; 1n ; -9223372036854775808n
+
+@@ rshift arithmetic | -8n
+export fn f(a: int) int { return a >> 1 }
+=> -4n
+
+@@ int eq num big | 9007199254740993n
+export fn f(a: int) bool { return a == 9007199254740992.0 }
+=> 1
+
+@@ precedence & vs == | 6n
+export fn f(a: int) bool { return (a & 2) == 2 }
+=> 1
+
+@@ precedence & vs == raw | 6n
+export fn f(a: int) bool { return a & 2 == 2 }
+=> THROWN 1:35: & works on whole numbers (int), but the right side is a bool
+
+@@ unary minus and mul | 3n
+export fn f(a: int) int { return -a * 2 - -1 }
+=> -5n
+
+@@ neg mod | -7n,3n;7n,-3n
+export fn f(a: int, b: int) int { return a % b }
+=> -1n ; 1n
+
+@@ not on int | 1n
+export fn f(a: int) bool { return !a }
+=> THROWN 1:35: ! needs a bool, but this is an int — write x == 0
+
+@@ if on int | 5n
+export fn f(a: int) int { if (a) { return 1 }
+ return 0 }
+=> THROWN 1:31: A condition must be a bool, but this is an int — write a != 0
+
+@@ if on num | 0.5
+export fn f(a: num) int { if (a) { return 1 }
+ return 0 }
+=> THROWN 1:31: A condition must be a bool, but this is a num — write a != 0.0
+
+@@ if on str
+export fn f() int { if ("x") { return 1 }
+ return 0 }
+=> THROWN 1:25: A condition must be a bool, but this is a str — write (…) != ""
+
+@@ while on int | 3n
+export fn f(a: int) int { let n = 0
+ while (a) { a--
+ n++ }
+ return n }
+=> THROWN 2:9: A condition must be a bool, but this is an int — write a != 0
+
+@@ and on ints | 3n
+export fn f(a: int) bool { return a && a }
+=> THROWN 1:35: && needs a bool on both sides, but this is an int — write a != 0
+
+@@ bool eq bool | 1
+export fn f(a: bool) bool { return a == true }
+=> 1
+
+@@ bool to int var | 1
+export fn f(a: bool) int { let x: int = a
+ return x }
+=> ERRORS 1:28: Cannot assign bool to int
+
+@@ bool to int assign | 1
+export fn f(a: bool) int { let x = 0
+ x = a
+ return x }
+=> THROWN 2:6: Cannot assign a bool to 'x' (int)
+
+@@ bool return as int | 1
+export fn f(a: bool) int { return a }
+=> ERRORS 1:28: Return type is int but this returns bool — change the return type to bool or cast the value
+
+@@ bool to num | 1
+export fn f(a: bool) num { let x: num = a
+ return x }
+=> 1
+
+@@ int to bool var | 2n
+export fn f(a: int) bool { let x: bool = a
+ return x }
+=> ERRORS 1:28: Cannot assign int to bool
+
+@@ num to int var | 2.5
+export fn f(a: num) int { let x: int = a
+ return x }
+=> ERRORS 1:27: Cannot assign num to int
+
+@@ num return as int | 2.5
+export fn f(a: num) int { return a }
+=> ERRORS 1:27: Return type is int but this returns num — change the return type to num or cast the value
+
+@@ int return as str | 2n
+export fn f(a: int) str { return a }
+=> ERRORS 1:27: Return type is str but this returns int — change the return type to int or cast the value
+
+@@ str to int var
+export fn f() int { let x: int = "5"
+ return x }
+=> ERRORS 1:21: Cannot assign str to int
+
+@@ str concat
+export fn f() str { return "a" + 1 + 2 }
+=> "a12"
+
+@@ str concat left
+export fn f() str { return 1 + 2 + "a" }
+=> "3a"
+
+@@ str index
+export fn f() str { let s = "abc"
+ return s[1] }
+=> "b"
+
+@@ str index oob
+export fn f() str { let s = "abc"
+ return s[9] }
+=> ""
+
+@@ str default
+export fn f() str { let s: str
+ return s }
+=> ""
+
+@@ str escapes
+export fn f() str { return "a\tb\"c\q" }
+=> "a\tb\"cq"
+
+@@ str multiline
+export fn f() str { return "a
+b" }
+=> "a\nb"
+
+@@ str single quotes
+export fn f() str { return 'it' }
+=> "it"
+
+@@ num text
+export fn f() str { return "" + 3.0 + " " + 0.1 + " " + 1e21 + " " + true }
+=> "3 0.1 1e+21 true"
+
+@@ try js
+export fn f() str { try { JSON.parse("{") } catch (e) { return "c" }
+ return "n" }
+=> "c"
+
+@@ outer i kept by for
+export fn f() int { let i = 100
+ for (let i = 0; i < 3; i++) { }
+ return i }
+=> 100n
+
+@@ nested loops same i
+export fn f() int { let n = 0
+ for (let i = 0; i < 3; i++) { for (let i = 0; i < 2; i++) { n++
+ if (n > 50) { return -1 } } }
+ return n }
+=> 6n
+
+@@ catch e keeps param | 7n
+export fn f(e: int) int { try { throw "x" } catch (e) { }
+ return e }
+=> 7n
+
+@@ sibling scopes diff types
+export fn f() num { let r = 0.0
+ { let t = 1
+ r += t }
+ { let t = 2.5
+ r += t }
+ return r }
+=> 3.5
+
+@@ shadow global then global again
+mut g = 1
+export fn f() int { { let g = 5 }
+ g = 9
+ return g }
+=> 9n
+
+@@ shadow global then other fn
+mut g = 1
+fn h() int { return g }
+export fn f() int { { let g = 5 }
+ g = 9
+ return h() }
+=> 9n
+
+@@ compound arr index evaluated
+mut s = 0
+fn t() int { s++
+ return 0 }
+export fn f() int { let a = [1]
+ a[t()] += 5
+ return s * 100 + a[0] }
+=> 206n
+
+@@ compound js index evaluated
+mut s = 0
+fn t() int { s++
+ return 0 }
+export fn f() int { let a: js = [1]
+ a[t()] += 5
+ return s }
+=> 2n
+
+@@ compound region index evaluated
+region r: int[4]
+mut s = 0
+fn t() int { s++
+ return 0 }
+export fn f() int { r[t()] += 5
+ return s * 100 + r[0] }
+=> 105n
+
+@@ region a = value uses div | 7n,2n
+region r: num[1]
+export fn f(a: int, b: int) num { r[0] += a / b
+ return r[0] }
+=> 3.5
+
+@@ num ctx nested | 7n,2n
+export fn f(a: int, b: int) num { return 0.0 + (a / b) * b + a % b }
+=> 8
+
+@@ num ctx % by zero | 7n,0n
+export fn f(a: int, b: int) num { return 0.0 + a % b }
+=> TRAP remainder by zero
+
+@@ num ctx neg nested keep int | 7n,2n
+export fn f(a: int, b: int) num { return 0.0 - (0 - a / b) }
+=> 3.5
+
+@@ js + int div | 7n,2n
+export fn f(a: int, b: int) num { let o = {x: 1.0}
+ let r: num = o.x + a / b
+ return r }
+=> 4.5
+
+@@ js num mul js
+export fn f() num { let o = {x: 1.5}
+ return o.x * o.x }
+=> 2.25
+
+@@ js plus js strings
+export fn f() js { let o = {x: "a"}
+ return o.x + o.x }
+=> js 0
+
+@@ js * int, num wanted
+export fn f() num { let o = {x: 1.5}
+ let r: num = o.x * 2
+ return r }
+=> 2
+
+@@ missing arg builtin
+export fn f() num { return pow(2.0) }
+=> THROWN 1:28: pow() takes 2 arguments (b, e), but this call has 1
+
+@@ extra arg in an expression
+fn a(x: int) int { return x }
+export fn f() int { return 100 + a(1, 2) }
+=> THROWN 2:39: a() takes 1 argument (x), but this call has 2
+
+@@ no args to fn as statement
+fn a(x: int) { }
+export fn f() int { a()
+ return 1 }
+=> THROWN 2:21: a() takes 1 argument (x), but this call has none
+
+@@ str param given int
+fn a(x: str) str { return x }
+export fn f() str { return a(5) }
+=> THROWN 2:30: a(): parameter x is str, but this is int — make it text first, e.g. "" + x
+
+@@ ident as ensures var | 3n
+export fn f(ensures: int) int { let result = ensures
+ let requires = 1
+ return result + requires }
+=> 4n
+
+@@ print bool
+export fn f() { print(1 > 2)
+ print("s")
+ print(2.5)
+ print([1, 2])
+ print({a: 1})
+ print(null) }
+=> undefined   printed false | s | 2.5 | 1,2 | 281474976710658 | 0
+
+@@ statement call result ignored
+fn a() int { return 5 }
+export fn f() int { a()
+ return 1 }
+=> 1n
+
+@@ if assign
+export fn f() int { let b = false
+ if (b = true) { return 1 }
+ return 0 }
+=> 1n
+
+@@ bool assign expr stmt
+export fn f() bool { let b = false
+ b = true
+ return b }
+=> 1
+
+@@ str assign expr
+export fn f() str { let b = "a"
+ let c = "b"
+ c = b = "z"
+ return c }
+=> "z"
+
+@@ and with js
+export fn f() bool { let o = {a: 0, b: ""}
+ return o.a || o.b }
+=> 0
+
+@@ ?? on str
+export fn f() str { let s = "a"
+ let r = s ?? "z"
+ return r }
+=> "a"
+
+@@ && value
+export fn f() int { let r = 1 > 0 && 2 > 1
+ if (r) { return 1 }
+ return 0 }
+=> 1n
+
+@@ null to int
+export fn f() int { let r: int = null
+ return r }
+=> ERRORS 1:21: Cannot assign null to int
+
+@@ null to num
+export fn f() num { let r: num = null
+ return r }
+=> ERRORS 1:21: Cannot assign null to num
+
+@@ let x = null
+export fn f() js { let r = null
+ r = 5
+ return r }
+=> js 5
+
+@@ js var gets int
+export fn f() js { let r: js = 5
+ return r }
+=> js 5
+
+@@ js var from int var | 7n
+export fn f(a: int) js { let r: js = a
+ return r }
+=> js 7
+
+@@ int holding js
+export fn f() js { let r: int = {a: 1}
+ return r }
+=> js {"a":1}
+
+@@ js var gets num
+export fn f() js { let r: js = 5.5
+ return r }
+=> js 5.5
+
+@@ typed global no init
+mut g: num
+export fn f() num { return g }
+=> 0
+
+@@ global bool
+mut g = true
+export fn f() bool { g = !g
+ return g }
+=> 0
+
+@@ x++ on num | 1.5
+export fn f(x: num) num { x++
+ return x }
+=> 2.5
+
+@@ x++ on js prop
+export fn f() js { let o = {a: 1}
+ o.a++
+ return o.a }
+=> js 2
+
+@@ x.length on str var in loop
+export fn f() int { let s = "abcd"
+ let n = 0
+ for (let i = 0; i < s.length; i++) { n++ }
+ return n }
+=> 4n
+
+@@ comment forms
+// a
+/* b
+ c */ export fn f() int { return 1 /* x */ + 1 // y
+}
+=> 2n
+
+@@ unterminated comment
+export fn f() int { return 1 } /* oops
+=> THROWN This comment never ends — close it with */ at 1:32
+
+@@ unterminated str
+export fn f() str { return "abc }
+=> THROWN This string never ends — close it with " at 1:28
+
+@@ unicode ident
+export fn f() int { let é = 1
+ return é }
+=> THROWN Unexpected 'é' at 1:25
+
+@@ dollar ident
+export fn f() int { let $a = 1
+ return $a }
+=> THROWN Unexpected '$' at 1:25
+
+@@ str eq
+export fn f() bool { let a = "x"
+ return a + "y" == "xy" }
+=> 1
+
+@@ str neq
+export fn f() bool { return "a" != "b" }
+=> 1
+
+@@ str less
+export fn f() bool { return "a" < "b" }
+=> ERRORS 1:29: Can't compare strings with <
+
+@@ str len unicode
+export fn f() int { let s = "héé😀"
+ return s.length }
+=> 5n
+
+@@ str null
+export fn f() str { return null }
+=> ERRORS 1:21: Return type is str but this returns null — change the return type to null or cast the value
+
+@@ arr basics
+export fn f() int { let a = [1, 2, 3]
+ a[0] = 9
+ a.push(4)
+ return a[0] * 100 + a.length * 10 + a.pop() }
+=> 944n
+
+@@ arr read oob
+export fn f() int { let a = [1, 2, 3]
+ return a[7] }
+=> 0n
+
+@@ arr read neg
+export fn f() int { let a = [1, 2, 3]
+ return a[-1] }
+=> 0n
+
+@@ arr write oob
+export fn f() int { let a = [1, 2, 3]
+ a[10] = 5
+ return a.length }
+=> 11n
+
+@@ arr write neg
+export fn f() int { let a = [1, 2, 3]
+ a[-1] = 5
+ return a.length * 100 + a[-1] }
+=> 305n
+
+@@ arr alias
+export fn f() int { let a = [1, 2, 3]
+ let b = a
+ b[0] = 7
+ return a[0] }
+=> 7n
+
+@@ arr through fn
+fn g(x: arr) { x[0] = 8 }
+export fn f() int { let a = [1, 2, 3]
+ g(a)
+ return a[0] }
+=> 8n
+
+@@ arr pop empty
+export fn f() int { let a: arr = []
+ return a.pop() }
+=> 0n
+
+@@ arr mixed
+export fn f() num { let a = [1, 2.5]
+ return a[0] + a[1] }
+=> 3.5
+
+@@ arr big int
+export fn f() int { let a = [9007199254740993]
+ return a[0] }
+=> 9007199254740993n
+
+@@ arr wrap value | 9223372036854775807n
+export fn f(x: int) int { let a = [0]
+ a[0] = x
+ return a[0] }
+=> 9223372036854775807n
+
+@@ arr of num assign int elem
+export fn f() int { let a = [1]
+ a[0] = 2.5
+ return a[0] }
+=> THROWN 2:9: This array holds whole numbers (arr) — a num can't be stored in it. Start it with a decimal ([1.0, 2.5]) or declare it `numarr` to hold nums, or round the value with floor()
+
+@@ arr +=
+export fn f() int { let a = [1]
+ a[0] += 2
+ a[0]++
+ return a[0] }
+=> 4n
+
+@@ arr ==
+export fn f() bool { let a = [1]
+ let b = [1]
+ return a == b }
+=> 0
+
+@@ newArray
+export fn f() int { let a = newArray(4)
+ return a.length + a[2] }
+=> 4n
+
+@@ nested arr
+export fn f() int { let a = [[1, 2], [3]]
+ let b: arr = a[0]
+ return b[1] }
+=> 2n
+
+@@ arr index num
+export fn f() int { let a = [1, 2]
+ return a[1.0] }
+=> THROWN 2:11: An array index must be an int, but this is num — declare it as int (let i: int = a / b) or round it: floor(x)
+
+@@ str arr
+export fn f() str { let a = ["x", "y"]
+ let s: str = a[1]
+ return s }
+=> "y"
+
+@@ js obj
+export fn f() int { let o = {a: 5, b: {c: 7}}
+ return o.a + o.b.c }
+=> ERRORS 2:2: Return type is int but this returns num — change the return type to num or cast the value
+
+@@ js missing prop
+export fn f() int { let o = {a: 5}
+ return o.zz }
+=> 0n
+
+@@ js null prop
+export fn f() int { let o: js = null
+ return o.zz }
+=> 0n
+
+@@ js num to int
+export fn f() int { let o = {a: 5.9}
+ return o.a }
+=> 5n
+
+@@ js int mult trunc
+export fn f() int { let o = {a: 2.5}
+ return o.a * 2 }
+=> 4n
+
+@@ js str times
+export fn f() int { let o = {a: "12"}
+ return o.a * 1 }
+=> 12n
+
+@@ js bigint back
+export fn f() js { let o = {a: 9007199254740993}
+ return o.a }
+=> js 9007199254740992
+
+@@ js math
+export fn f() num { return Math.max(1, 2.5) }
+=> 2.5
+
+@@ js %
+export fn f() int { let o = {a: 5}
+ return o.a % 2 }
+=> 1n
+
+@@ js cmp
+export fn f() bool { let o = {a: 5}
+ return o.a > 4 && o.a == 5 }
+=> 1
+
+@@ js ??
+export fn f() int { let o = {a: 5}
+ let x = o.zz ?? 3
+ return x }
+=> 3n
+
+@@ int ?? | 0n
+export fn f(x: int) int { return x ?? 3 }
+=> 0n
+
+@@ js call throws
+export fn f() int { let o = JSON.parse("{")
+ return 5 }
+=> 5n
+
+@@ js 2^31 num return
+export fn f() js { return Math.pow(2, 53) }
+=> js 9007199254740992
+
+@@ negative int prop
+export fn f() js { let o = {a: 1}
+ o.b = -5
+ o.c = 2.5
+ o.d = true
+ o.e = "s"
+ o.g = null
+ return o }
+=> js {"a":1,"b":-5,"c":2.5,"d":true,"e":"s","g":null}
+
+@@ try catch | 1n
+export fn f(x: int) int { try { throw "bad" } catch (e) { return 7 }
+ return 1 }
+=> 7n
+
+@@ try trap not caught | 0n
+export fn f(x: int) int { try { return 1 / x } catch (e) { return 7 } }
+=> TRAP divide by zero
+
+@@ throw across fn
+fn g(x: int) int { if (x > 0) { throw "neg" }
+ return x }
+export fn f() int { try { let a = g(3)
+ return a } catch (e) { return 50 } }
+=> 50n
+
+@@ throw uncaught
+export fn f() int { throw "boom" }
+=> TRAP boom
+
+@@ finally order
+mut s = 0
+export fn f() int { try { s = 1
+ throw "x" } catch (e) { s = s * 10 + 2 } finally { s = s * 10 + 3 }
+ return s }
+=> 123n
+
+@@ finally with return
+mut s = 0
+fn g() int { try { return 5 } finally { s = 9 } }
+export fn f() int { let r = g()
+ return r * 10 + s }
+=> 59n
+
+@@ try falls through as last
+export fn f() int { try { JSON.parse("{") } catch (e) { print(1) } }
+=> 0n   printed 1
+
+@@ throw in callback-free loop continue
+export fn f() int { let n = 0
+ for (let i = 0; i < 5; i++) { try { if (i % 2 == 0) { continue }
+ n += i } finally { n += 100 } }
+ return n }
+=> 504n
+
+@@ region oob uncaught | 5n
+region r: int[4]
+export fn f(i: int) int { return r[i] }
+=> TRAP r[5]: index out of range (length 4) at main.emit:2:34
+
+@@ region const oob
+region r: int[4]
+export fn f() int { return r[4] }
+=> THROWN 2:30: r[4]: index out of range (length 4)
+
+@@ region wrap store | 300n
+region r: u8[4]
+export fn f(x: int) int { r[1] = x
+ return r[1] }
+=> 44n
+
+@@ region i32 wrap | 4294967295n
+region r: i32[4]
+export fn f(x: int) int { r[1] = x
+ return r[1] }
+=> -1n
+
+@@ region frozen
+region r: int[4]
+export fn f() int { freeze(r)
+ r[0] = 1
+ return 1 }
+=> TRAP write to frozen region r at main.emit:3:2
+
+@@ region param
+region r: int[4]
+fn sum(a: region int) int { let s = 0
+ for (let i = 0; i < a.length; i++) { s += a[i] }
+ return s }
+export fn f() int { fill(r, 3)
+ return sum(r) }
+=> 12n
+
+@@ region alias two params
+region r: int[4]
+fn g(a: region int, b: region int) int { a[0] = 1
+ b[0] = 2
+ return a[0] }
+export fn f() int { return g(r, r) }
+=> 2n
+
+@@ struct
+struct B { x: num, n: i16, ok: bool }
+region bs: B[3]
+export fn f() num { bs[1].x = 1.5
+ bs[1].n = 40000
+ with bs[1] as b { b.x += 1
+ b.ok = true }
+ bs[2] = bs[1]
+ return bs[2].x + bs[2].n }
+=> -25533.5
+
+@@ region f32 | 0.1
+region r: f32[1]
+export fn f(x: num) num { r[0] = x
+ return r[0] }
+=> 0.10000000149011612
+
+@@ region += int in num
+region r: num[1]
+export fn f() num { r[0] += 7 / 2
+ return r[0] }
+=> 3.5
+
+@@ with shadow
+struct B { x: int }
+region bs: B[3]
+export fn f() int { let b = 5
+ with bs[1] as b { b.x = 3 }
+ return b }
+=> 5n
+
+@@ region oob store before value
+region r: int[2]
+mut s = 0
+fn t() int { s = 1
+ return 1 }
+export fn f() int { try { r[s + 5] = t() } catch (e) { }
+ return s }
+=> 0n
+
+@@ late init
+mut a = g()
+fn g() int { return 42 }
+export fn f() int { return a }
+=> 42n
+
+@@ late init order
+mut a = b + 1
+mut b = g()
+fn g() int { return 42 }
+export fn f() int { return a }
+=> THROWN 1:9: Top-level 'a' uses 'b', which is set later (at 2:1) — top-level values are set in order: move 'b' above 'a'
+
+@@ late init reads early
+mut a = g()
+mut b = h()
+fn h() int { return 5 }
+fn g() int { return b }
+export fn f() int { return a }
+=> 0n
+
+@@ break outside loop
+export fn f() int { break
+ return 1 }
+=> THROWN 1:21: break only works inside a loop — to leave the function write return
+
+@@ continue in while
+export fn f() int { let i = 0
+ let s = 0
+ while (i < 5) { i++
+ if (i == 3) { continue }
+ s += i }
+ return s }
+=> 12n
+
+@@ loop var changed in body
+export fn f() int { let n = 0
+ for (let i = 0; i < 10; i++) { i += 2
+ n++ }
+ return n }
+=> 4n
+
+@@ for cond changes
+export fn f() int { let n = 5
+ let c = 0
+ for (let i = 0; i < n; i++) { n--
+ c++ }
+ return c }
+=> 3n
+
+@@ if without braces
+export fn f() int { if (true) return 1
+ return 2 }
+=> THROWN 1:31: Expected LBRACE, got KEYWORD(return)
+
+@@ else on next line | 5n
+export fn f(x: int) int { if (x > 9) { return 1 }
+ else { return 2 } }
+=> 2n
+
+@@ two statements a line
+export fn f() int { let a = 1 let b = 2 return a + b }
+=> 3n
+
+@@ newline call hazard
+export fn f() int { let a = 1
+ (a = 5)
+ return a }
+=> THROWN 2:3: 'a' is used in its own first value
+
+@@ newline minus hazard
+export fn f() int { let a = 7
+ -a
+ return a }
+=> THROWN 2:3: 'a' is used in its own first value
+
+@@ semicolons
+export fn f() int { let a = 7; a = a + 1; return a; }
+=> 8n
+
+@@ const kw
+export fn f() int { const a = 7
+ return a }
+=> THROWN 1:21: Unexpected "const" — did you forget a function name or closing brace?
+
+@@ top const
+const a = 7
+export fn f() int { return a }
+=> THROWN 1:1: Unexpected "const" — each line should be fn, let, mut, export, or use
+
+@@ arrow ret
+export fn f() -> int { return 1 }
+=> 1n
+
+@@ nested fn
+export fn f() int { fn g() int { return 1 }
+ return g() }
+=> THROWN 1:21: Unexpected "fn" — did you forget a function name or closing brace?
+
+@@ assign const let global from other
+export fn f() int { let xs = [1]
+ xs = [4, 5]
+ return xs.length }
+=> 2n
+
+@@ two errors
+export fn f() int { let a: str = 5
+ let b: bool = 5
+ return a - 1 }
+=> THROWN 3:9: - needs numbers, but the left side is a str — only + works on text
+
+@@ module two files
+import m.a
+export fn f() int { return a.g(2) + a.k }
+//// file: m/a.emit
+package m
+public let k = 10
+public fn g(x: int) int { return x * k }
+=> 30n
+
+@@ module private
+import m.a
+export fn f() int { return a.h() }
+//// file: m/a.emit
+package m
+fn h() int { return 1 }
+=> ERRORS main.emit:2:28: "h" is private to module m.a — declare it with public (public fn h(..)) to use it from another file
+
+@@ ?? int nonnull | 5n
+export fn f(x: int) int { return x ?? 3 }
+=> 5n
+
+@@ ?? js nonnull
+export fn f() js { let o = {a: 5}
+ return o.a ?? 3 }
+=> js 5
+
+@@ ?? in expression | 5n
+export fn f(x: int) int { let y = 1 + (x ?? 3)
+ return y }
+=> 6n
+
+@@ ?? leaves the right out | 5n
+mut s = 0
+fn g() int { s = 1
+ return 9 }
+export fn f(x: int) int { let y = x ?? g()
+ return s }
+=> 0n
+
+@@ big int to js | 9007199254740993n
+export fn f(x: int) str { return "" + x + " " + String(x) }
+=> "9007199254740993 9007199254740992"
+
+@@ big int push/get | 9007199254740993n
+export fn f(x: int) int { let a = [0]
+ a.push(x)
+ return a[1] }
+=> 9007199254740993n
+
+@@ big int setItem | 9007199254740993n
+export fn f(x: int) int { let a = newArray(2)
+ setItem(a, 0, x)
+ return getItem(a, 0) }
+=> 9007199254740993n
+
+@@ floor nan caught
+export fn f() int { let z = 0.0
+ try { return floor(z / z) } catch (e) { return 7 } }
+=> 7n
+
+@@ floor nan in num arg
+export fn f() int { let z = 0.0
+ let a = abs(z / z)
+ return a }
+=> 0n
+
+@@ num to js to int
+export fn f() int { let o = {a: 1e30}
+ return o.a }
+=> 5076964154930102272n
+
+@@ js nan to int
+export fn f() int { let o = {a: 0.0 / 0.0}
+ return o.a }
+=> 0n
+
+@@ int near handle to js | 281474976710656n;1n
+export fn f(x: int) str { return typeOf(x) + String(x) }
+=> "number281474976710656" ; "number1"
+
+@@ clamp
+export fn f() num { return clamp(5, 1, 3) }
+=> 3
+
+@@ sign | -2.5
+export fn f(x: num) int { return sign(x) }
+=> -1n
+
+@@ PI
+export fn f() num { return PI() }
+=> 3.141592653589793
+
+@@ unary loc | 1n
+export fn f(a: int) bool { let q = 1
+ return    !a
+ }
+=> THROWN 2:12: ! needs a bool, but this is an int — write x == 0
+
+@@ binary loc | 1n
+export fn f(a: int) int { return a + 2 * (a - "x") }
+=> THROWN 1:43: - needs numbers, but the right side is a str — only + works on text
+
+@@ js in header type
+fn g(o: js) int { return o.a }
+export fn f() int { return g({a: 4}) }
+=> 4n
+
+@@ numarr param
+fn g(o: numarr) num { return o[0] }
+export fn f() num { return g([4.5]) }
+=> 4.5
+
+@@ arr elem from arr of num as arr param
+fn g(o: arr) int { return o[0] }
+export fn f() int { return g([4.5]) }
+=> 4n
+
+@@ int as arr id | 5n
+fn g(o: arr) int { return o.length }
+export fn f(x: int) int { return g(x) }
+=> 0n
+
+@@ fnRef changes global
+mut s = 0
+fn add(v: int) { s += v }
+export fn f() int { let o: js = [1, 2, 3]
+ o.forEach(fnRef(add))
+ return s }
+=> 6n
+
+@@ js reenters export
+mut s = 0
+fn cb() { s = 99 }
+export fn f() int { let t = s
+ let g = fnRef(cb)
+ g()
+ return s }
+=> 99n
+
+@@ js arr copy not back
+export fn f() int { let a = [3, 1, 2]
+ a.sort()
+ return a[0] }
+=> 3n
+
+@@ arr through js map
+fn d(x: int) int { return x * 2 }
+export fn f() str { let a = [3, 1]
+ return "" + a.map(fnRef(d)) }
+=> "6,2"
+
+@@ throw as last of non-void in call
+fn g(x: int) int { if (x > 0) { return x }
+ throw "neg" }
+export fn f() int { try { return g(-1) } catch (e) { return 3 } }
+=> 3n
+
+@@ return in finally
+export fn f() int { try { return 1 } finally { return 2 } }
+=> 2n
+
+@@ break out of try in loop
+export fn f() int { let n = 0
+ while (true) { try { n++
+ if (n > 3) { break } } catch (e) { } }
+ return n }
+=> 4n
+
+@@ two-stmt line paren
+export fn f() int { let a = 1; (a = 5)
+ return a }
+=> 5n
+
+@@ chained cmp | 5n
+export fn f(x: int) bool { return 0 < x < 10 }
+=> ERRORS 1:35: Can't compare a bool with < — Emit doesn't allow chained comparisons; use && instead (e.g. a < b && b < c)
+
+@@ eq bool chain | 5n
+export fn f(x: int) bool { return x > 0 == true }
+=> 1
+
+@@ if (js)
+export fn f() int { let o = {a: ""}
+ if (o.a) { return 1 }
+ return 0 }
+=> 0n
+
+@@ wrap mul | 4611686018427387904n
+export fn f(x: int) int { return x * 2 }
+=> -9223372036854775808n
+
+@@ sum mid overflow | 9223372036854775807n,9223372036854775807n
+export fn f(a: int, b: int) int { return (a + b) / 2 }
+=> -1n
+
+@@ -= /= *=
+export fn f() int { let a = 20
+ a -= 2
+ a *= 3
+ a /= 4
+ return a }
+=> 13n
+
+@@ num /= in int var ctx | 7n
+export fn f(x: int) num { let a: num = x
+ a /= 2
+ return a }
+=> 3.5
+
+@@ early init let global arr shared | ;
+let xs = [0, 0]
+export fn f() int { xs[0] += 1
+ return xs[0] }
+=> 1n ; 2n
+
+@@ xor -1 is not | 5n
+export fn f(a: int) int { return a ^ -1 }
+=> -6n
+
+@@ smallest int, written so it works
+export fn f() int { return -9223372036854775807 - 1 }
+=> -9223372036854775808n
+
+@@ null by assignment
+export fn f() str { let r = 5
+ r = null
+ let s = "a"
+ s = null
+ return "" + r + s }
+=> "0"
+
+@@ unknown name without any js
+export fn f() bool { return nope == null }
+=> 1
+
+@@ name of another scope
+export fn f() int { { let a = 1 }
+ return a }
+=> THROWN 2:9: 'a' only exists inside its block (line 1) — declare it before the block to use it here
+
+@@ int num compare above 2^53 | 9007199254740993n
+export fn f(a: int) bool { let x = 9007199254740992.0
+ return a == x }
+=> 1
+
+@@ minNum maxNum absNum
+export fn f() num { return minNum(1.5, 2.5) + maxNum(1.5, 2.5) + absNum(-2.5) }
+=> 6.5
+
+@@ finally changes what is returned
+mut s = 1
+fn g() int { try { return s } finally { s = 5 } }
+export fn f() int { return g() * 10 + s }
+=> 15n
+
+@@ num into int parameter of a builtin | 0
+export fn f(z: num) int { return abs(z / z) * 10 + abs(-3.9) }
+=> 3n
+
+@@ exact: let | 7n,2n
+export fn f(a: int, b: int) num { let q = a / b
+ return q }
+=> 3.5
+
+@@ exact: equal | 7n,2n;6n,2n
+export fn f(a: int, b: int) bool { return a / b == 3 }
+=> 0 ; 1
+
+@@ exact: minus | 7n,2n
+export fn f(a: int, b: int) num { return -(a / b) }
+=> -3.5
+
+@@ exact: div in int places | -7n,2n
+fn g(x: int) int { return x }
+fn h(a: int, b: int) int { return a / b }
+region r: int[1]
+export fn f(a: int, b: int) { let i: int = a / b
+ let n = 0
+ n = -(a / b)
+ let xs = [0]
+ xs[0] = a / b
+ r[0] = a / b
+ print(i)
+ print(n)
+ print(xs[0])
+ print(r[0])
+ print(g(a / b))
+ print(h(a, b))
+ n = 9
+ n /= 2
+ print(n) }
+=> undefined   printed -3 | 3 | -3 | -3 | -3 | -3 | 4
+
+@@ exact: around it, cut at the end | 7n,2n;-7n,2n
+export fn f(a: int, b: int) int { let i: int = a / b * 2
+ return i }
+=> 7n ; -7n
+
+@@ exact: twice | 7n,2n
+export fn f(a: int, b: int) int { return a / b / b * 4 }
+=> 7n
+
+@@ exact: big ints stay whole | 9223372036854775807n,3n
+export fn f(a: int, b: int) int { return a / b }
+=> 3074457345618258602n
+
+@@ exact: zero in an int place | 1n,0n
+export fn f(a: int, b: int) int { return a / b }
+=> TRAP divide by zero
+
+@@ exact: zero around it | 1n,0n
+export fn f(a: int, b: int) int { return a / b + 1 }
+=> TRAP float unrepresentable in integer range
+
+@@ exact: zero | 1n,0n;-1n,0n;0n,0n
+export fn f(a: int, b: int) num { return a / b }
+=> Infinity ; -Infinity ; NaN
+
+@@ exact: index | 
+export fn f() int { let xs = [5, 6, 7]
+ return xs[xs.length / 2] }
+=> 6n
+
+@@ exact: num index is an error
+export fn f() int { let xs = [5, 6, 7]
+ let m = xs.length / 2
+ return xs[m] }
+=> THROWN 3:12: An array index must be an int, but this is num — declare it as int (let i: int = a / b) or round it: floor(x)
+
+@@ exact: with % | 7n,2n
+export fn f(a: int, b: int) int { return a / b % 2 }
+=> 1n
+
+@@ exact: a real num in an int place stays an error | 7n,2n
+export fn f(a: int, b: int) int { return a / b * 1.5 }
+=> ERRORS 1:35: Return type is int but this returns num — change the return type to num or cast the value
+
+@@ exact: top level
+let a = 7 / 2
+let b: int = 7 / 2
+let c: int = 7 / 2 * 2
+let d = 1 / 0
+let g: int = -(7 / 2)
+export fn f() { print(a)
+ print(b)
+ print(c)
+ print(d)
+ print(g) }
+=> undefined   printed 3.5 | 3 | 7 | Infinity | -3
+
+@@ exact: js
+export fn f() { let o = {x: 7, z: 0}
+ let i: int = o.x / 2
+ print(o.x / 2)
+ print(2 / o.x > 0)
+ print(i)
+ i = 1 / o.z
+ print(i)
+ i = o.nope / 0
+ print(i) }
+=> undefined   printed 3.5 | true | 3 | 9223372036854775807 | 0
+
+@@ exact: to js and text | 7n,2n
+export fn f(a: int, b: int) str { let o = {q: a / b, w: 6 / 2}
+ return "" + JSON.stringify(o) + " " + a / b + " " + 6 / 2 }
+=> "{\"q\":3.5,\"w\":3} 3.5 3"
+
+@@ exact: array | 7n,2n
+export fn f(a: int, b: int) num { let xs = [a / b, 1]
+ return xs[0] }
+=> 3.5
+
+@@ exact: builtins | 7n,2n
+export fn f(a: int, b: int) { print(max(a / b, 0))
+ print(floor(a / b))
+ print(round(a / b))
+ print(sqrt(a / b * 8)) }
+=> undefined   printed 3 | 3 | 4 | 5.291502622129181
+
+@@ exact: region sizes and constant index
+region r: int[7 / 2]
+export fn f() int { r[5 / 2] = 4
+ return r[2] + r.length }
+=> 7n
+
+@@ array of nums without a written decimal | 1.5
+export fn f(x: num) num { let xs = [x, 1]
+ return xs[0] * 10 + xs[1] }
+=> 16
+
+@@ int in a list of ints is cut | 7n,2n
+export fn f(a: int, b: int) int { let xs: arr = [a / b, 1]
+ return xs[0] }
+=> 3n
+
+@@ loop from half | 9n
+export fn f(n: int) int { let s = 0
+ for (let i: int = n / 2; i > 0; i--) { s += i }
+ return s }
+=> 10n
+
+@@ loop variable after its loop, with js in the program
+export fn f() int { let o = {a: 1}
+ let n = o.a
+ for (let i = 0; i < 3; i++) { }
+ return i }
+=> THROWN 4:9: 'i' only exists inside its block (line 3) — declare it before the block to use it here (for the JS global write window.i)
+
+@@ ?? at top level
+let a: int = 5 ?? 3
+let o = {q: 4}
+let b: int = o.z ?? 6
+let c = null ?? 2
+let d: str = o.z ?? "d"
+export fn f() str { return "" + a + b + c + d }
+=> "562d"
+
+@@ ?? js with int 0 stored in it is 0 | 0n
+export fn f(x: int) js { let v: js = x
+ return v ?? 7 }
+=> js 0
+
+@@ ?? prints
+export fn f() { let o = {n: "ann"}
+ print(o.n ?? "none")
+ print(o.z ?? "none")
+ print(o.z ?? 0)
+ print("hi " + (o.z ?? "you")) }
+=> undefined   printed 281474976710659 | 281474976710660 | 0 | hi you
+
+@@ ?? arr
+export fn f() int { let a = [4, 5]
+ let b = a ?? [1]
+ return b[1] }
+=> 5n
+
+@@ ?? precedence
+export fn f() bool { let o = {a: 1}
+ return o.z ?? 1 == 2 || true }
+=> 1
+
+@@ ?? region element
+region r: int[2]
+export fn f() int { r[1] = 4
+ return r[1] ?? 9 }
+=> 4n
+
+@@ ?? method on the result
+export fn f() { let o = {a: "abc"}
+ print((o.z ?? o.a).toUpperCase())
+ print((o.z ?? "xy").toUpperCase()) }
+=> undefined   printed 281474976710660 | 281474976710662
+
+@@ print of a js text, without ??
+export fn f() { let o = {n: "ann"}
+ print(o.n)
+ let x = o.n
+ print(x) }
+=> undefined   printed 281474976710659 | 281474976710659
+
+@@ str? == str
+export fn f() bool { let s: str? = "a"
+ return s == "a" }
+=> 1
+
+@@ for of
+export fn f() int { let o = [1, 2]
+ let t = 0
+ for (let x of o) { t += 1 }
+ return t }
+=> 2n
+
+@@ int? null
+export fn f() int { let q: int? = null
+ return 1 }
+=> THROWN 1:21: 'q' has the type int?, but an int can't be null — use js, which holds a number or null
+
+@@ a str keeps U+FEFF at its start
+export fn f() int { let s: str = String.fromCharCode(65279) + "a"
+ let t = s + "b"
+ return t.length }
+=> 3n

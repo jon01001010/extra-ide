@@ -560,7 +560,7 @@ export fn run() {
   // straight into int / num parameters
   print(obj.count)
   printNum(obj.count)
-}`, expect: ['> 8', '> 8', '> count > 5', '> c > 5', '> count == 7', '> 5', '> 9.5', '> count > n', '> size > 2', '> 10', '> 3', '> 1', '> -7', '> 8', '> 18', '> 7', '> 7'],
+}`, expect: ['> 8', '> 8', '> count > 5', '> c > 5', '> count == 7', '> 5', '> 9.5', '> count > n', '> size > 2', '> 10', '> 3.5', '> 1', '> -7', '> 8', '> 18', '> 7', '> 7'],
     count: { '> WRONG: c < 5': 0, '> WRONG: count != 7': 0 } },
 
   { name: 'js-variable-in-conditions-is-truthiness', src: `
