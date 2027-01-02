@@ -38,7 +38,7 @@ export fn f(n: int) int {
 | `fn f(x) {` | every parameter needs a type: `x: int` |
 | `if (a) return 1` | `if (a) { return 1 }` |
 | `return` before `}` | `return;` since a bare `return` tries to read an expression |
-| `a ? b : c`, `===`, `a %= b`, `fn(x) {…}` as a value | not there. if / else, `==`, `a = a % b`, `fnRef(name)` |
+| `===`, `a %= b`, `fn(x) {…}` as a value | not there. `==`, `a = a % b`, `fnRef(name)` |
 | `.5`, `1.` | `0.5`, `1.0` |
 | `a < b < c` | `a < b && b < c` |
 | `len(s)` | `s.length`, for strings and arrays |

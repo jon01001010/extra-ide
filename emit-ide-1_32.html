@@ -404,6 +404,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>fn add(a: int, b: int) int { return a + b }</code> &mdash; function</p>
 <p><code>export fn run() { }</code> &mdash; exported to JS, called by Run button</p>
 <p><code>if (x &gt; 0) { } else { }</code> &mdash; conditionals</p>
+<p><code>x &gt; 0 ? "up" : "down"</code> &mdash; one of two values; only the chosen side runs, and both are the same type (an <code>int</code> with a <code>num</code> is a <code>num</code>)</p>
 <p><code>while (cond) { }</code> &mdash; loops</p>
 <p><code>for (let i = 0; i &lt; 10; i++) { }</code> &mdash; C-style for</p>
 <p><code>for (let x of list) { }</code> &mdash; each value of an array, a region, a string or a JS list; <code>for (let k in obj) { }</code> &mdash; each key of a JS object; a list inside a list needs its type: <code>for (let row: arr of grid) { }</code></p>
@@ -2779,6 +2780,7 @@ function _emitModPublics(m){
     if(e.type==='NullLiteral')return'js';
     if(e.type==='UnaryExpr')return litType(e.operand);
     if(e.type==='BinaryExpr')return litType(e.left)==='num'||litType(e.right)==='num'?'num':'int';
+    if(e.type==='CondExpr')return litType(e.yes)==='int'?litType(e.no):litType(e.yes);
     return'int';
   }
   m.ast.body.forEach(function(n){
@@ -9755,6 +9757,74 @@ TypeAnnotator.prototype.lateInit=function(prog){
     return inf0.apply(this,arguments);
   };
 })();
+// ═══ a ? b : c ═══ (EMIT-TODO.txt, 6)
+// Only the side that is chosen runs. Both sides give one type, e.kept: int with num is num, null with str is
+// str?, and a js value (or null) with anything else is js, as with ??. Any other mix is an error. As a whole
+// statement (ok ? hit() : miss()) it gives nothing, so there the sides may be anything.
+class CondExpr extends Z{constructor(c,y,n,l){super('CondExpr',l);this.condition=c;this.yes=y;this.no=n}}
+(function(){
+  const S=Parser.prototype,P=TypeAnnotator.prototype,C=TypeChecker.prototype,G=WasmCodegen.prototype;
+  const null0=S.parseNullC,a0=P.a,walk0=P.walk,inf0=C.inf,nat0=G.genNatural,res0=G.exprResType;
+  const isArr=t=>/^(arr|numarr|strarr)$/.test(t),empty=e=>e.type==='ArrayLiteral'&&!e.elements.length;
+  S.parseNullC=function(){
+    const c=null0.apply(this,arguments),q=this.cur();
+    if(!this.match(TT.QUESTION))return c;
+    const yes=this.parseAssign();
+    if(!this.check(TT.COLON))throw this.err('a ? b : c needs its : and the other value — the ? is on line '+q.line);
+    this.adv();
+    return new CondExpr(c,yes,this.parseAssign(),c.loc||{line:q.line,col:q.col});
+  };
+  P.condType=function(e){
+    const y=this.norm(e.yes.exprType),n=this.norm(e.no.exprType),both=(a,b)=>(y===a&&n===b)||(y===b&&n===a);
+    if(y===n)return y;
+    if(y==='void'||n==='void')this.fail('One side of ? : is a call that returns nothing, so there is no value to use here',(y==='void'?e.yes:e.no).loc||e.loc);
+    if(both('int','num'))return'num';
+    if(both('str','str?')||both('str','null')||both('str?','null'))return'str?';
+    if(isArr(y)&&isArr(n)){
+      if(empty(e.no))return y;if(empty(e.yes))return n;
+      for(const x of[e.yes,e.no])if(x.type==='ArrayLiteral'&&x.exprType==='arr'&&both('arr','numarr')&&x.elements.every(v=>this.isI(v.exprType)&&!v.jsConv)){x.elemType='num';return x.exprType='numarr'} /* [1, 2] beside [3.5] */
+    }
+    else if(y==='null'&&isArr(n))return n;
+    else if(n==='null'&&isArr(y))return y;
+    else if([y,n].some(t=>t==='js'||t==='null')&&!/\?$/.test(y+n)){this.want(e.yes,'js');this.want(e.no,'js');return'js'}
+    this.fail('The two sides of ? : have to be the same type, but these are '+y+' and '+n+(y==='str'||n==='str'?' — make the other one text: "" + x':''),e.no.loc||e.loc);
+  };
+  P.a=function(e){
+    if(e&&e.type==='AssignExpr'&&e.target.type==='CondExpr')this.fail("a ? b : c is a value, so nothing can be stored in it",e.target.loc);
+    if(!e||e.type!=='CondExpr')return a0.apply(this,arguments);
+    if(this.memo===e){this.memo=null;return e.exprType}
+    for(const k of['jsConv','jsZero','argConv','cut'])delete e[k]; /* x += c ? 1 : 2 is annotated twice */
+    this.a(e.condition);this.cond(e.condition);
+    if(e.alone)for(const x of[e.yes,e.no])if(x.type==='CondExpr')x.alone=true;
+    this.a(e.yes);this.a(e.no);
+    return e.exprType=e.kept=e.alone?'void':this.condType(e);
+  };
+  P.walk=function(n){
+    if(n&&n.type==='ExprStmt'&&n.expression.type==='CondExpr')n.expression.alone=true;
+    return walk0.apply(this,arguments);
+  };
+  C.inf=function(e){
+    if(!e||e.type!=='CondExpr')return inf0.apply(this,arguments);
+    this.inf(e.condition);this.inf(e.yes);this.inf(e.no);
+    return e.exprType;
+  };
+  G.genNatural=function(e,exp){
+    if(e.type!=='CondExpr')return nat0.apply(this,arguments);
+    const t=e.kept,void_=t==='void',num=t==='num',text=/^str\??$/.test(t);
+    const side=x=>{
+      if(void_){this.genExpr(x);if(this.exprResType(x)!=='void')this.emit(Op.drop);return}
+      const int=num&&this.norm(x.exprType)==='int';
+      this.genExpr(x,num?int?'int':'num':text?'str':t==='bool'?'bool':'int');
+      if(int)this.emit(Op.f64_convert_i64_s);
+    };
+    this.genExpr(e.condition,'bool');
+    this.emit(Op.if,void_?0x40:num?VT.f64:text?this.ptrType:t==='bool'?VT.i32:VT.i64);
+    side(e.yes);this.emit(Op.else);side(e.no);this.emit(Op.end);
+    if(num||t==='int'||t==='bool')this._rgCoerce(t,exp);
+  };
+  G.norm=P.norm;
+  G.exprResType=function(e){return e.type==='CondExpr'?e.kept:res0.apply(this,arguments)};
+})();
 // ═══ PATHS WITHOUT A RETURN ═══ a function with a return type gives a value on every path (EMIT-TODO.txt, 1).
 // _retFalls(list): null when the end of the list can't be reached, else {why, line} for the message.
 // A loop ends only by its condition or a break, so `while (true)` without a break never reaches its end.
@@ -10440,11 +10510,12 @@ function _clauseInto(fn,list){
     if(e.exprType==='int'||e.exprType==='i64')return 1;
     if(!isN(e.exprType))return 0;
     if(e.type==='UnaryExpr'&&e.op==='-')return kind(e.operand);
+    if(e.type==='CondExpr'){var y=kind(e.yes),n=kind(e.no);return y&&n&&Math.max(y,n)}
     if(e.type!=='BinaryExpr'||!/^[-+*\/]$/.test(e.op))return 0;
     var l=kind(e.left),r=kind(e.right);
     return l&&r?(e.div?2:Math.max(l,r)):0;
   }
-  function hasJs(e){return !!e.jsConv||(e.type==='UnaryExpr'?hasJs(e.operand):e.type==='BinaryExpr'&&isN(e.exprType)&&(hasJs(e.left)||hasJs(e.right)))}
+  function hasJs(e){return !!e.jsConv||(e.type==='UnaryExpr'?hasJs(e.operand):e.type==='CondExpr'?hasJs(e.yes)||hasJs(e.no):e.type==='BinaryExpr'&&isN(e.exprType)&&(hasJs(e.left)||hasJs(e.right)))}
   // grid[(y / 4) * w + x]: the row is not cut before it is multiplied, so y = 6 looks halfway down row 1. A warning.
   P.rowCheck=function(e){
     const sum=x=>x.type==='BinaryExpr'&&(x.op==='+'||x.op==='-')&&!x.strCat;
@@ -10462,6 +10533,7 @@ function _clauseInto(fn,list){
   P.whole=function(e){
     if(!e||e.jsConv||!isN(e.exprType)||kind(e)!==2)return e&&e.exprType;
     if(e.type==='UnaryExpr')this.whole(e.operand);
+    else if(e.type==='CondExpr'){this.whole(e.yes);this.whole(e.no);e.kept='int'}
     else if(e.div&&!hasJs(e))e.whole=true;
     else e.cut=hasJs(e)?[0xFC,0x06]:[0xB0]; /* i64.trunc_sat_f64_s / i64.trunc_f64_s */
     return e.exprType='int';
