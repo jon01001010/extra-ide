@@ -234,6 +234,7 @@ node tests/run-ensures.js            the work of EMIT-TODO.txt
 node tests/run-prove.js              the proofs, planted mistakes, random programs
 node tests/run-index.js              leaving out proved index checks, planted mistakes
 node tests/run-texts.js              texts longer than the room for texts
+node tests/run-enter.js              calls of app.exports start outside any try
 node tests/run-solver.js             the solver alone: random questions, every input tried
 node tests/run-bytes.js emit-ide-1_32.html 1bb7dcb     old programs give the same bytes
 ```

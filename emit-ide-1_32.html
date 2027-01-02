@@ -14965,7 +14965,7 @@ function _exportRuntime(P){
   // IDE names the runtime may mention: the library catalogue is not exported, status/navigation calls do nothing.
   var pre='var LIBS=[];function setStatus(){}function showView(){}function jumpToLine(){}\n';
   ['h','sp'].forEach(function(n){if(typeof window[n]==='function')pre+=Function.prototype.toString.call(window[n])+'\n'});
-  var post='\nvar __emitRT={build:function(i,l){return buildImportObject(i,l)},setMemory:function(m){_wasmMem=m},reset:function(){_resetJsInterop()},loadUse:function(u){return _loadUse(u)},loadLib:function(u,l){return _loadLib(u,l)},stop:function(){_animRunning=false}};\n';
+  var post='\nvar __emitRT={build:function(i,l){return buildImportObject(i,l)},setMemory:function(m){_wasmMem=m},reset:function(){_resetJsInterop()},loadUse:function(u){return _loadUse(u)},loadLib:function(u,l){return _loadLib(u,l)},stop:function(){_animRunning=false},enter:_emitEnter};\n';
   var src=pre+parts.join('\n')+post;
   try{new Function(src)}catch(e){throw new Error('runtime section does not parse on its own: '+e.message)}
   return src;
@@ -15009,6 +15009,8 @@ function _exportProgram(source,r){
 // the IDE. P: _exportProgram() data; RT: the __emitRT object of the runtime; opts: {output, run, trace}.
 // Mirrors what Run does: load libraries, build imports, instantiate, then call every exported function
 // that takes no parameters (except frame and the onclick_/ontimer_/onhttp_ handlers).
+// What it gives back as exports starts each call clean (_emitEnter), also after an error that ended a call inside a try,
+// or from js that a try called. (Said here, because the function itself is copied into every export.)
 async function _emitExportBoot(P,RT,opts){
   opts=opts||{};
   var out=opts.output;
@@ -15037,10 +15039,11 @@ async function _emitExportBoot(P,RT,opts){
   // top-level values that are not literals are set now, once, before anything else runs (see TOP-LEVEL VALUES)
   var initErr=window._emitInitRun?window._emitInitRun(inst):null;
   if(initErr){show(initErr);RT.stop();window._wi=null;throw new Error(initErr)}
-  var entries=Object.keys(inst.exports).filter(function(n){var f=inst.exports[n];return typeof f==='function'&&f.length===0&&n!=='frame'&&n.indexOf('onclick_')!==0&&n.indexOf('ontimer_')!==0&&n.indexOf('onhttp_')!==0&&n.indexOf('.')<0});
-  function run(){entries.forEach(function(n){try{window._emitCallExport?window._emitCallExport(inst,n,[]):inst.exports[n]()}catch(e){show(n+' → '+((e&&e.message)||e))}})}
+  var x=inst.exports,y={},entries=Object.keys(x).filter(function(n){var f=x[n];return typeof f==='function'&&f.length===0&&n!=='frame'&&n.indexOf('onclick_')!==0&&n.indexOf('ontimer_')!==0&&n.indexOf('onhttp_')!==0&&n.indexOf('.')<0});
+  function run(){entries.forEach(function(n){try{window._emitCallExport?window._emitCallExport(inst,n,[]):x[n]()}catch(e){show(n+' → '+((e&&e.message)||e))}})}
   if(opts.run!==false)run();
-  return{instance:inst,exports:inst.exports,memory:inst.exports.memory,output:out,entries:entries,run:run,stop:function(){RT.stop()}};
+  for(let k in x){let f=x[k];y[k]=f.call?Object.defineProperty((...a)=>RT.enter(f,a),'length',{value:f.length}):f}
+  return{instance:inst,exports:y,memory:x.memory,output:out,entries:entries,run:run,stop:function(){RT.stop()}};
 }
 // JSON that is safe inside an inline <script> and readable as a JS expression
 function _exportJson(v){return JSON.stringify(v).replace(/[<\u2028\u2029]/g,function(c){return'\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)})}

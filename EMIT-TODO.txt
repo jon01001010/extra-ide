@@ -301,8 +301,11 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       jan 2. what doesn't fit in the first 48 kb goes above the regions, so nothing else
       moves and shorter programs keep their bytes. they can be proved about again. also
       fixed: a program with very long texts, or thousands, didn't compile at all.
-  [ ] an error that nobody catches, inside try, leaves the page thinking it is still in
+  [x] an error that nobody catches, inside try, leaves the page thinking it is still in
       try. a function that js then calls itself goes on after an error. do: start clean.
+      jan 2. it was so for app.exports of an exported .js: each call starts clean now. run,
+      buttons, timers and fnRef always did. only window._wi.exports, which is not meant
+      for programs, is still raw: use fnRef, or _emitCallExport(window._wi, name, args).
   [x] useless promises. why: the page can't know what was meant. do: warn when a promise
       is always true whatever the body does (ensures true), or never says result.
       jan 1. prove the promises names them: one that holds for every result there could
