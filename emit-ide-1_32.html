@@ -397,7 +397,8 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>i8 u8 i16 u16 i32 u32 f32</code> &mdash; storage types of struct fields and region elements (see <em>Memory</em>); a variable, parameter or result is <code>int</code> or <code>num</code>. Operators check their operands: <code>+ - * /</code> take numbers (<code>+</code> also joins text), <code>% &amp; | ^ &lt;&lt; &gt;&gt;</code> whole numbers, <code>!</code> a bool; a bool is not a number and an <code>int</code> variable takes a <code>num</code> only rounded (<code>floor(x)</code>) &mdash; anything else is a compile error.</p>
 
 <h2>Syntax</h2>
-<p><code>let x = 10</code> &mdash; immutable variable</p>
+<p><code>let x = 10</code> &mdash; variable; at the top of a file it can't be changed</p>
+<p><code>const SIZE = 10</code> &mdash; a name that can never be set again, in a function too; what is inside a list or a JS object can still change</p>
 <p><code>mut y = 0</code> &mdash; mutable variable (top-level becomes a global, persisting between calls)</p>
 <p>A top-level variable may start with any value: <code>let prices = [0, 0, 0]</code>, <code>mut best = load()</code> &mdash; see <em>Top-level values</em> below.</p>
 <p><code>fn add(a: int, b: int) int { return a + b }</code> &mdash; function</p>
@@ -2617,7 +2618,7 @@ function _emitPathOk(p){
       if(t.type!==TT.KEYWORD)continue;
       var n=ts[i+1],p=i>0?ts[i-1]:null;
       if(t.value==='public'){
-        if(!(n&&n.type===TT.KEYWORD&&(n.value==='fn'||n.value==='let'||n.value==='mut'||n.value==='export'||n.value==='public')))t.type=TT.IDENTIFIER;
+        if(!(n&&n.type===TT.KEYWORD&&(n.value==='fn'||n.value==='let'||n.value==='mut'||n.value==='const'||n.value==='export'||n.value==='public')))t.type=TT.IDENTIFIER;
       }else if(t.value==='package'){
         var word=n&&(n.type===TT.IDENTIFIER||n.type===TT.KEYWORD||n.type===TT.TYPE)&&n.line===t.line;
         if(!word||(p&&p.line===t.line))t.type=TT.IDENTIFIER;
@@ -2782,7 +2783,7 @@ function _emitModPublics(m){
   }
   m.ast.body.forEach(function(n){
     if(n.type==='FunctionDecl'&&(n.isPublic||n.exported))out.push({name:n.modName||n.name,kind:'fn',params:n.params.map(function(p){return{name:p.name,type:p.type}}),returnType:n.returnType,mutable:false});
-    else if(n.type==='VarDecl'&&n.isPublic)out.push({name:n.modName||n.name,kind:'var',params:[],returnType:n.declType||n.varType||litType(n.init),mutable:!!n.mutable});
+    else if(n.type==='VarDecl'&&n.isPublic)out.push({name:n.modName||n.name,kind:'var',params:[],returnType:n.declType||n.varType||litType(n.init),mutable:!!n.mutable,...(n.isConst&&{isConst:true})});
   });
   return out;
 }
@@ -3029,7 +3030,7 @@ function _emitModLink(fr){
         case'AssignExpr':{
           X(e.target);X(e.value);
           var d=resolved.get(e.target);
-          if(d&&d.kind==='var'&&d.mod!==m&&!d.node.mutable)E(m,e.target.loc,'"'+d.name+'" is declared with let in module '+d.mod.name+' — it cannot be assigned from another file (declare it: public mut '+d.name+')');
+          if(d&&d.kind==='var'&&d.mod!==m&&!d.node.mutable)E(m,e.target.loc,'"'+d.name+'" is declared with '+(d.node.isConst?'const':'let')+' in module '+d.mod.name+' — it cannot be assigned from another file (declare it: public mut '+d.name+')');
           return;
         }
       }
@@ -3192,7 +3193,7 @@ function _emitModuleIndex(text){
         var depth=0;
         m.source.split('\n').forEach(function(line){
           var code=line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g,'""').replace(/\/\/.*$/,'');
-          if(/^(public|export|fn|import|package|let|mut|use|struct|region)\b/.test(code))depth=0; /* a declaration at the start of a line is top-level, whatever the braces above it say */
+          if(/^(public|export|fn|import|package|let|mut|const|use|struct|region)\b/.test(code))depth=0; /* a declaration at the start of a line is top-level, whatever the braces above it say */
           var at=depth;
           for(var i=0;i<code.length;i++){if(code[i]==='{')depth++;else if(code[i]==='}')depth=Math.max(0,depth-1)}
           if(at>0)return;
@@ -3203,10 +3204,10 @@ function _emitModuleIndex(text){
             e.publics.push({name:f[2],kind:'fn',params:ps,returnType:f[4]||'void',mutable:false});
             return;
           }
-          var v=/^\s*public\s+(let|mut)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_]*\??))?\s*(?:=\s*(.*))?$/.exec(code);
+          var v=/^\s*public\s+(let|mut|const)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?::\s*([A-Za-z_][A-Za-z0-9_]*\??))?\s*(?:=\s*(.*))?$/.exec(code);
           if(v){
             var init=(v[4]||'').trim(),ty=v[3]||(/^""/.test(init)?'str':/^(true|false)\b/.test(init)?'bool':/^null\b/.test(init)?'js':/[.eE]/.test(init)&&/^-?[\d.]/.test(init)?'num':'int');
-            e.publics.push({name:v[2],kind:'var',params:[],returnType:ty,mutable:v[1]==='mut'});
+            e.publics.push({name:v[2],kind:'var',params:[],returnType:ty,mutable:v[1]==='mut',...(v[1]==='const'&&{isConst:true})});
             return;
           }
           var rs=/^\s*(public\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}?/.exec(code);
@@ -9696,7 +9697,7 @@ TypeAnnotator.prototype.lateInit=function(prog){
       for(var i=this.scopes.length-1;i>0;i--)if(this.scopes[i].has(e.target.name)){local=true;break}
       if(!local){
         var d=this.letGlobals.get(e.target.name);this.letSeen.add(e);
-        this.err("'"+(d.modName||d.name)+"' is declared with let, so it cannot be changed — declare it with mut to assign it",e.target.loc||e.loc);
+        this.err("'"+(d.modName||d.name)+"' is declared with "+(d.isConst?'const':'let')+", so it cannot be changed — declare it with mut to assign it",e.target.loc||e.loc);
       }
     }
     return inf0.apply(this,arguments);
@@ -9719,6 +9720,39 @@ TypeAnnotator.prototype.lateInit=function(prog){
       return;
     }
     return stmt0.apply(this,arguments);
+  };
+})();
+// ═══ CONST ═══ `const x = 1` is a let that can't be set again (EMIT-TODO.txt, 6). The token becomes a `let` that
+// remembers it, so everything that knows let knows const. A top-level let is already refused above; this adds locals.
+(function(){
+  const tok0=Lexer.prototype.tokenize,var0=Parser.prototype.parseVar,C=TypeChecker.prototype,cn0=C.cn,inf0=C.inf,consts=new WeakMap();
+  Lexer.prototype.tokenize=function(){
+    const ts=tok0.apply(this,arguments);
+    ts.forEach((t,i)=>{if(t.type===TT.KEYWORD&&t.value==='const'&&ts[i-1]?.type!==TT.DOT&&ts[i+1]?.type!==TT.COLON){t.value='let';t.isConst=true}});
+    return ts;
+  };
+  Parser.prototype.parseVar=function(){
+    const c=this.cur().isConst,n=var0.apply(this,arguments);
+    if(!c)return n;
+    if(!n.init)throw new Error(n.loc.line+':'+n.loc.col+": const "+n.name+" needs its value here: const "+n.name+" = 1");
+    n.isConst=true;return n;
+  };
+  C.cn=function(n){
+    const r=cn0.apply(this,arguments);
+    if(n&&n.type==='VarDecl'&&this.scopes.length>1){
+      const s=this.scopes[this.scopes.length-1];
+      if(!consts.has(s))consts.set(s,new Map());
+      consts.get(s).set(n.name,n.isConst?n:null);
+    }
+    return r;
+  };
+  C.inf=function(e){
+    if(e&&e.type==='AssignExpr'&&e.target?.type==='IdentifierExpr'&&!(this.constSeen||=new Set()).has(e)){
+      let i=this.scopes.length-1;while(i>0&&!this.scopes[i].has(e.target.name))i--;
+      const d=i>0&&consts.get(this.scopes[i])?.get(e.target.name);
+      if(d){this.constSeen.add(e);this.err("'"+d.name+"' is declared with const on line "+d.loc.line+", so it cannot be changed — declare it with mut to assign it",e.target.loc||e.loc)}
+    }
+    return inf0.apply(this,arguments);
   };
 })();
 // ═══ PATHS WITHOUT A RETURN ═══ a function with a return type gives a value on every path (EMIT-TODO.txt, 1).
@@ -10226,7 +10260,7 @@ function _clauseInto(fn,list){
     if(!word(t[k],'of')&&t[k]?.value!=='in')return for0.call(this);
     const l=this.loc();
     this.adv();this.expect(TT.LPAREN);
-    const mut=decl&&this.adv().value==='mut',nl=this.loc(),name=this.expect(TT.IDENTIFIER).value;
+    const isConst=decl&&this.cur().isConst,mut=decl&&this.adv().value==='mut',nl=this.loc(),name=this.expect(TT.IDENTIFIER).value;
     const type=decl&&this.match(TT.COLON)?this.parseType():null;
     const keys=this.adv().value==='in',el=this.loc(),list=this.parseExpr();
     this.expect(TT.RPAREN);
@@ -10236,6 +10270,7 @@ function _clauseInto(fn,list){
     src.forOf={keys,len,item,name,mut};
     const step=new AssignExpr(id(I),new BinaryExpr('+',id(I),new IntLiteral('1',el),el),el);
     const x=decl?new VarDecl(name,type,item,mut,nl):new ExprStmt(new AssignExpr(new IdentifierExpr(name,nl),item,nl),nl);
+    if(isConst)x.isConst=true;
     return new BlockStmt([src,new ForStmt(new VarDecl(I,'int',new IntLiteral('0',el),true,el),new BinaryExpr('<',id(I),len,el),step,new BlockStmt([x,body],l),l)],l);
   };
   P.parseFor=P.withInvariants(P.parseFor);P.parseWhile=P.withInvariants(P.parseWhile);
@@ -15839,7 +15874,7 @@ function _projScope(idx){
 }
 function _projPubDesc(p,modName){
   if(p.kind==='fn')return'fn('+(p.params||[]).map(function(a){return a.name+(a.type?': '+a.type:'')}).join(', ')+')'+(p.returnType&&p.returnType!=='void'?' '+p.returnType:'')+' · '+modName;
-  return(p.mutable?'mut':'let')+(p.type?' '+p.type:'')+' · '+modName;
+  return(p.mutable?'mut':p.isConst?'const':'let')+(p.type?' '+p.type:'')+' · '+modName;
 }
 function _projPubItem(p,modName,call){return{name:escH(p.name),desc:escH(_projPubDesc(p,modName)),_libac:'member',_projac:true,_ins:p.name+(call&&p.kind==='fn'?'(':'')}}
 // Called from checkAC before the library sources, so an import alias wins over a library global of the

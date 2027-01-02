@@ -1378,12 +1378,12 @@ export fn f() int { let a = 7; a = a + 1; return a; }
 @@ const kw
 export fn f() int { const a = 7
  return a }
-=> THROWN 1:21: Unexpected "const" — did you forget a function name or closing brace?
+=> 7n
 
 @@ top const
 const a = 7
 export fn f() int { return a }
-=> THROWN 1:1: Unexpected "const" — each line should be fn, let, mut, export, or use
+=> 7n
 
 @@ arrow ret
 export fn f() -> int { return 1 }

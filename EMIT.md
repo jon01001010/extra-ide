@@ -26,7 +26,7 @@ fn clamp(x: int, lo: int, hi: int) int {       // the type comes after ")". "-> 
 }
 
 export fn f(n: int) int {
-  let s = 0                                    // a local let CAN be changed. a top level let can't
+  let s = 0                                    // a local let CAN be changed. a top level let can't, and a const never
   for (let i = 0; i < n; i++) { s += clamp(i, 2, 5) }
   while (s > 100) { s -= 10 }
   return s
@@ -38,7 +38,6 @@ export fn f(n: int) int {
 | `fn f(x) {` | every parameter needs a type: `x: int` |
 | `if (a) return 1` | `if (a) { return 1 }` |
 | `return` before `}` | `return;` since a bare `return` tries to read an expression |
-| `const a = 1` | `let a = 1`. const is reserved but does nothing |
 | `a ? b : c`, `===`, `a %= b`, `fn(x) {…}` as a value | not there. if / else, `==`, `a = a % b`, `fnRef(name)` |
 | `.5`, `1.` | `0.5`, `1.0` |
 | `a < b < c` | `a < b && b < c` |

@@ -325,9 +325,11 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   tests: tests/run-words.js, and planted mistakes as in run-index.js.
 
   the four small ones, first:
-  [ ] const x = 1, in a function and at the top of a file. it is a let that can't be set
+  [x] const x = 1, in a function and at the top of a file. it is a let that can't be set
       again: x = 2, x++ and x += 1 are errors that name the line of the const. what is
       inside a list or js object can still change. public const from another file too.
+      jan 2. done, also in for (const x of list). it has the same bytes as a let, and a
+      const without its value is an error.
   [ ] a ? b : c. only the side that is chosen runs. a and b of different types: the same
       rules as the two returns of a function (int with num is num). nested, from the
       right. mind a?.b and a ?? b, and the : of types, objects and for.
