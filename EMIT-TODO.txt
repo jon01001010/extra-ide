@@ -295,10 +295,12 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       skips and, in "prove the promises", 7 ways to a wrong "proved": a struct that is
       copied, js named like a helper of the page, toString of a js object, very long
       texts. all fixed, each with a test.
-  [ ] texts longer than about 48 kb in one program run into the memory where calls of js
+  [x] texts longer than about 48 kb in one program run into the memory where calls of js
       are put together, and into the regions: wrong texts, and a region that doesn't start
       with 0. in every version, not only on this branch. nothing is called proved there.
-      do: put regions and that memory after the texts, same bytes for shorter ones.
+      jan 2. what doesn't fit in the first 48 kb goes above the regions, so nothing else
+      moves and shorter programs keep their bytes. they can be proved about again. also
+      fixed: a program with very long texts, or thousands, didn't compile at all.
   [ ] an error that nobody catches, inside try, leaves the page thinking it is still in
       try. a function that js then calls itself goes on after an error. do: start clean.
   [x] useless promises. why: the page can't know what was meant. do: warn when a promise
