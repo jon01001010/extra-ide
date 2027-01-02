@@ -260,8 +260,13 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
   [ ] num. why: decimals round, 0.1 + 0.2 is not 0.3, and nan is not equal to itself.
       do: tested first. then try the solver's floats on small functions, and measure.
   [ ] strings. do: tested first. then only length and equal, if that is worth it.
-  [ ] regions and arrays. why: the proof must follow memory, and two names can mean one
-      place. do: first only prove that an index is inside, and show it.
+  [x] regions. why: the proof must follow memory, and two names can mean one
+      place. do: first only prove that an index is inside, and show it. jan 2. it says
+      "every index is inside its region", or which line may be outside, also for a region
+      that is passed in (requires i < r.length) and in loops. a write no longer "may
+      stop" when nothing in the program is ever frozen.
+  [ ] what is in a region or a list: a[i] = 5, then a[i] is 5. still any value now. a
+      list's length too. a list never stops: outside it gives 0.
   [ ] leaving out the check of a proved index, which makes loops faster. a wrong proof
       here touches wrong memory, so: last, off unless asked for, and only with every
       planted fault found.

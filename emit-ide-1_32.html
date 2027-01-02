@@ -417,7 +417,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p>The caller can <code>catch</code> both errors; the function's own <code>try</code> doesn't catch its broken <code>ensures</code>. Run makes up its arguments, so a call that <code>requires</code> turns down is skipped there.</p>
 <p>Each must be a bool and may call functions, also JS. It should only look: an assignment in it is an error, but Emit can't see what a JS function changes. This checks the calls that really happen; it is not a proof for all the others.</p>
 <p><strong>Test the promises</strong> (at the end of the output of Run) calls each of these functions with up to 1000 inputs: edge cases such as 0, &minus;1 and the smallest and largest int, the numbers and texts of your program, and random ones. An input that breaks a promise is made as small as possible and shown. It is a test, not a proof. Nothing outside really happens: a call that gets to drawing, sound, the network or the page ends there.</p>
-<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; some loops, nums, texts, lists and regions can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has a loop that isn't worked out, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. Emit works simple loops out by itself. Another loop needs an <code>invariant</code>: something that is true before every turn and after the last one, such as <code>while (i &lt; n) invariant i &gt;= 0 &amp;&amp; i &lt;= n { … }</code>. It goes between the <code>)</code> and the <code>{</code> of a <code>while</code> or <code>for</code>, and there can be several. It is checked at every turn while the program runs. The proof shows that it holds at the start and that no turn can break it; after the loop, only the invariant is known. The answers also stand beside the line numbers until the text changes. It names a promise that says nothing, such as <code>ensures true</code>. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
+<p><strong>Prove the promises</strong> asks if there is any input at all that breaks a promise. There are four answers. <em>Proved</em>: no input does, as long as the function comes to its end. <em>Broken</em>: with an input, and the function was run with it to make sure. <em>Unproven</em>: with the reason; some loops, nums, texts, lists and regions can't be proved yet. <em>Unprovable</em>: it depends on what JS gives back, with its name and line. JS is never refused: its answer is taken as any value, and the rest is proved around it, so <code>min(max(roll(), 0), 9)</code> is proved to be 0 to 9 whatever <code>roll</code> does. What isn't proved is still checked while it runs. You can write promises on an import too, after the <code>from</code>: <code>import fn roll(n: int) int from "js" requires n &gt; 0 ensures result &gt;= 1</code>. They are checked at every call, and a proof that uses them says so. Calls are followed into the function. Where that can't be done, because it calls itself or has a loop that isn't worked out, its promise is used: what it <code>requires</code> is proved at the call, and what it <code>ensures</code> can be relied on. The answer then says <em>if count keeps its own</em>. Emit works simple loops out by itself. Another loop needs an <code>invariant</code>: something that is true before every turn and after the last one, such as <code>while (i &lt; n) invariant i &gt;= 0 &amp;&amp; i &lt;= n { … }</code>. It goes between the <code>)</code> and the <code>{</code> of a <code>while</code> or <code>for</code>, and there can be several. It is checked at every turn while the program runs. The proof shows that it holds at the start and that no turn can break it; after the loop, only the invariant is known. The answers also stand beside the line numbers until the text changes. It names a promise that says nothing, such as <code>ensures true</code>. For regions it says when every index is inside, or where one may not be. It also says where a function can stop, such as <code>a / b</code> when b is 0. A proof is about what you wrote, not what you meant, and it trusts this page and your browser.</p>
 <p>An exported program keeps the checks. <em>File&hellip; &rarr; Promise checks in exports</em> turns them off until the page is reloaded: the export is then the same as without these words. Run always checks.</p>
 <p>Elsewhere <code>requires</code>, <code>ensures</code>, <code>invariant</code> and <code>result</code> are ordinary names.</p>
 
@@ -12671,6 +12671,7 @@ function _pvWhy(reason,loc){const e=new Error(reason);e.pvWhy=true;e.loc=loc;ret
 // T: how values are built (formulas, or plain numbers in the tests). h: what the caller of this knows:
 //   unknown(wasmType, {why, name, loc}) → any value      call(import, args, loc) → value, null = not known
 //   claim(n, pc, calls)   stop(what, cond, loc)   loc(fn, offset) → place in the program
+//   desc(address, offset): what is read from the record of a region, null = not known   index(): an index is checked
 //   calm(import): it changes nothing of the program
 //   guess: the loops whose invariant is worked out, by their place: {open, list}; guessed(loop, guess, pc): it fails
 //   trust: functions that are not followed when they are called: what they require is checked, then they give back
@@ -12794,6 +12795,7 @@ function _pvFollow(m,T,h,fn,args,active){
       const op=b[p++];
       let x,y,z;
       if(op===0x45||op===0x50){x=pop();push(T.b2i(T.cmp('eq',x,T.c(op===0x45?32:64,0n))));continue}
+      if(op===0x5A)h.index(); /* the check of an index is the only thing that is compiled to this */
       if(op>=0x46&&op<=0x4F||op>=0x51&&op<=0x5A){y=pop();x=pop();push(T.b2i(T.cmp(_PV_CMP[op<0x50?op-0x46:op-0x51],x,y)));continue}
       if(op>=0x6A&&op<=0x78||op>=0x7C&&op<=0x8A){
         const w=op<0x7C?32:64,o=_PV_BIN[op<0x7C?op-0x6A:op-0x7C];
@@ -12898,7 +12900,7 @@ function _pvFollow(m,T,h,fn,args,active){
         case 0x43:push(T.c(32,BigInt(new DataView(b.buffer,b.byteOffset+p,4).getUint32(0,true))));p+=4;break;
         case 0x44:push(T.c(64,new DataView(b.buffer,b.byteOffset+p,8).getBigUint64(0,true)));p+=8;break;
         default:
-          if(op>=0x28&&op<=0x35){leb();leb();pop();push(h.unknown({0x29:0x7E,0x2A:0x7D,0x2B:0x7C}[op]||(op>=0x30?0x7E:0x7F),{why:'memory',loc:here()}));break}
+          if(op>=0x28&&op<=0x35){leb();const o=leb(),from=pop(),k=op===0x28||op===0x2D?h.desc(from,o):null;push(k!==null?k:h.unknown({0x29:0x7E,0x2A:0x7D,0x2B:0x7C}[op]||(op>=0x30?0x7E:0x7F),{why:'memory',loc:here()}));break}
           if(op>=0x36&&op<=0x3E){leb();leb();pop();pop();break}
           throw _pvWhy('wasm '+op.toString(16)+' is not known here',here());
       }
@@ -12985,6 +12987,7 @@ async function _pvOne(p,t,f,o){
     }
   }
 }
+var _PV_OUT='outside the region',_PV_ICE='the region is frozen';
 async function _pvTry(p,t,f,o,trust,guess){
   const T=_pvTerms(),ask=async c=>{
     const a=await T.check([c],o);
@@ -12995,12 +12998,16 @@ async function _pvTry(p,t,f,o,trust,guess){
   const W=t=>t===0x7E||t===0x7C?64:32;
   const unknown=(type,why)=>{const v=T.v('u'+fresh++,W(type));blurs.set(v,why);return v};
   const once=(key,make)=>{if(!same.has(key))same.set(key,make());return same.get(key)};
+  const records=new Map();let indexes=0; /* address of a region's record → its length, -1 = any */
   const params=type.params.map((w,i)=>{
     const q=f.params[i];
     if(q.type==='int')return T.v('p'+i,64);
     if(q.type==='bool')return T.b2i(T.bv('p'+i));
-    return unknown(w,{why:q.type==='num'?'num':'param',name:q.name,type:q.type});
+    const v=unknown(w,{why:q.type==='num'?'num':'param',name:q.name,type:q.type});
+    if(/^region</.test(q.type))records.set(v,-1);
+    return v;
   });
+  for(const g of p.regions)records.set(T.c(32,BigInt(g.desc)),g.length);
   const place=(k,at)=>{
     let best=null;
     for(const [a,b,e] of p.r.functions[k].places||[])if(a<=at&&at<b&&(!best||b-a<best[1]-best[0]))best=[a,b,e];
@@ -13010,6 +13017,10 @@ async function _pvTry(p,t,f,o,trust,guess){
   const tries=[];
   const h={
     trust,guess,
+    index:()=>{indexes++},
+    // A length never changes while a program runs, and nothing is frozen where no freeze is written.
+    desc:(a,o)=>!records.has(a)?null:o===8&&!p.freezes?T.c(32,0n):o!==4?null:
+      records.get(a)>=0?T.c(32,BigInt(records.get(a))):once('length'+T.id(a),()=>unknown(0x7F,{why:'length'})),
     guessed:(g,c,pc)=>{if(!T.isFalse(pc))tries.push({g,c,pc})},
     calm:i=>/^__throw|^__regionFail$/.test(i.name)||i.mod==='std'&&/^(abs|min|max)$/.test(i.name)||i.mod==='std'&&_PV_PURE.test(i.name)||_PV_QUIET.test(i.name),
     loc:(k,at)=>{const e=place(k,at-(p.skip||0));return e?Object.assign({e},e.loc):null},
@@ -13033,7 +13044,7 @@ async function _pvTry(p,t,f,o,trust,guess){
       if(from&&at.loc&&/\$js(\(\))?$/.test(_pvName(at.loc.e)))at=from; /* the js behind import fn f: what counts is the call of f */
       const name=i.name,loc=at&&at.loc,out=i.type.results[0];
       if(/^__throw/.test(name)||name==='__regionFail'){
-        if(name==='__regionFail')h.stop('outside the region',st.pc,loc);
+        if(name==='__regionFail')h.stop(T.val(as[0])===2n?_PV_ICE:_PV_OUT,st.pc,loc);
         st.pc=T.ff;return null;
       }
       if(/^__try/.test(name))throw _pvWhy('it uses try',loc);
@@ -13123,8 +13134,10 @@ async function _pvTry(p,t,f,o,trust,guess){
     const a=await ask(s.pc);
     if(a.answer==='unsat')continue;
     const sure=a.answer==='sat'&&!T.vars(s.pc).some(v=>blurs.has(v));
+    if(s.what===_PV_OUT)indexes=0;
     res.stops.push({what:s.what,loc:s.loc,sure,args:sure&&plain?args(a.model):null});
   }
+  res.inside=indexes>0&&[...trust.keys()].every(k=>p.r.functions[k].node.fromJs); /* what isn't followed isn't known */
   return res;
 }
 function _pvText(x){
@@ -13142,7 +13155,8 @@ function _promiseProve(source,o){
   const t=_promiseTest(source);let r;
   _clauseProve=[];const claims=_clauseProve;
   try{r=compile(source,'wasm32')}catch(e){t.done();throw e}finally{_clauseProve=null}
-  const p={r,m:_pvRead(r.wasm),claims};
+  const p={r,m:_pvRead(r.wasm),claims,regions:r.imports.regionMeta?JSON.parse(r.imports.regionMeta).regions:[],freezes:false};
+  (function see(x){if(!x||typeof x!=='object'||p.freezes)return;if(x.type==='RegionOp'&&x.op==='freeze'){p.freezes=true;return}for(const k in x)if(k!=='loc')see(x[k])})(r.ast.body);
   for(const f of r.ast.body)if(f.clauses)f.test=t.fns.find(x=>x.name===f.name);
   return{t:t.t,fns:r.ast.body.filter(f=>f.type==='FunctionDecl'&&f.clauses),done:t.done,one:async f=>{
     const stop=new AbortController();t.t.stop=()=>stop.abort();
@@ -13152,6 +13166,7 @@ function _promiseProve(source,o){
       if(q.args)return Object.assign(x,{state:'broken',args:q.args},w);
       if(q.ok)y.text+=' Tested with '+q.ok+' input'+(q.ok>1?'s':'')+': kept.';
     }
+    if(x.inside&&x.state!=='broken')y.text+=' Every index is inside its region.';
     for(const i of x.idle||[])y.text+=' ensures '+i.c.text+' ('+_pvAt(i.c.loc)+') '+i.why+'.';
     return y;
   }};
