@@ -125,11 +125,35 @@ const ANSWERS = [
   ["stored: only if not c", "region a: int[10]\nfn g(c: bool) int ensures result == 1 { a[1] = 7\n if (c) { } else { a[1] = 1 }\n return a[1] }", /^✗ g\(true\) — g broke its promise/],
   ["stored: lost in a loop", "region a: int[10]\nfn g(n: int) int ensures result == 2 { a[0] = 2\n for (let i = 0; i < n; i++) { a[0] = i + i }\n return a[0] }", /^✗ g\(\d+\) — g broke its promise/],
   ["stored: regions of other sizes", "region sb: i16[16]\nregion a: int[10]\nfn g(i: int) int requires i >= 0 && i < 16 ensures result == 5 { a[2] = 5\n sb[i] = 1\n return a[2] }", /^✓ g — proved/],
+  ["num: half of it", "fn half(a: num) num requires a >= 0.0 ensures result <= a && result >= 0.0 { return a / 2.0 }", /^✓ half — proved: it keeps its promises for every input/],
+  ["num: clamp", "fn cl(x: num) num requires x == x ensures result >= 0.0 && result <= 1.0 { return clamp(x, 0.0, 1.0) }", /^✓ cl — proved: it keeps its promises for every input/],
+  ["num: clamp by hand", "fn byhand(x: num) num ensures result >= 0.0 && result <= 1.0 { if (x > 1.0) { return 1.0 }\n if (x > 0.0) { return x }\n return 0.0 }", /^✓ byhand — proved: it keeps its promises for every input/],
+  ["num: plus 5", "fn ten(x: num) num requires x >= 0.0 && x <= 10.0 ensures result <= 15.0 && result >= 5.0 { return x + 5.0 }", /^✓ ten — proved: it keeps its promises for every input/],
+  ["num: a square", "fn sq(x: num) num requires x == x ensures result >= 0.0 { return x * x }", /^✓ sq — proved: it keeps its promises for every input/],
+  ["num: two sides", "fn area(w: num, h: num) num requires w >= 0.0 && w <= 100.0 && h >= 0.0 && h <= 50.0 ensures result <= 5000.0 && result >= 0.0 { return w * h }", /^✓ area — proved: it keeps its promises for every input/],
+  ["num: floor of less than 10", "fn fl2(x: num) int requires x >= 0.0 && x < 10.0 ensures result <= 9 { return floor(x) }", /^✓ fl2 — proved: it keeps its promises for every input/],
+  ["num: a part of the whole", "fn pct(a: int, b: int) num requires a >= 0 && b > 0 && a <= b ensures result >= 0.0 && result <= 1.0 { return a / b }", /^✓ pct — proved: it keeps its promises for every input/],
+  ["num: sqrt", "fn root(x: num) num requires x >= 0.0 && x <= 100.0 ensures result <= 10.0 { return sqrt(x) }", /^✓ root — proved: it keeps its promises for every input/],
+  ["num: random", "fn rnd() num ensures result >= 0.0 && result < 1.0 { return random() }", /^✓ rnd — proved: it keeps its promises for every input/],
+  ["num: a dice", "fn dice() int ensures result >= 1 && result <= 7 { return floor(random() * 6.0) + 1 }", /^✓ dice — proved: it keeps its promises for every input/],
+  ["num: minus", "fn neg(x: num) num requires x > 0.0 ensures result < 0.0 { return -x }", /^✓ neg — proved: it keeps its promises for every input/],
+  ["num: the other way round", "fn tri(a: num) num ensures result == a * 3.0 || a != a { return 3.0 * a }", /^✓ tri — proved: it keeps its promises for every input/],
+  ["num: 0.1 + 0.2 is not 0.3", "fn point() num ensures result != 0.3 { return 0.1 + 0.2 }", /^✓ point — proved: it keeps its promises for every input/],
+  ["num: stays on the screen", "fn bounce(x: num, v: num) num requires x >= 0.0 && x <= 300.0 && v >= -5.0 && v <= 5.0 ensures result >= 0.0 && result <= 300.0 { let n = x + v\n if (n < 0.0) { return 0.0 }\n if (n > 300.0) { return 300.0 }\n return n }", /^✓ bounce — proved: it keeps its promises for every input/],
+  ["num: lerp", "fn lo(x: num) num requires x >= 0.0 && x <= 1.0 ensures result >= 2.0 && result <= 4.0 { return lerp(2.0, 4.0, x) }", /^✓ lo — proved: it keeps its promises for every input/],
+  ["num: the middle of two", "fn avg(a: num, b: num) num requires a >= 0.0 && b >= 0.0 && a <= 10.0 && b <= 10.0 ensures result <= 10.0 && result >= 0.0 { return (a + b) / 2.0 }", /^✓ avg — proved: it keeps its promises for every input/],
+  ["num: clamp of nan", "fn cln(x: num) num ensures result >= 0.0 && result <= 1.0 { return clamp(x, 0.0, 1.0) }", /^✗ cln\(NaN\) — cln broke its promise/],
+  ["num: just not less", "fn ten2(x: num) num requires x >= 0.0 && x <= 10.0 ensures result < 15.0 { return x + 5.0 }", /^✗ ten2\(10\) — ten2 broke its promise/],
+  ["num: a square of nan", "fn sqn(x: num) num ensures result >= 0.0 { return x * x }", /^✗ sqn\(NaN\) — /],
+  ["num: too large to add 1", "fn inc(x: num) num requires x >= 0.0 ensures result > x { return x + 1.0 }", /^✗ inc\(\d.*e\+\d+\) — inc broke its promise/],
+  ["num: infinity", "fn sub(a: num, b: num) num requires a >= b ensures result >= 0.0 { return a - b }", /^✗ sub\(-?Infinity, -?Infinity\) — /],
+  ["num: floor can stop", "fn g(x: num) int ensures result == floor(x) { return floor(x) }", /^✓ g — proved: .* It can stop: this num does not fit an int \(line 1\), like g\(.*\)\./],
+  ["num: needs the exact digits", "fn g(x: num) num requires x >= 0.0 && x <= 10.0 ensures result >= 0.0 { return x * x - x * x }", /^\? g — unproven: a calculation with nums here can't be followed exactly \(line 1\), for result >= 0\.0\. It is checked while it runs\. Tested with \d+ inputs: kept/],
   ['js decides', 'import fn roll() int from "js"\nfn g() int ensures result >= 0 { return roll() }', /^\? g — unprovable: it depends on what roll\(\) gives back \(line 2\)\. It is checked while it runs\.$/],
   ['js that changes nothing', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.max(x % 100, 0)\n return r }', /^\? g — unprovable: it depends on what Math\.max\(\) gives back \(line 1\)/],
   ['js breaks it', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.min(x, 5)\n return r }', /^✗ g\(-1\) — /],
   ['random', 'fn g() int ensures result >= 1 && result <= 6 { return randInt(1, 6) }', /^\? g — unprovable: .*randInt\(\)/],
-  ['nums', 'fn g(a: num) num requires a >= 0.0 ensures result <= a { return a / 2.0 }', /^\? g — unproven: it needs nums, which can't be proved yet/],
+  ['nums', 'fn g(a: num) num requires a >= 0.0 ensures result <= a { return a / 2.0 }', /^✓ g — proved/],
   ['a num that breaks it', 'fn g(a: num) num ensures result >= 0.0 { return a }', /^✗ g\(-\S+\) — /],
   ['known nums', 'fn g(a: int) int ensures result == 3 { return floor(7.0 / 2.0) }', /^[✓?] g/],
   ['a variable outside', 'mut total = 0\nfn g(n: int) requires n > 0 ensures total > 0 { total = total + n }', /^[?✗] g/],
@@ -319,6 +343,63 @@ fn m4(a: int, b: int) int { let t: bool = a > b
     report('page: marks', /^✓✗\.+$/.test(out.marks) && /broke its promise/.test(out.title) && /^\.+$/.test(out.gone) && /^\.+$/.test(out.main) && /^\.✓\.*$/.test(out.lib), JSON.stringify([out.marks, out.title, out.gone, out.main, out.lib]));
     report('page: stop', out.ms < 2000 && /Ended before all were proved/.test(out.stopped) && out.now === null && out.n === 1, JSON.stringify(out));
   };
+  // Every fact about nums that the solver may use, tried with real numbers. One that is ever false makes false proofs.
+  const nums = async () => {
+    const page = await open();
+    const r = await page.evaluate(() => {
+      let s = 12345; const R = n => { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return (s >> 8) % n; }, pick = a => a[R(a.length)];
+      const F = [0, -0, 1, -1, 0.5, -0.5, 2, 3, -3, 0.1, 0.2, 10, 100, -100, 1e-9, 1e9, 1e300, -1e300, 5e-324, -5e-324, 1.7976931348623157e308, -1.7976931348623157e308, Infinity, -Infinity, NaN, 2 ** 53, 2 ** 53 + 2, 2 ** 63, -(2 ** 63), 2 ** 62, 0.9999999999999999, 1.0000000000000002, 9.999999999999998, 4.5, 2.5, -2.5];
+      const any = () => { const k = R(10); return k < 6 ? pick(F) : k < 8 ? (R(2001) - 1000) / pick([1, 2, 3, 7, 10]) : _pvNum(64, (BigInt(R(1 << 22)) << 42n) ^ (BigInt(R(1 << 22)) << 21n) ^ BigInt(R(1 << 22))); };
+      const int = () => { const k = R(4); return k === 0 ? pick([0n, 1n, -1n, 2n ** 63n - 1n, -(2n ** 63n), -(2n ** 63n) + 5n, -(2n ** 63n) + 9n, 2n ** 53n + 1n, -(2n ** 53n) - 1n, 2n ** 62n, 2n ** 62n + 1n]) : k === 1 ? BigInt(R(200) - 100) : BigInt.asIntN(64, (BigInt(R(1 << 22)) << 42n) ^ (BigInt(R(1 << 22)) << 21n) ^ BigInt(R(1 << 22))); };
+      const bits = v => BigInt.asIntN(64, _pvBits(64, v)), toInt = f => x => { const v = f(x); if (v !== v || v < -(2 ** 63) || v >= 2 ** 63) throw 0; return BigInt(v); };
+      const sat = x => _pvConv('sat6', _pvBits(64, x));
+      const two = { add: (a, b) => a + b, sub: (a, b) => a - b, mul: (a, b) => a * b, div: (a, b) => a / b, min: Math.min, max: Math.max };
+      const one = { abs: Math.abs, neg: a => -a, sqrt: Math.sqrt, floor: Math.floor, ceil: Math.ceil, trunc: Math.trunc, nearest: v => _pvNum(64, _pvFloat('nearest', 64, [_pvBits(64, v)])) };
+      const to = { floor: toInt(Math.floor), ceil: toInt(Math.ceil), round: toInt(Math.round), sign: toInt(Math.sign), sat };
+      const cmp = { eq: (a, b) => a === b, ne: (a, b) => a !== b, lt: (a, b) => a < b, gt: (a, b) => a > b, le: (a, b) => a <= b, ge: (a, b) => a >= b };
+      const out = { programs: 0, facts: 0, bad: [], used: {} }, T0 = performance.now();
+      while (performance.now() - T0 < 20000 && out.bad.length < 4) {
+        const T = _pvTerms(), same = new Map(), unknown = (() => { let n = 0; return () => T.v('u' + n++, 64); })();
+        const once = (k, f) => { if (!same.has(k)) same.set(k, f()); return same.get(k); };
+        const N = _pvNums(T, unknown, once), nums = [], ints = [], steps = [], asked = [];
+        // a program: a few inputs, constants and steps on them. calc(env) works it out with real numbers
+        for (let i = 0; i < 3; i++) nums.push({ t: T.v('p' + i, 64), f: e => e.p[i] });
+        for (let i = 0; i < 2; i++) ints.push({ t: T.v('i' + i, 64), f: e => e.i[i] });
+        for (let i = 0; i < 3; i++) { const v = pick(F); nums.push({ t: T.c(64, bits(v)), f: () => v, k: 1 }); }
+        for (let i = 0; i < 6; i++) {
+          const k = R(12), a = pick(nums), b = pick(nums);
+          let x;
+          if (k < 6) { const op = pick(Object.keys(two)); if (a.k && b.k) continue; x = { op, t: N.float(op, [a.t, b.t]), f: e => two[op](a.f(e), b.f(e)) }; }
+          else if (k < 8) { const op = pick(Object.keys(one)); if (a.k) continue; x = { op, t: N.float(op, [a.t]), f: e => one[op](a.f(e)) }; }
+          else if (k < 10) { const op = pick(Object.keys(to)); if (a.k) continue; x = { op: 'to ' + op, int: 1, t: N.to(op, a.t), f: e => to[op](a.f(e)) }; }
+          else { const n = pick(ints); x = { op: 'from', t: N.from(n.t), f: e => Number(n.f(e)) }; }
+          out.used[x.op] = (out.used[x.op] || 0) + 1; (x.int ? ints : nums).push(x); steps.push(x);
+          const c = pick(Object.keys(cmp)), d = pick(nums); asked.push({ c, t: N.cmp(c, x.int ? a.t : x.t, d.t), f: e => cmp[c](x.int ? a.f(e) : x.f(e), d.f(e)) });
+        }
+        const facts = N.facts(steps.map(x => x.int ? T.cmp('eq', x.t, T.c(64, 77n)) : T.cmp('eq', x.t, T.c(64, 77n)))); out.programs++;
+        for (let n = 0; n < 40; n++) {
+          const e = { p: [any(), any(), any()], i: [int(), int()] }, model = new Map(); e.p[1] = R(4) ? e.p[1] : e.p[0]; if (!R(5)) e.p[1] = e.p[0] + (R(2) ? Number.EPSILON : 1); if (!R(4)) e.i[1] = e.i[0] + BigInt(R(5));
+          e.i[1] = BigInt.asIntN(64, e.i[1]);
+          let stops = false;
+          const put = (t, v) => { if (t.op === 'var') model.set(t.k, v); };
+          e.p.forEach((v, i) => model.set('p' + i, bits(v))); e.i.forEach((v, i) => model.set('i' + i, v));
+          try { for (const x of steps) { const v = x.f(e); put(x.t, x.int ? v : bits(v)); } } catch (q) { if (q !== 0) throw q; stops = true; }
+          for (const m of N.made) if (!model.has(m.z.k) && N.ONE[m.name]) model.set(m.z.k, bits(N.ONE[m.name](_pvNum(64, BigInt.asUintN(64, T.valueOf(m.as[0], model))))));
+          if (stops) continue; /* floor(nan) and the like stop the program: nothing comes after it */
+          const show = () => JSON.stringify({ p: e.p.map(v => Object.is(v, -0) ? '-0' : String(v)), i: e.i.map(String), steps: steps.map(x => x.op + ' ' + x.f(e)) });
+          // values that are not an unknown but worked out from others have to be right too
+          for (const x of steps) if (x.t.op !== 'var') { const got = T.valueOf(x.t, model), w = x.f(e), g = _pvNum(64, BigInt.asUintN(64, got)); if (x.int ? got !== w : !(Object.is(g, w) || g !== g && w !== w)) out.bad.push('value of ' + x.op + ': ' + g + ' ' + show()); }
+          for (const q of asked) if (T.holds(q.t, model) !== q.f(e)) out.bad.push('cmp ' + q.c + ' ' + show());
+          // an unknown zero may be 0 or -0
+          facts.forEach((f, k) => { out.facts++; if (!T.holds(f, model)) out.bad.push('fact ' + k + ' of ' + facts.length + ' ' + show()); });
+          if (out.bad.length > 3) break;
+        }
+      }
+      return out;
+    });
+    report('nums: every fact holds', !r.bad.length && r.facts > 100000 && Object.keys(r.used).length === 19, JSON.stringify(r).replace(/\\n/g, '\n').slice(0, 3000));
+    if (!r.bad.length) console.log('      ' + r.facts + ' facts tried in ' + r.programs + ' programs');
+  };
   // The solver gives up: at its first question, at its second, … Then nothing that is false may be called proved.
   const givesUp = async () => {
     const page = await open();
@@ -334,7 +415,7 @@ fn m4(a: int, b: int) int { let t: bool = a > b
     }, 'fn a(n: int) int ensures result < 5000 { let i = 0\n while (i < n) { i++ }\n return i }\nfn b(n: int) int ensures result != 1234 { let i = 0\n while (i < n) invariant i >= 0 { i = i + 2 }\n return i }');
     report('gives up', !r.length, r.join('\n'));
   };
-  await Promise.all([answers().then(faults), on('gives up') && givesUp(), (async () => { if (on('operators')) await operators(); if (on('page')) await ui(); })(), on('known') && known(1, 900), on('known') && known(4242, 900)]);
+  await Promise.all([answers().then(faults), on('gives up') && givesUp(), on('nums: every') && nums(), (async () => { if (on('operators')) await operators(); if (on('page')) await ui(); })(), on('known') && known(1, 900), on('known') && known(4242, 900)]);
   await browser.close();
   console.log('\n' + passed + '/' + (passed + failed) + ' prove tests passed');
   process.exit(failed ? 1 : 0);

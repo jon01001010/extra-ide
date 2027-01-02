@@ -257,8 +257,14 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       help say it, and functions that call themselves are proved by their own promise.
   [x] multiplying or dividing two unknown ints. why: too many 64-bit cases. do: the time
       limit, then unproven, "ran out of time". jan 1, with a test.
-  [ ] num. why: decimals round, 0.1 + 0.2 is not 0.3, and nan is not equal to itself.
+  [x] num. why: decimals round, 0.1 + 0.2 is not 0.3, and nan is not equal to itself.
       do: tested first. then try the solver's floats on small functions, and measure.
+      jan 2. done another way: comparing, abs, min, max and the sign are exact. for + - *
+      / sqrt and rounding the solver gets facts that hold for every rounded result (if
+      x <= 10 then x + 5 <= 15). 3.7 million of them tried with real numbers, all true.
+      1693 random functions compared with real runs: 547 proved, none wrong. it finds
+      nan, infinity and "x + 1 > x is false for 8e217". still unproven: what needs the
+      exact digits, and nums that change in a loop.
   [ ] strings. do: tested first. then only length and equal, if that is worth it.
   [x] regions. why: the proof must follow memory, and two names can mean one
       place. do: first only prove that an index is inside, and show it. jan 2. it says
