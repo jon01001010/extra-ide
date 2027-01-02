@@ -216,6 +216,10 @@ Found by running step 1 on headers with clauses in them:
 
 **Lists.** `_pvLists`: each change is a node in `st.mem`, next to what is written to regions; `length` and `item` walk back through them. `same` says when two names can be one list: a new list is never an older one, two that came in may be the same. Outside is 0, writing there makes it longer, js rounds an index from 2^53 on. A list is taken to be shorter than 2^32 - 1. What isn't followed (js, a list from a variable outside) forgets all lists. A loop that only changes lists forgets lists and keeps regions, and the other way round (`forget`).
 
+**Run without proved checks.** `_pvIndexes(source)` follows every function that has index checks (`_pvOne` with `index:true`, also without promises) and asks of each check if it can fail. `_rgWithout` compiles once more and `_rgCheck` leaves out the names in `_rgProof.skip`. A check is named by function, code and place, and it is left out only when it was met in the code as often as it was written and none of those can fail. Not met means kept, and so does no answer, an async function, or anything that depends on a text, a list or what js gives back. `requires`, `ensures` and invariants stay in the code, because the proofs rely on them. Only the button does this, for one run. A program with `try` keeps every check: inside try an error is only written down.
+
+**What a proof takes as given about js:** it passes a bool as true or false, and a list that exists. It may do anything else: change variables, regions and lists whenever it runs. It also runs when an object of js becomes a text (`_pvLoud`). Imports are judged by module and name (`_pvOurs`), since a js function may be called like a helper of the page.
+
 **Calls.** A call is followed. Where that fails (it calls itself, or has an open loop) `trust` has it taken by its promise. An import with a promise always is: `import fn f(n: int) int from "js" ensures result > 0` becomes a function `f` that calls the import `f$js`. A plain import with a result type is made the same way since Jan 1, to turn the value into that type; `void` and `js` ones are left as they are. An `int` keeps a js object as a handle.
 
 - an import gives back any value of its type. `abs min max` on ints are described exactly. Imports in `_PV_PURE` give the same unknown for the same arguments. Imports that aren't in `_PV_QUIET` may change every variable outside the function.
@@ -228,6 +232,7 @@ Found by running step 1 on headers with clauses in them:
 node tests/run-facts.js              every fact on this page          (--write records new results)
 node tests/run-ensures.js            the work of EMIT-TODO.txt
 node tests/run-prove.js              the proofs, planted mistakes, random programs
+node tests/run-index.js              leaving out proved index checks, planted mistakes
 node tests/run-solver.js             the solver alone: random questions, every input tried
 node tests/run-bytes.js emit-ide-1_32.html 1bb7dcb     old programs give the same bytes
 ```

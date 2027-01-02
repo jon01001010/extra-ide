@@ -286,9 +286,21 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       two indexes above 2^53 that js rounds to one place, and fixed. still unproven: a
       promise about every item of a list, unless an invariant names the item. also fixed:
       the message of a broken promise froze the page when a list was billions long.
-  [ ] leaving out the check of a proved index, which makes loops faster. a wrong proof
+  [x] leaving out the check of a proved index, which makes loops faster. a wrong proof
       here touches wrong memory, so: last, off unless asked for, and only with every
       planted fault found.
+      jan 2. "run without proved checks" after a run, for that one run. six programs got
+      0 to 20 % faster. proving takes up to 30 seconds first. a program with try
+      keeps every check. 18 planted mistakes, all found. a second reader found 4 wrong
+      skips and, in "prove the promises", 7 ways to a wrong "proved": a struct that is
+      copied, js named like a helper of the page, toString of a js object, very long
+      texts. all fixed, each with a test.
+  [ ] texts longer than about 48 kb in one program run into the memory where calls of js
+      are put together, and into the regions: wrong texts, and a region that doesn't start
+      with 0. in every version, not only on this branch. nothing is called proved there.
+      do: put regions and that memory after the texts, same bytes for shorter ones.
+  [ ] an error that nobody catches, inside try, leaves the page thinking it is still in
+      try. a function that js then calls itself goes on after an error. do: start clean.
   [x] useless promises. why: the page can't know what was meant. do: warn when a promise
       is always true whatever the body does (ensures true), or never says result.
       jan 1. prove the promises names them: one that holds for every result there could
