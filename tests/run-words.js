@@ -1,4 +1,4 @@
-// The newer words of the language: const, a ? b : c, enum, switch. What they do, and the one clear line a mistake gives.
+// The newer words of the language: const, a ? b : c, enum, switch, `text ${x}`. What they do, and the one clear line a mistake gives.
 //   node tests/run-words.js [file.html] [part of a test's name]
 const { chromium } = require('playwright'), path = require('path');
 const FILE = path.resolve(process.argv[2] || path.join(__dirname, '../emit-ide-1_32.html')), ONLY = process.argv[3] || '';
@@ -152,6 +152,35 @@ const CASES = [
   ['switch: no :', g('switch (x) { case 1 return 1 }\n return 2'), /Expected : after the case on line 2/],
   ['switch: something before the first case', g('switch (x) { case: return 1 }\n return 2'), /^2:/],
   ['switch: not closed', g('switch (x) { case 1: return 1\n').slice(0, -2), /not closed|Unexpected/],
+  ['text: values in it', g('return `x is ${x}!`', 'str'), 'x is 1! x is 0! x is -3!', V],
+  ['text: no values', f('return `a "b" \'c\'`', 'str'), `a "b" 'c'`],
+  ['text: empty', f('return `` == "" && `${""}` == `` ? 1 : 2'), '1'],
+  ['text: only values', g('return `${x}${x + 1}`', 'str'), '12 01 -3-2', V],
+  ['text: every kind of value', f('let o = {a: 1.5, b: null}\n return `${7 / 2} ${true} ${"s"} ${o.a} ${o.b} ${[1, 2]} ${4.0}`', 'str'), '3.5 true s 1.5  1,2 4'],
+  ['text: a text that may be null', g('let s = x > 0 ? "a" : null\n return `<${s}>`', 'str'), '<a> <> <>', V],
+  ['text: in a text', g('return `a${x > 0 ? `b${x}c` : "`"}d`', 'str'), 'ab1cd a`d a`d', V],
+  ['text: braces and quotes in a value', f('return `${{a: {b: 5}}.a.b} ${"}"} ${[1, 2][1]}`', 'str'), '5 } 2'],
+  ['text: several lines', f('return `a\n  b${1}\nc`', 'str'), 'a\n  b1\nc'],
+  ['text: marks that mean something', f('return `\\`\\${x} $5 $ {} \\n\\t\\\\ //no /*no*/`', 'str'), '`${x} $5 $ {} \n\t\\ //no /*no*/'],
+  ['text: a comment in a value', f('return `${1 /* } */ + 2}`', 'str'), '3'],
+  ['text: joined, compared, measured', f('let s = `a${1}` + `b`\n return s == "a1b" ? `${s}`.length : 0'), '3'],
+  ['text: as an argument', f('return h(`k${2}`)', 'str').replace('export', 'fn h(s: str) str { return s + s }\nexport'), 'k2k2'],
+  ['text: in a list, an object and a switch', f('let l = [`a${1}`, "b"]\n let o = {k: `v${2}`}\n switch (`${l[0]}`) { case `a1`: return o.k }\n return ""', 'str'), 'v2'],
+  ['text: names in any case', f('let Score = 4\n return `SCORE ${SCORE} ${score > 3 ? `${sCORE}` : ""}`', 'str'), 'SCORE 4 4'],
+  ['text: a name after it', f('let A = `{${1}`\n let b = a.LENGTH\n return a', 'str'), '{1'],
+  ['text: at the top', 'let T = `a${1 + 1}`\n' + f('return T', 'str'), 'a2'],
+  ['text: a line that looks like a block', f('return `\nsprite Hero:\n  x\nthing a: box\n`.length'), '31'],
+  ['text: the same, in a text in a text', f('return `${`\n\nmap b:\n`}`.length'), '9'],
+  ['text: an enum in it', E + f('return `${Color.Blue}`', 'str'), '2'],
+  ['text: on a line of its own after a name', f('let a = 1\n `x`\n return a'), '1'],
+  ['text: in a promise', 'fn h(k: int) str ensures result != `x${9}` { return `x${k}` }\n' + f('return h(4)', 'str'), 'x4'],
+  ['text: awkward letters', f('return `é${1}😀`', 'str'), 'é1😀'],
+  ['text: never ends', f('return `abc', 'str'), /^This text never ends — close it with ` at 1:28$/],
+  ['text: a value never ends', f('return `abc${1`', 'str'), /never ends/],
+  ['text: an empty value', f('return `abc${}`', 'str'), /^1:\d+: \$\{ \} is empty/],
+  ['text: two values in one', f('return `abc${1 2}`', 'str'), /^1:\d+: Expected \} after the value in the text, got "2"/],
+  ['text: a call that returns nothing', 'fn h() { }\n' + f('return `${h()}`', 'str'), /^2:\d+: This call returns nothing, so it can't be put in a text/],
+  ['text: for an int', f('let n: int = `5`\n return n'), /str/],
 ];
 // several files: [name, {file: text}, what main's f() gives, or a pattern]
 const FILES = [
@@ -206,6 +235,8 @@ const FILES = [
     ['enum: suggests its names', E + 'export fn run() { let c = Color.', /^Red,Green,Blue$/],
     ['enum: suggests the rest of a name', E + 'export fn run() { let c = Color.g', /^Green$/],
     ['enum: suggests the enum', E + 'export fn run() {\n let c = Colo', /(^|,)Color(,|$)/],
+    ['text: suggests in a value', E + 'export fn run() {\n let c = `a ${Color.', /^Red,Green,Blue$/],
+    ['text: suggests nothing in text', E + 'export fn run() {\n let c = `a Color.', /^$/],
     ['enum: suggests the block', 'enu', /(^|,)enum(,|$)/],
   ];
   for (const [n, src, want] of AC) if (n.includes(ONLY)) {
@@ -213,6 +244,8 @@ const FILES = [
     report(n, '! ' + got, want);
   }
   if ('enum: coloured'.includes(ONLY)) report('enum: coloured', await page.evaluate(() => { const d = document.createElement('div'); ed.value = 'enum C { A }'; ed.dispatchEvent(new Event('input')); return String(/<span class="kw">enum<\/span>/.test(document.body.innerHTML)) }), 'true');
+  // colours: each piece of text, and code between
+  if ('text: coloured'.includes(ONLY)) report('text: coloured', await page.evaluate(() => { ed.value = 'let a = `x ${f({a: 1}, "}")} y` + 1'; ed.dispatchEvent(new Event('input')); return [...document.querySelectorAll('.str')].map(x => x.textContent).filter(x => /[`}]/.test(x)).join('|') }), '`x ${|"}"|} y`');
   await browser.close();
   console.log(`\n${passed}/${passed + failed} word tests passed`); process.exit(failed ? 1 : 0);
 })();

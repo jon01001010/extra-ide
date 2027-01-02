@@ -402,6 +402,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>mut y = 0</code> &mdash; mutable variable (top-level becomes a global, persisting between calls)</p>
 <p><code>enum Color { Red, Green, Blue = 9 }</code> &mdash; names for whole numbers (0, 1, 9), used as <code>Color.Red</code>; <code>Color</code> can be a type too: <code>fn paint(c: Color) { }</code>. It may have the name of a variable in another case: <code>let color = Color.Red</code></p>
 <p>A top-level variable may start with any value: <code>let prices = [0, 0, 0]</code>, <code>mut best = load()</code> &mdash; see <em>Top-level values</em> below.</p>
+<p><code>`score ${n}, ${n &gt; 9 ? "great" : "ok"}`</code> &mdash; text with values in it, between backticks; it may run over several lines, and null is empty</p>
 <p><code>fn add(a: int, b: int) int { return a + b }</code> &mdash; function</p>
 <p><code>export fn run() { }</code> &mdash; exported to JS, called by Run button</p>
 <p><code>if (x &gt; 0) { } else { }</code> &mdash; conditionals</p>
@@ -792,7 +793,7 @@ const TT={INTEGER:'INTEGER',FLOAT:'FLOAT',STRING:'STRING',BOOLEAN:'BOOLEAN',NULL
 const KW=new Set(['fn','let','mut','const','return','if','else','while','for','class','interface','implements','new','this','export','import','from','as','break','continue','use']);
 const TY=new Set(['i32','i64','f32','f64','bool','void','int','num','str','js']);
 class Token{constructor(t,v,l,c){this.type=t;this.value=v;this.line=l;this.col=c}toString(){return this.type+'('+this.value+') @'+this.line+':'+this.col}}
-class Lexer{constructor(s){this.s=s;this.p=0;this.line=1;this.col=1;this.tokens=[]}peek(){return this.p<this.s.length?this.s[this.p]:'\0'}adv(){const c=this.s[this.p++];if(c==='\n'){this.line++;this.col=1}else this.col++;return c}la(n=1){return this.p+n<this.s.length?this.s[this.p+n]:'\0'}skip(){while(this.p<this.s.length){const c=this.peek();if(' \t\r\n'.includes(c)){this.adv();continue}if(c==='/'&&this.la()==='/'){while(this.p<this.s.length&&this.peek()!=='\n')this.adv();continue}if(c==='/'&&this.la()==='*'){const cl=this.line,cc=this.col;this.adv();this.adv();let end=false;while(this.p<this.s.length){if(this.peek()==='*'&&this.la()==='/'){this.adv();this.adv();end=true;break}this.adv()}if(!end)throw new Error('This comment never ends — close it with */ at '+cl+':'+cc);continue}break}}num(){const sl=this.line,sc=this.col;let n='',f=false;if(this.peek()==='0'&&'xX'.includes(this.la())){n+=this.adv();n+=this.adv();while(/[0-9a-fA-F_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}return new Token(TT.INTEGER,n,sl,sc)}while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}if(this.peek()==='.'&&/[0-9]/.test(this.la())){f=true;n+=this.adv();while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}}if('eE'.includes(this.peek())){f=true;n+=this.adv();if('+-'.includes(this.peek()))n+=this.adv();while(/[0-9]/.test(this.peek()))n+=this.adv()}return new Token(f?TT.FLOAT:TT.INTEGER,n,sl,sc)}str(){const sl=this.line,sc=this.col,q=this.adv();let s='';while(this.p<this.s.length&&this.peek()!==q){if(this.peek()==='\\'){this.adv();const e=this.adv();s+=({n:'\n',t:'\t',r:'\r','\\':'\\','0':'\0'}[e]||e)}else s+=this.adv()}if(this.p<this.s.length)this.adv();else throw new Error('This string never ends — close it with '+q+' at '+sl+':'+sc);return new Token(TT.STRING,s,sl,sc)}id(){const sl=this.line,sc=this.col;let i='';while(/[a-zA-Z0-9_]/.test(this.peek()))i+=this.adv();if(i==='true'||i==='false')return new Token(TT.BOOLEAN,i,sl,sc);if(i==='null')return new Token(TT.NULL,i,sl,sc);if(TY.has(i))return new Token(TT.TYPE,i,sl,sc);if(KW.has(i))return new Token(TT.KEYWORD,i,sl,sc);return new Token(TT.IDENTIFIER,i,sl,sc)}tokenize(){while(this.p<this.s.length){this.skip();if(this.p>=this.s.length)break;const c=this.peek(),sl=this.line,sc=this.col;if(/[0-9]/.test(c)){this.tokens.push(this.num());continue}if(c==='"'||c==="'"){this.tokens.push(this.str());continue}if(/[a-zA-Z_]/.test(c)){this.tokens.push(this.id());continue}const tw=c+this.la();const tm={'->':TT.ARROW,'==':TT.EQ,'!=':TT.NEQ,'<=':TT.LTE,'>=':TT.GTE,'&&':TT.AND,'||':TT.OR,'<<':TT.SHL,'>>':TT.SHR,'??':TT.NULLCOALESCE,'++':TT.PLUSPLUS,'--':TT.MINUSMINUS,'+=':TT.PLUSEQ,'-=':TT.MINUSEQ,'*=':TT.STAREQ,'/=':TT.SLASHEQ};if(tm[tw]){this.adv();this.adv();this.tokens.push(new Token(tm[tw],tw,sl,sc));continue}this.adv();const om={'+':TT.PLUS,'-':TT.MINUS,'*':TT.STAR,'/':TT.SLASH,'%':TT.PERCENT,'&':TT.AMP,'|':TT.PIPE,'^':TT.CARET,'~':TT.TILDE,'!':TT.NOT,'<':TT.LT,'>':TT.GT,'=':TT.ASSIGN,'?':TT.QUESTION,'.':TT.DOT,'(':TT.LPAREN,')':TT.RPAREN,'{':TT.LBRACE,'}':TT.RBRACE,'[':TT.LBRACKET,']':TT.RBRACKET,';':TT.SEMICOLON,':':TT.COLON,',':TT.COMMA};if(om[c])this.tokens.push(new Token(om[c],c,sl,sc));else throw new Error("Unexpected '"+c+"' at "+sl+":"+sc)}this.tokens.push(new Token(TT.EOF,'',this.line,this.col));return this.tokens}}
+class Lexer{constructor(s){this.s=s;this.p=0;this.line=1;this.col=1;this.tokens=[]}peek(){return this.p<this.s.length?this.s[this.p]:'\0'}adv(){const c=this.s[this.p++];if(c==='\n'){this.line++;this.col=1}else this.col++;return c}la(n=1){return this.p+n<this.s.length?this.s[this.p+n]:'\0'}skip(){while(this.p<this.s.length){const c=this.peek();if(' \t\r\n'.includes(c)){this.adv();continue}if(c==='/'&&this.la()==='/'){while(this.p<this.s.length&&this.peek()!=='\n')this.adv();continue}if(c==='/'&&this.la()==='*'){const cl=this.line,cc=this.col;this.adv();this.adv();let end=false;while(this.p<this.s.length){if(this.peek()==='*'&&this.la()==='/'){this.adv();this.adv();end=true;break}this.adv()}if(!end)throw new Error('This comment never ends — close it with */ at '+cl+':'+cc);continue}break}}num(){const sl=this.line,sc=this.col;let n='',f=false;if(this.peek()==='0'&&'xX'.includes(this.la())){n+=this.adv();n+=this.adv();while(/[0-9a-fA-F_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}return new Token(TT.INTEGER,n,sl,sc)}while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}if(this.peek()==='.'&&/[0-9]/.test(this.la())){f=true;n+=this.adv();while(/[0-9_]/.test(this.peek())){const c=this.adv();if(c!=='_')n+=c}}if('eE'.includes(this.peek())){f=true;n+=this.adv();if('+-'.includes(this.peek()))n+=this.adv();while(/[0-9]/.test(this.peek()))n+=this.adv()}return new Token(f?TT.FLOAT:TT.INTEGER,n,sl,sc)}str(){const sl=this.line,sc=this.col,q=this.adv();let s='';while(this.p<this.s.length&&this.peek()!==q){if(this.peek()==='\\'){this.adv();const e=this.adv();s+=({n:'\n',t:'\t',r:'\r','\\':'\\','0':'\0'}[e]||e)}else s+=this.adv()}if(this.p<this.s.length)this.adv();else throw new Error('This string never ends — close it with '+q+' at '+sl+':'+sc);return new Token(TT.STRING,s,sl,sc)}tpl(){/* `a ${x} b`: the text up to the next ${ (more) or to the end. See TEXT WITH VALUES */const sl=this.line,sc=this.col,start=this.adv()==='`';let s='',more=false;const T=this.tpls||(this.tpls=[]);if(!start)T.shift();for(;;){if(this.p>=this.s.length)throw new Error('This text never ends — close it with ` at '+sl+':'+sc);const c=this.adv();if(c==='`')break;if(c==='$'&&this.peek()==='{'){T.unshift({deep:0,at:this.line+':'+(this.col-1)});this.adv();more=true;break}if(c==='\\'){const e=this.adv();s+=({n:'\n',t:'\t',r:'\r','0':'\0','\n':''}[e]??e)}else if(c!=='\r')s+=c}const t=new Token('TEXT',s,sl,sc);t.start=start;t.more=more;return t}id(){const sl=this.line,sc=this.col;let i='';while(/[a-zA-Z0-9_]/.test(this.peek()))i+=this.adv();if(i==='true'||i==='false')return new Token(TT.BOOLEAN,i,sl,sc);if(i==='null')return new Token(TT.NULL,i,sl,sc);if(TY.has(i))return new Token(TT.TYPE,i,sl,sc);if(KW.has(i))return new Token(TT.KEYWORD,i,sl,sc);return new Token(TT.IDENTIFIER,i,sl,sc)}tokenize(){while(this.p<this.s.length){this.skip();if(this.p>=this.s.length)break;const c=this.peek(),sl=this.line,sc=this.col;if(/[0-9]/.test(c)){this.tokens.push(this.num());continue}if(c==='"'||c==="'"){this.tokens.push(this.str());continue}if(c==='`'||(c==='}'&&this.tpls&&this.tpls[0]&&!this.tpls[0].deep)){this.tokens.push(this.tpl());continue}if(this.tpls&&this.tpls[0])this.tpls[0].deep+=c==='{'?1:c==='}'?-1:0;if(/[a-zA-Z_]/.test(c)){this.tokens.push(this.id());continue}const tw=c+this.la();const tm={'->':TT.ARROW,'==':TT.EQ,'!=':TT.NEQ,'<=':TT.LTE,'>=':TT.GTE,'&&':TT.AND,'||':TT.OR,'<<':TT.SHL,'>>':TT.SHR,'??':TT.NULLCOALESCE,'++':TT.PLUSPLUS,'--':TT.MINUSMINUS,'+=':TT.PLUSEQ,'-=':TT.MINUSEQ,'*=':TT.STAREQ,'/=':TT.SLASHEQ};if(tm[tw]){this.adv();this.adv();this.tokens.push(new Token(tm[tw],tw,sl,sc));continue}this.adv();const om={'+':TT.PLUS,'-':TT.MINUS,'*':TT.STAR,'/':TT.SLASH,'%':TT.PERCENT,'&':TT.AMP,'|':TT.PIPE,'^':TT.CARET,'~':TT.TILDE,'!':TT.NOT,'<':TT.LT,'>':TT.GT,'=':TT.ASSIGN,'?':TT.QUESTION,'.':TT.DOT,'(':TT.LPAREN,')':TT.RPAREN,'{':TT.LBRACE,'}':TT.RBRACE,'[':TT.LBRACKET,']':TT.RBRACKET,';':TT.SEMICOLON,':':TT.COLON,',':TT.COMMA};if(om[c])this.tokens.push(new Token(om[c],c,sl,sc));else throw new Error("Unexpected '"+c+"' at "+sl+":"+sc)}if(this.tpls&&this.tpls[0])throw new Error('This ${ never ends — close it with } at '+this.tpls[0].at);this.tokens.push(new Token(TT.EOF,'',this.line,this.col));return this.tokens}}
 // `js` is a type word only where a type can stand (after `:`, `)` or `->`); anywhere else it stays an
 // ordinary identifier, so programs with a variable or library global called `js` keep compiling.
 (function(){
@@ -1180,6 +1181,11 @@ class TypeAnnotator {
             const ot=o.exprType;
             if(ot==='str') continue;
             if(ot==='js'||this.isI(ot)||this.isN(ot)||ot==='bool') this.conv(o,'str');
+            else if(e.text&&ot==='str?'){ /* `${s}` of a text that is null is empty, as with a js null */
+              const w=new BinaryExpr('??',o,new StringLiteral('',o.loc),o.loc||e.loc);w.right.exprType='str';w.exprType=this.orElse(w,'str?','str');
+              if(e.left===o)e.left=w;else e.right=w;
+            }
+            else if(e.text)this.fail('This '+(ot==='void'?'call returns nothing':'is '+ot)+", so it can't be put in a text",o.loc||e.loc);
             else this.fail("Can't add "+ot+" to a string with +",o.loc||e.loc);
           }
           e.strCat=true; this.need('__strCat'); t='str';
@@ -4728,11 +4734,11 @@ function _emitBlockAt(s,p,raw){
 // indented line (blank lines inside belong to it when an indented line follows; trailing blank lines do not).
 // Lines inside /* */ comments or strings are not looked at, and the lines of a block are not read as code.
 function _emitScanBlocks(src,kindWanted){
-  var lines=String(src).split('\n'),out=[],inC=false,inS=null;
+  var lines=String(src).split('\n'),out=[],inC=false,inS=null,tq=[]; /* tq: the open ${ of `texts`, with the { in them */
   var hdr=/^([A-Za-z_][A-Za-z0-9_]*)(?:[ \t]+([A-Za-z_][A-Za-z0-9_]*))?[ \t]*:/;
   for(var i=0;i<lines.length;i++){
     var L=lines[i];
-    if(!inC&&!inS){
+    if(!inC&&!inS&&!tq.length){
       var m=hdr.exec(L);
       var mk=m?m[1].toLowerCase():''; /* block kinds are case-insensitive: Sprite Hero: is a sprite block (kind reported in lower case) */
       if(m&&(_EMIT_BLOCK_KINDS[mk]||mk===kindWanted)&&(m[2]!==undefined||mk==='rules'||mk===kindWanted)){
@@ -4749,10 +4755,11 @@ function _emitScanBlocks(src,kindWanted){
     for(var c=0;c<L.length;c++){
       var ch=L[c];
       if(inC){if(ch==='*'&&L[c+1]==='/'){inC=false;c++}continue}
-      if(inS){if(ch==='\\'){c++;continue}if(ch===inS)inS=null;continue}
+      if(inS){if(ch==='\\'){c++;continue}if(ch===inS)inS=null;else if(inS==='`'&&ch==='$'&&L[c+1]==='{'){inS=null;tq.unshift(0);c++}continue}
+      if(tq.length&&(ch==='{'||ch==='}')){if(ch==='{')tq[0]++;else if(!tq[0]--){tq.shift();inS='`'}continue}
       if(ch==='/'&&L[c+1]==='/')break;
       if(ch==='/'&&L[c+1]==='*'){inC=true;c++;continue}
-      if(ch==='"'||ch==="'")inS=ch;
+      if(ch==='"'||ch==="'"||ch==='`')inS=ch;
     }
   }
   return out;
@@ -6316,7 +6323,13 @@ function hlCode(){
     }
     if(ch==='/'&&src[i+1]==='/'){var c='';while(i<len&&src[i]!=='\n')c+=src[i++];out+='<span class="cmt">'+escH(c)+'</span>';continue}
     if(ch==='/'&&src[i+1]==='*'){var c='/*';i+=2;while(i<len&&!(src[i]==='*'&&src[i+1]==='/')){c+=src[i++]}if(i<len){c+='*/';i+=2}out+='<span class="cmt">'+escH(c)+'</span>';continue}
-    if(ch==='"'||ch==="'"){var q=ch,s=q;i++;while(i<len&&src[i]!==q){if(src[i]==='\\'){s+=src[i++]}if(i<len)s+=src[i++]}if(i<len){s+=q;i++}out+='<span class="str">'+escH(s)+'</span>';continue}
+    if(ch==='`'||(ch==='}'&&tq&&tq.length&&!tq[0])){ /* `text ${code} text` */
+      var ts=ch,to=false;tq=tq||[];if(ch==='}')tq.shift();i++;
+      while(i<len&&!to){if(src[i]==='\\'){ts+=src[i++];if(i<len)ts+=src[i++];continue}if(src[i]==='`'){ts+=src[i++];break}if(src[i]==='$'&&src[i+1]==='{'){ts+='${';i+=2;to=true;tq.unshift(0)}else ts+=src[i++]}
+      out+='<span class="str">'+escH(ts)+'</span>';continue;
+    }
+    if(tq&&tq.length)tq[0]+=ch==='{'?1:ch==='}'?-1:0;
+    if(ch==='"'||ch==="'"){var tq,q=ch,s=q;i++;while(i<len&&src[i]!==q){if(src[i]==='\\'){s+=src[i++]}if(i<len)s+=src[i++]}if(i<len){s+=q;i++}out+='<span class="str">'+escH(s)+'</span>';continue}
     if((ch>='0'&&ch<='9')||(ch==='.'&&src[i+1]>='0'&&src[i+1]<='9')){var n='';if(ch==='0'&&(src[i+1]==='x'||src[i+1]==='X')){n+=src[i++]+src[i++];while(i<len&&/[0-9a-fA-F]/.test(src[i]))n+=src[i++]}else{while(i<len&&((src[i]>='0'&&src[i]<='9')||src[i]==='.'||src[i]==='e'||src[i]==='E'))n+=src[i++]}out+='<span class="num">'+n+'</span>';continue}
     if((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||ch==='_'){var w='';while(i<len&&((src[i]>='a'&&src[i]<='z')||(src[i]>='A'&&src[i]<='Z')||(src[i]>='0'&&src[i]<='9')||src[i]==='_'))w+=src[i++];var wl=w.toLowerCase();if(_emitKw.has(wl))out+='<span class="kw">'+w+'</span>';else if(_emitTy.has(wl))out+='<span class="ty">'+w+'</span>';else if(_emitBltHas(w))out+='<span class="blt">'+w+'</span>';else out+=w;continue}
     if(ch===','||ch==='.'||ch===';'||ch===':'||ch==='('||ch===')'||ch==='['||ch===']'){out+='<span class="dl">'+escH(ch)+'</span>';i++;continue}
@@ -9898,6 +9911,28 @@ class CondExpr extends Z{constructor(c,y,n,l){super('CondExpr',l);this.condition
   };
   G.norm=P.norm;
   G.exprResType=function(e){return e.type==='CondExpr'?e.kept:res0.apply(this,arguments)};
+})();
+// ═══ TEXT WITH VALUES ═══ `score ${x}` is "score " + (x): each value becomes text as + does it (EMIT-TODO.txt, 6)
+// The lexer gives TEXT tokens with the tokens of the values between them, so a value is ordinary code.
+(function(){
+  const S=Parser.prototype,prim0=S.parsePrimary;
+  S.parsePrimary=function(){
+    let t=this.cur();
+    if(t.type!=='TEXT')return prim0.apply(this,arguments);
+    if(!t.start)throw this.err('Expected a value before this }');
+    this.adv();
+    let e=new StringLiteral(t.value,{line:t.line,col:t.col});
+    while(t.more){
+      if(this.cur().type==='TEXT'&&!this.cur().start)throw this.err('${ } is empty — write a value in it: ${x}');
+      const v=this.parseExpr();
+      t=this.cur();
+      if(t.type!=='TEXT'||t.start)throw this.err('Expected } after the value in the text, got "'+t.value+'"');
+      this.adv();
+      e=new BinaryExpr('+',e,v,v.loc||e.loc);e.text=true;
+      if(t.value)e=new BinaryExpr('+',e,new StringLiteral(t.value,{line:t.line,col:t.col}),e.loc);
+    }
+    return e;
+  };
 })();
 // ═══ SWITCH ═══ (EMIT-TODO.txt, 6)
 //   switch (x) { case 1, 2: a() case Color.Red: b() default: c() }
@@ -14522,11 +14557,12 @@ function _libVarProto(name,before){
 }
 // True when the cursor (end of `before`) sits inside a string literal or a // comment on its line.
 function _libInStrOrComment(before){
-  var line=before.substring(before.lastIndexOf('\n')+1),q='';
+  var line=before.substring(before.lastIndexOf('\n')+1),q='',tq=[];
   for(var i=0;i<line.length;i++){
     var ch=line.charAt(i);
-    if(q){if(ch==='\\')i++;else if(ch===q)q=''}
-    else if(ch==='"'||ch==="'")q=ch;
+    if(q){if(ch==='\\')i++;else if(ch===q)q='';else if(q==='`'&&ch==='$'&&line.charAt(i+1)==='{'){q='';i++;tq.unshift(0)}}
+    else if(tq.length&&(ch==='{'||ch==='}')){if(ch==='{')tq[0]++;else if(!tq[0]--){tq.shift();q='`'}}
+    else if(ch==='"'||ch==="'"||ch==='`')q=ch;
     else if(ch==='/'&&line.charAt(i+1)==='/')return true;
   }
   return q!=='';
@@ -21691,7 +21727,7 @@ function _ncCanon(text){
     var src=f.src,toks=[],blocks=_emitScanBlocks(src),bl=new Array(src.split('\n').length+1);
     f.blocks=blocks;
     blocks.forEach(function(b){for(var i=b.start;i<=b.end;i++)bl[i]=b});
-    var lines=src.split('\n'),lo=0,inC=false,inS=null,sTok=null;
+    var lines=src.split('\n'),lo=0,inC=false,inS=null,sTok=null,tq=[];
     for(var li=0;li<lines.length;li++,lo+=lines[li-1].length+1){
       var L=lines[li],b=bl[li],ctx='code';
       if(b&&!inC&&!inS){
@@ -21721,12 +21757,15 @@ function _ncCanon(text){
         if(inS){
           if(ch==='\\'){sTok.v+=L[c+1]===undefined?'':L[c+1];c+=2;continue}
           if(ch===inS){inS=null;sTok.end=lo+c;c++;continue}
+          if(inS==='`'&&ch==='$'&&L[c+1]==='{'){inS=null;sTok.end=lo+c;tq.unshift(0);toks.push({k:'p',v:'(',o:lo+c,line:li+1,col:c+1,ctx:ctx,blk:b});c+=2;continue} /* a value in a text: as if in ( ) */
           sTok.v+=ch;c++;continue;
         }
         if(ch===' '||ch==='\t'||ch==='\r'){c++;continue}
         if(ch==='/'&&L[c+1]==='/')break;
         if(ch==='/'&&L[c+1]==='*'){inC=true;c+=2;continue}
-        if(ch==='"'||ch==="'"){inS=ch;sTok={k:'s',v:'',o:lo+c+1,line:li+1,col:c+1,ctx:ctx,blk:b};toks.push(sTok);c++;first=false;continue}
+        if(tq.length&&(ch==='{'||(ch==='}'&&tq[0])))tq[0]+=ch==='{'?1:-1;
+        else if(tq.length&&ch==='}'){tq.shift();toks.push({k:'p',v:')',o:lo+c,line:li+1,col:c+1,ctx:ctx,blk:b});ch='`'}
+        if(ch==='"'||ch==="'"||ch==='`'){inS=ch;sTok={k:'s',v:'',o:lo+c+1,line:li+1,col:c+1,ctx:ctx,blk:b};toks.push(sTok);c++;first=false;continue}
         if(ch==='#'&&b){c++;while(c<L.length&&/\w/.test(L[c]))c++;continue}
         if(/[0-9]/.test(ch)){var s=c;c++;while(c<L.length&&/\w/.test(L[c]))c++;if(L[c]==='.'&&/[0-9]/.test(L[c+1]||'')){c++;while(c<L.length&&/\w/.test(L[c]))c++}toks.push({k:'n',v:L.slice(s,c),o:lo+s,line:li+1,col:s+1,ctx:ctx,blk:b});first=false;continue}
         if(/[A-Za-z_]/.test(ch)){

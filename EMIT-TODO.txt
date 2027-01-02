@@ -353,7 +353,9 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       careful with pasted js that runs on into the next case: here it doesn't.
 
   small and handy, after those:
-  [ ] text with values in it: `score ${x}`.
+  [x] text with values in it: `score ${x}`.
+      jan 2. done. any code can stand in ${ }, other texts too, and a text may run over
+      several lines. null is empty there, as with +. 16,785 random texts gave what js gives.
   [ ] default values: fn g(x: int = 2).
   [ ] o?.a on js: null when o is null.
   [ ] do { } while (x).
