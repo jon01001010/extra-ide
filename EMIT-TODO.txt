@@ -265,8 +265,11 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       "every index is inside its region", or which line may be outside, also for a region
       that is passed in (requires i < r.length) and in loops. a write no longer "may
       stop" when nothing in the program is ever frozen.
-  [ ] what is in a region or a list: a[i] = 5, then a[i] is 5. still any value now. a
-      list's length too. a list never stops: outside it gives 0.
+  [x] what is in a region: a[i] = 5, then a[i] is 5. jan 2. writes are remembered, also in
+      fields of a struct and through functions. two names can be one region, so a write to
+      r[i] may change a[i]. after js or a loop it can be anything again, unless an
+      invariant says so: invariant a[0] == 2. 1538 random programs, none wrong.
+  [ ] what is in a list, and its length. still any value. a list never stops: outside 0.
   [ ] leaving out the check of a proved index, which makes loops faster. a wrong proof
       here touches wrong memory, so: last, off unless asked for, and only with every
       planted fault found.

@@ -208,6 +208,8 @@ Found by running step 1 on headers with clauses in them:
 
 **Guessed invariants.** A loop that can't be written out gets a list from `_pvGuesses`. `_pvTry` asks the solver if any of them fails at the start or after a turn. Those that do are thrown out (so is every one it can't answer) and `_pvOne` starts again, until none fails. The guesses that are left hold together, so they are proved and not assumed.
 
+**Memory.** `st.mem` is the list of writes (`{of, at, op, v}`), `read` goes back through it and asks for each write if it is the same place. Two names can be one region, so the answer is often "if the addresses are equal, then this value". An import that isn't in `_pvStill`, a loop that writes and a call taken by its promise start a new, unknown memory. The record of a region is known: its length never changes.
+
 **Calls.** A call is followed. Where that fails (it calls itself, or has an open loop) `trust` has it taken by its promise. An import with a promise always is: `import fn f(n: int) int from "js" ensures result > 0` becomes a function `f` that calls the import `f$js`. A plain import with a result type is made the same way since Jan 1, to turn the value into that type; `void` and `js` ones are left as they are. An `int` keeps a js object as a handle.
 
 - an import gives back any value of its type. `abs min max` on ints are described exactly. Imports in `_PV_PURE` give the same unknown for the same arguments. Imports that aren't in `_PV_QUIET` may change every variable outside the function.
