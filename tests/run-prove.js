@@ -37,7 +37,7 @@ const ANSWERS = [
   ['a changed parameter', 'fn g(x: int) int requires x < 100 ensures result == x + 1 { x = x + 1\n return x }', /^✓/],
   ['returns nothing', 'fn g(x: int) requires x > 2 ensures x > 1 { if (x == 5) { return }\n print(x) }', /^✓/],
   ['a loop that counts to a number', 'fn g(a: int) int ensures result == a * 10 { let s = 0\n for (let i = 0; i < 10; i++) { s = s + a }\n return s }', /^✓/],
-  ['any loop', 'fn g(n: int) int ensures result >= 0 { let i = 0\n while (i < n) { i++ }\n return i }', /^\? g — unproven: this loop needs an invariant \(line 2\)\. It is checked while it runs\. Tested with \d+ inputs: kept\.$/],
+  ['any loop', 'fn g(n: int) int ensures result >= 0 { let i = 0\n while (i < n) { i++ }\n return i }', /^✓ g — proved: it keeps its promises for every input\.$/],
   ['a call', 'fn g(x: int) int ensures result < 2000 { if (x < 1000) { return h(x) }\n return 0 }\nfn h(x: int) int requires x < 1000 { return x }', /^✓ g — .*\n✓ h/],
   ['a wrong call', 'fn g(x: int) int ensures true { return h(x) }\nfn h(x: int) int requires x < 1000 { return x }', /^✗ g\(1000\) — h was called wrongly on line 1: it requires x < 1000/],
   ['it calls itself', 'fn g(n: int) int ensures result >= 0 { if (n <= 0) { return 0 }\n return g(n - 1) }', /^✓ g — proved: it keeps its promises for every input\.$/],
@@ -62,11 +62,11 @@ const ANSWERS = [
   ["loop: a loop in a loop", "fn nest(n: int) int requires n >= 0 && n < 100 ensures result >= 0 { let c = 0\n for (let i = 0; i < n; i++) invariant i >= 0 && i <= n && c >= 0 && c <= i * 100 { for (let j = 0; j < n; j++) invariant j >= 0 && j <= n && c >= 0 && c <= i * 100 + j { c++ } }\n return c }", /^✓ nest — proved: it keeps its promises for every input/],
   ["loop: called", "fn count(n: int) int requires n >= 0 ensures result == n { let i = 0\n while (i < n) invariant i >= 0 && i <= n { i++ }\n return i }\nfn two(n: int) int requires n >= 0 ensures result == n + n { return count(n) + count(n) }", /\n✓ two — proved: it keeps its promises/],
   ["loop: only an invariant", "fn only(n: int) { let i = 0\n while (i < n) invariant i <= max(n, 0) { i++ } }", /^✓ only — proved: it keeps its invariants for every input\./],
-  ["loop: no invariant", "fn noinv(n: int) int ensures result >= 0 { let i = 0\n while (i < n) { i++ }\n return i }", /^\? noinv — unproven: this loop needs an invariant \(line 2\)/],
+  ["loop: no invariant", "fn noinv(n: int) int ensures result >= 0 { let i = 0\n while (i < n) { i++ }\n return i }", /^✓ noinv — proved/],
   ["loop: not true at the start", "fn badstart(n: int) int ensures true { let i = 0\n while (i < n) invariant i > 0 { i++ }\n return i }", /^✗ badstart\(0\) — badstart broke an invariant: i > 0 \(line 2\), with i = 0/],
   ["loop: a turn breaks it", "fn badkeep(n: int) int ensures true { let i = 0\n while (i < 20) invariant i < 15 { i++ }\n return i }", /^✗ badkeep\(0\) — badkeep broke an invariant: i < 15 \(line 2\), with i = 15/],
-  ["loop: says too little", "fn weak(n: int) int requires n >= 0 ensures result == n { let i = 0\n while (i < n) invariant i >= 0 { i++ }\n return i }", /^\? weak — unproven: the invariant of the loop doesn't say enough \(line 2\), for result == n/],
-  ["loop: true, but one turn may break it", "fn h(n: int) int ensures result == 0 || n > 0 { let i = 0\n let k = 0\n while (i < n) invariant k == 0 || n > 0 invariant k < 5 { i++\n if (k == 3) { k = 9 }\n }\n return k }", /^\? h — unproven: one turn of the loop may end with this invariant broken \(line 3\), for k < 5/],
+  ["loop: says a little too little", "fn weak(n: int) int requires n >= 0 ensures result == n { let i = 0\n while (i < n) invariant i >= 0 { i++ }\n return i }", /^✓ weak — proved/],
+  ["loop: true, but one turn may break it", "fn h(n: int) int ensures result == 0 || n > 0 { let i = 0\n let k = 0\n while (i < n) invariant k == 0 || n > 0 invariant k < 5 { i++\n if (k * k == 9) { k = 9 } else { k = k * k % 3 }\n }\n return k }", /^\? h — unproven: one turn of the loop may end with this invariant broken \(line 3\), for k < 5/],
   ["loop: a function called in it changes a global", "mut g = 0\nfn bump() { g = g + 1 }\nfn h(n: int) int ensures result == 0 { g = 0\n for (let i = 0; i < n; i++) invariant i >= 0 { bump() }\n return g }", /^✗ h\(1\) — h broke its promise/],
   ["loop: js called in it", "mut g = 0\nfn h(n: int) int ensures result == 0 || n > 0 { g = 0\n for (let i = 0; i < n; i++) invariant g == 0 { poke(i) }\n return g }", /^\? h — un\w+: it depends on/],
   ["loop: caught outside", "fn h(n: int) int ensures result <= 1 { let i = 0\n try { while (i < n) invariant i <= 3 { i++\n if (i == 3) { throw \"x\" } } } catch (e) { return i }\n return 0 }", /^✗ h\(3\) — h broke its promise/],
@@ -81,6 +81,18 @@ const ANSWERS = [
   ['not useless', 'mut g = 0\nfn h(x: int) int ensures result == x ensures g == 1 { g = 1\n return x }', /^✓ h — proved: it keeps its promises for every input\.$/],
   ['breaks, but js would really happen', 'fn h(x: int) int ensures x < 90 { return roll() }', /^\? h — unproven: h\(\d+\) — this should break it, but that was not run: it uses roll\(\), which would really happen\./],
   ['js plain import: the line of the call', 'import fn roll(n: int) int from "js"\nfn g() int ensures result > 0 {\n return roll(2) }', /^\? g — unprovable: it depends on what roll\(\) gives back \(line 3\)/],
+  ["loop: says too little", "fn h(n: int) int requires n >= 0 && n < 1000 ensures result >= 0 { let s = 0\n for (let i = 0; i < n; i++) invariant i >= 0 { s = s + i }\n return s }", /^\? h — unproven: the invariant of the loop doesn't say enough \(line 2\), for result >= 0\. .*Tested with \d+ inputs: kept/],
+  ["loop: needs one", "fn h(n: int) int requires n >= 0 && n < 1000 ensures result >= 0 { let s = 0\n for (let i = 0; i < n; i++) { s = s + i }\n return s }", /^\? h — unproven: this loop needs an invariant \(line 2\), for result >= 0\. It is checked while it runs\. Tested with \d+ inputs: kept\.$/],
+  ["loop: guessed: one grows twice as fast", "fn dbl(n: int) int requires n >= 0 ensures result == n * 2 { let s = 0\n for (let i = 0; i < n; i++) { s = s + 2 }\n return s }", /^✓ dbl — proved: it keeps its promises for every input/],
+  ["loop: guessed: from 1 to n", "fn le(n: int) int requires n >= 1 && n < 1000000 ensures result == n { let s = 0\n for (let i = 1; i <= n; i++) { s++ }\n return s }", /^✓ le — proved: it keeps its promises for every input/],
+  ["loop: guessed: down to 0", "fn down(n: int) int requires n >= 0 ensures result == 0 { while (n > 0) { n-- }\n return n }", /^✓ down — proved: it keeps its promises for every input/],
+  ["loop: guessed: with break", "fn brk(n: int) int ensures result <= 7 && result >= 0 { let i = 0\n while (i < n) { if (i == 7) { break }\n i++ }\n return i }", /^✓ brk — proved: it keeps its promises for every input/],
+  ["loop: guessed: gcd", "fn gcd(a: int, b: int) int requires a > 0 && b >= 0 ensures result > 0 { while (b != 0) { let t: int = a % b\n a = b\n b = t }\n return a }", /^✓ gcd — proved: it keeps its promises for every input/],
+  ["loop: guessed: two loops", "fn nest(n: int) int ensures result >= 0 { let c = 0\n for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) { c = j } }\n return c }", /^✓ nest — proved: it keeps its promises for every input/],
+  ["loop: guessed: half of it written", "fn sum(n: int) int requires n >= 0 && n < 1000 ensures result >= 0 { let s = 0\n for (let i = 0; i < n; i++) invariant s >= 0 && s <= i * 1000 { s = s + i }\n return s }", /^✓ sum — proved: it keeps its promises for every input/],
+  ["loop: guessed: in a function without promises", "fn up(n: int) int { let i = 0\n while (i < n) { i++ }\n return i }\nfn u(n: int) int ensures result >= 0 { return up(n) }", /^✓ u — proved: it keeps its promises for every input\.$/],
+  ["loop: guessed: a global", "mut g = 0\nfn h(n: int) int ensures g >= 0 && g <= 1000 { g = 0\n while (g < 1000 && n > g) { g++ }\n return 1 }", /^✓ h — proved/],
+  ["loop: guessed, but broken", "fn bad(n: int) int ensures result < 50 { let i = 0\n while (i < n) { i++ }\n return i }", /^✗ bad\(\d+\) — bad broke its promise: result < 50/],
   ['js decides', 'import fn roll() int from "js"\nfn g() int ensures result >= 0 { return roll() }', /^\? g — unprovable: it depends on what roll\(\) gives back \(line 2\)\. It is checked while it runs\.$/],
   ['js that changes nothing', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.max(x % 100, 0)\n return r }', /^\? g — unprovable: it depends on what Math\.max\(\) gives back \(line 1\)/],
   ['js breaks it', 'fn g(x: int) int ensures result >= 0 { let r: int = Math.min(x, 5)\n return r }', /^✗ g\(-1\) — /],
@@ -102,7 +114,7 @@ const ANSWERS = [
   ['await', 'fn g(x: int) int ensures result == x { await sleep(1)\n return x }', /^✓ g — proved/],
   ['a variable after await', 'mut m = 0\nfn g(x: int) int ensures result == x { m = x\n await sleep(1)\n return m }', /^\? g — unprovable: it depends on a variable outside that other code, while it waits, may change\. It is checked/],
   ['js may change a variable', 'import fn poke(a: int) from "js"\nmut m = 0\nfn g(x: int) int ensures result == x { m = x\n poke(1)\n return m }', /^\? g — unprovable: it depends on a variable outside that poke\(\) may change \(line 4\)/],
-  ['other files', '//// file: main.emit\nimport lib\nexport fn run() { lib.g(1) }\n//// file: lib.emit\npublic fn g(x: int) int ensures result > 0 {\n let i = 0\n while (i < x) { i++ }\n return 1 }', /^\? (lib\.)?g — unproven: this loop needs an invariant \(lib\.emit, line 3\)/],
+  ['other files', '//// file: main.emit\nimport lib\nexport fn run() { lib.g(1) }\n//// file: lib.emit\npublic fn g(x: int) int ensures result > 0 {\n let i = 0\n let s = 1\n while (i < x) { i++\n s = s * i % 7 + 1 }\n return s }', /^\? (lib\.)?g — unproven: this loop needs an invariant \(lib\.emit, line 4\)/],
 ];
 // [a right function, [from, to] …]: with any of these changes its promise is false
 const FAULTS = [
@@ -275,7 +287,22 @@ fn m4(a: int, b: int) int { let t: bool = a > b
     report('page: marks', /^✓✗\.+$/.test(out.marks) && /broke its promise/.test(out.title) && /^\.+$/.test(out.gone) && /^\.+$/.test(out.main) && /^\.✓\.*$/.test(out.lib), JSON.stringify([out.marks, out.title, out.gone, out.main, out.lib]));
     report('page: stop', out.ms < 2000 && /Ended before all were proved/.test(out.stopped) && out.now === null && out.n === 1, JSON.stringify(out));
   };
-  await Promise.all([answers().then(faults), (async () => { if (on('operators')) await operators(); if (on('page')) await ui(); })(), on('known') && known(1, 900), on('known') && known(4242, 900)]);
+  // The solver gives up: at its first question, at its second, … Then nothing that is false may be called proved.
+  const givesUp = async () => {
+    const page = await open();
+    const r = await page.evaluate(async src => {
+      const real = BVSolve.checkAsync, out = [];
+      for (const all of [false, true]) for (let k = 1; k < 26; k++) {
+        let n = 0;
+        BVSolve.checkAsync = (...a) => { n++; return (all ? n >= k : n === k) ? Promise.resolve({ answer: 'unknown' }) : real.apply(BVSolve, a); };
+        const t = _promiseProve(src);
+        try { for (const f of t.fns) { const x = await t.one(f); if (x.mark === '✓') out.push(k + ' ' + all + ' ' + x.text); } } finally { t.done(); BVSolve.checkAsync = real; }
+      }
+      return out;
+    }, 'fn a(n: int) int ensures result < 5000 { let i = 0\n while (i < n) { i++ }\n return i }\nfn b(n: int) int ensures result != 1234 { let i = 0\n while (i < n) invariant i >= 0 { i = i + 2 }\n return i }');
+    report('gives up', !r.length, r.join('\n'));
+  };
+  await Promise.all([answers().then(faults), on('gives up') && givesUp(), (async () => { if (on('operators')) await operators(); if (on('page')) await ui(); })(), on('known') && known(1, 900), on('known') && known(4242, 900)]);
   await browser.close();
   console.log('\n' + passed + '/' + (passed + failed) + ' prove tests passed');
   process.exit(failed ? 1 : 0);

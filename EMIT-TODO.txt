@@ -243,7 +243,12 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
         while (i < n) invariant i >= 0 && i <= n { i++ }
       checked at every turn while it runs. 8482 random loops compared with real runs,
       697 of them proved, none wrong. no name for the place in a for of loop yet.
-  [ ] guess the easy invariants, such as 0 <= i <= n.
+  [x] guess the easy invariants, such as 0 <= i <= n. jan 2. for a loop without one (or
+      with one that says too little) prove the promises tries many: what the loop changes
+      against its bounds, its numbers, the values before it, and "s grows k times as fast
+      as i". the solver throws out each one that isn't true at the start or that a turn
+      can break; only what is left is used. still needs one: s = s + i, things times
+      things, every second number.
   [x] the tester let confirm(...), settimeout(...) and fetch(...) really happen, up to a
       thousand times. found with the loops, jan 1. now it stops there and says so.
   [x] recursion and ending. why: no tool can say for every program if it stops. do: say
