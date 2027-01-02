@@ -30,6 +30,7 @@ export fn f(n: int) int {
   let s = 0                                    // a local let CAN be changed. a top level let can't, and a const never
   for (let i = 0; i < n; i++) { s += clamp(i, 2, 5) }
   while (s > 100) { s -= 10 }
+  switch (n) { case 1, 2: s += 1 case 3: s += 2 default: s = 0 }   // a case never runs on into the next
   return s
 }
 ```

@@ -1,4 +1,4 @@
-// The newer words of the language: const, a ? b : c, enum. What they do, and the one clear line a mistake gives.
+// The newer words of the language: const, a ? b : c, enum, switch. What they do, and the one clear line a mistake gives.
 //   node tests/run-words.js [file.html] [part of a test's name]
 const { chromium } = require('playwright'), path = require('path');
 const FILE = path.resolve(process.argv[2] || path.join(__dirname, '../emit-ide-1_32.html')), ONLY = process.argv[3] || '';
@@ -110,6 +110,48 @@ const CASES = [
   ['enum: not closed', 'enum C { A,\n B\n', /is not closed/],
   ['enum: in a function', f('enum C { A }\n return 1'), /top level of a file/],
   ['enum: text for it', E + 'fn g(c: Color) int { return c }\n' + f('return g("red")'), /parameter c is int, but this is str/],
+  ['switch: ints', g('switch (x) { case 1: return 10 case 0: return 20 default: return 30 }'), '10 20 30', V],
+  ['switch: on lines, as in js', g('mut r = 0\n switch (x) {\n  case 1:\n    r = 10;\n    break;\n  case 0: {\n    r = 20;\n    break;\n  }\n  default:\n    r = 30;\n }\n return r'), '10 20 30', V],
+  ['switch: does not run on', g('mut r = 0\n switch (x) { case 1: r += 1\n case 0: r += 10\n case -3: r += 100 }\n return r'), '1 10 100', V],
+  ['switch: several in one case', g('switch (x) { case 1, -3: return 1\n default: return 2 }'), '1 2 1', V],
+  ['switch: cases that share', g('switch (x) { case 1: case -3: return 1\n case 0: return 2 }\n return 3'), '1 2 1', V],
+  ['switch: none fits', g('switch (x) { case 7: return 1 }\n return 2'), '2 2 2', V],
+  ['switch: default first and in the middle', g('mut r = 0\n switch (x) { default: r = 3\n case 1: r = 1 }\n switch (x) { case 0: r += 10\n default: r += 20\n case 1: r += 30 }\n return r'), '31 13 23', V],
+  ['switch: a case beside default', g('switch (x) { case 1: return 1\n case 0: default: return 2 }'), '1 2 2', V],
+  ['switch: text', g('let s = x > 0 ? "up" : x < 0 ? "down" : ""\n switch (s) { case "up": return 1\n case "": return 2\n case "down": return 3 }\n return 4'), '1 2 3', V],
+  ['switch: bool', g('switch (x > 0) { case true: return 1\n case false: return 2\n default: return 3 }'), '1 2 2', V],
+  ['switch: num', g('switch (x / 2) { case 0.5: return 1\n case 0: return 2\n default: return 3 }'), '1 2 3', V],
+  ['switch: a js value', g('let o = {n: x, s: "a"}\n mut r = 0\n switch (o.n) { case 1: r = 1\n case 0: r = 2 }\n switch (o.s) { case "b": r += 10\n case "a": r += 20 }\n return r'), '21 22 20', V],
+  ['switch: an enum', g('let color = x > 0 ? Color.Red : Color.Blue\n switch (color) { case Color.Red: return 1\n case Color.Green: return 2\n case Color.Blue: return 3 }\n return 0', 'int', E), '1 3 3', V],
+  ['switch: cases worked out', g('let one = 1\n switch (x) { case one - 1: return 5\n case one: return 6\n default: return 7 }'), '6 5 7', V],
+  ['switch: looks at it once', g('n = 0\n switch (a()) { case 7: case 8: case 9, 10: return 50 }\n return n', 'int', 'mut n = 0\nfn a() int { n += 1\n return 1 }'), '1 1 1', V],
+  ['switch: break in the middle', g('mut r = 1\n switch (x) { case 1: if (r == 1) { break }\n r = 50\n case 0: r = 2 }\n return r'), '1 2 1', V],
+  ['switch: in a loop: break and continue', g('mut r = 0\n for (let i = 0; i < 5; i++) { switch (i) { case 1: continue\n case 3: if (x > 0) { break }\n r += 100 }\n r += 1 }\n return r'), '4 104 104', V],
+  ['switch: a loop in it', g('mut r = 0\n switch (x) { case 1: while (true) { r++\n if (r > 4) { break } }\n r += 10 }\n return r'), '15 0 0', V],
+  ['switch: in a switch', g('switch (x) { case 1: switch (x + 1) { case 2: return 5 }\n return 6\n default: switch (x) { case 0: return 7 } }\n return 8'), '5 7 8', V],
+  ['switch: continue out of two', g('mut r = 0\n for (const i of [1, 2, 3]) { switch (i) { case 2: switch (x) { case 1: continue } }\n r += i }\n return r'), '4 6 6', V],
+  ['switch: with try', g('mut r = 0\n for (let i = 0; i < 3; i++) { try { switch (i) { case 1: try { if (x > 0) { break }\n throw "a" } catch (e) { r += 10\n continue } finally { r += 100 }\n case 2: throw "b" }\n r += 1 } catch (e) { r += 1000 } }\n return r'), '1102 1111 1111', V],
+  ['switch: a name in each case', g('switch (x) { case 1: let a = 5\n return a\n case 0: let a = 6\n return a }\n return 0'), '5 6 0', V],
+  ['switch: return with nothing', g('h(x)\n return n', 'int', 'mut n = 0\nfn h(x: int) { switch (x) { case 1: n = 1\n return\n case 0: return\n default: n = 3 }\n n = 4 }'), '1 1 4', V],
+  ['switch: a region and its elements', g('r[1] = x\n switch (r[1]) { case 1: r[0] = 5\n case r[2]: r[0] = 6\n default: r[0] = 7 }\n return r[0]', 'int', 'region r: int[3]'), '5 6 7', V],
+  ['switch: a ? b : c in a case', g('switch (x) { case x > 0 ? 1 : 5: return 1\n default: return 2 }'), '1 2 2', V],
+  ['switch: any case', g('SWITCH (X) { CASE 1: return 1\n Default: return 2 }'), '1 2 2', V],
+  ['switch: empty', g('switch (x) { }\n switch (x) { case 1: }\n return 1'), '1 1 1', V],
+  ['switch: in promises', g('return h(x)', 'int', 'fn h(k: int) int ensures result > 0 { switch (k) { case 1: return 4\n default: return 5 } }'), '4 5 5', V],
+  ['switch: the words are still names', 'fn switch(case: int) int { return case }\nmut default = 2\n' + f('let o = {case: 1, default: 2, switch: 3}\n default = o.default + 1\n mut case = switch(default)\n case = case + o.case\n return case * 10 + o.switch'), '43'],
+  ['switch: names called case beside a switch', g('mut Case = 1\n switch (x) { case 1: Case = 5\n case 0: Case = 6 }\n return Case'), '5 6 1', V],
+  ['switch: the same case twice', g('switch (x) { case 1: return 1\n case 2, 1: return 2 }\n return 3'), /^3:10: This switch has two cases for 1 — the other is on line 2/],
+  ['switch: the same text twice', g('switch ("a") { case "a": return 1\n case "a": return 2 }\n return 3'), /two cases for "a"/],
+  ['switch: two names of one number', g('switch (x) { case K.A: return 1\n case K.B: return 2 }\n return 3', 'int', 'enum K { A, B = 0 }'), /two cases for K\.B \(K\.A and K\.B are the same number\)/],
+  ['switch: two defaults', g('switch (x) { default: return 1\n default: return 2 }'), /two defaults — the other is on line 2/],
+  ['switch: a case of another type', g('switch (x) { case "a": return 1 }\n return 2'), /^2:\d+: Can't compare an int with a str/],
+  ['switch: a case of another type beside default', g('switch (x) { case "a": default: return 1 }'), /^2:\d+: Can't compare an int with a str/],
+  ['switch: no return without default', g('switch (x) { case 1: return 1 }'), /nothing is returned when no case of the switch on line 2 fits — add default:/],
+  ['switch: no return after a break', g('switch (x) { case 1: if (x > 0) { break }\n return 1\n default: return 2 }'), /nothing is returned after a break out of the switch on line 2/],
+  ['switch: continue without a loop', g('switch (x) { case 1: continue }\n return 1'), /continue only works inside a loop/],
+  ['switch: no :', g('switch (x) { case 1 return 1 }\n return 2'), /Expected : after the case on line 2/],
+  ['switch: something before the first case', g('switch (x) { case: return 1 }\n return 2'), /^2:/],
+  ['switch: not closed', g('switch (x) { case 1: return 1\n').slice(0, -2), /not closed|Unexpected/],
 ];
 // several files: [name, {file: text}, what main's f() gives, or a pattern]
 const FILES = [
@@ -142,6 +184,13 @@ const FILES = [
   }, [src, calls]);
   for (const [n, src, want, calls] of CASES) if (n.includes(ONLY)) report(n, await run(src, Array.isArray(calls) ? calls : [[]]), want);
   for (const [n, files, want] of FILES) if (n.includes(ONLY)) report(n, await run(Object.keys(files).map((k, i) => (i ? '//// file: ' + k + '\n' : '') + files[k]).join('\n'), [[]]), want);
+  // warnings
+  const WARN = [
+    ['switch: forgets one of an enum', g('switch (x) { case Color.Red: return 1\n case Color.Blue: return 2 }\n return 3', 'int', E), /^3:\d+: This switch has no case for Color\.Green — add it, or default:$/],
+    ['switch: with default, nothing is forgotten', g('switch (x) { case Color.Red: return 1\n default: return 2 }', 'int', E), /^$/],
+    ['switch: plain numbers, nothing is forgotten', g('switch (x) { case 1: return 1 }\n return 2'), /^$/],
+  ];
+  for (const [n, src, want] of WARN) if (n.includes(ONLY)) report(n, '! ' + await page.evaluate(s => (compile(s).warnings || []).join(), src), want);
   // the bytes of a const are those of a let
   for (const src of ['LET X = 5\nexport fn f(n: int) int { LET y = n * 2\n return X + y }', 'fn g() int { return 2 }\nLET X = g()\nexport fn f() int { mut s = 0\n for (LET x of [1, 2]) { s += x }\n return s + X }'])
     if ('const: bytes'.includes(ONLY)) report('const: bytes', await page.evaluate(s => String(String(compile(s.replace(/LET/g, 'const')).wasm) === String(compile(s.replace(/LET/g, 'let')).wasm)), src), 'true');
@@ -149,6 +198,7 @@ const FILES = [
   const PROVE = [
     ['const: proved about', 'const TOP = 9\nfn g(x: int) int ensures result <= TOP { const y = x\n if (y > TOP) { return TOP }\n return y }\nexport fn f() int { return g(3) }', /✓ g — proved/],
     ['a ? b : c: proved about', 'fn g(x: int) int requires x > -9 ensures result >= 0 { return x > 0 ? x : 0 - x }\nfn b(x: int) int ensures result > 0 { return x > 0 ? x : 0 }\nexport fn f() int { return g(3) + b(1) }', /✓ g — proved[^]*✗ b\(/],
+    ['switch: proved about', 'fn g(x: int) int ensures result >= 1 && result <= 3 { mut r = 1\n switch (x) { case 1, 2: r = 2\n if (x == 2) { break }\n r = 3\n default: r = 1 }\n return r }\nfn b(x: int) int ensures result > 0 { switch (x) { case 77: return 0\n default: return 1 } }\nexport fn f() int { return g(3) + b(1) }', /✓ g — proved[^]*✗ b\(77\)/],
   ];
   for (const [n, src, want] of PROVE) if (n.includes(ONLY)) report(n, '! ' + await page.evaluate(async s => { const t = _promiseProve(s), o = []; try { for (const f of t.fns) { const x = await t.one(f); o.push(x.mark + ' ' + x.text) } return o.join('\n') } finally { t.done() } }, src), want);
   // the editor: what it suggests after a word

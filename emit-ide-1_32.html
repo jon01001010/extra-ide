@@ -406,6 +406,7 @@ textarea::placeholder{color:var(--fg3)}textarea::selection{background:rgba(45,21
 <p><code>export fn run() { }</code> &mdash; exported to JS, called by Run button</p>
 <p><code>if (x &gt; 0) { } else { }</code> &mdash; conditionals</p>
 <p><code>x &gt; 0 ? "up" : "down"</code> &mdash; one of two values; only the chosen side runs, and both are the same type (an <code>int</code> with a <code>num</code> is a <code>num</code>)</p>
+<p><code>switch (key) { case 1, 2: a() case Color.Red: b() default: c() }</code> &mdash; the case that fits. Unlike in JS it does not run on into the next case, so <code>break</code> is not needed; in the middle of a case it leaves the switch. Works with <code>int</code>, <code>num</code>, <code>str</code>, <code>bool</code> and <code>js</code></p>
 <p><code>while (cond) { }</code> &mdash; loops</p>
 <p><code>for (let i = 0; i &lt; 10; i++) { }</code> &mdash; C-style for</p>
 <p><code>for (let x of list) { }</code> &mdash; each value of an array, a region, a string or a JS list; <code>for (let k in obj) { }</code> &mdash; each key of a JS object; a list inside a list needs its type: <code>for (let row: arr of grid) { }</code></p>
@@ -2481,6 +2482,7 @@ _jsConvFn=(function(f){return function(c){
       case'BreakStmt':case'ContinueStmt':{
         if(!this.loopStack.length)return;
         var L=this.loopStack[this.loopStack.length-1];
+        if(s.type==='ContinueStmt'&&L.sw)L=this.loopStack.filter(function(l){return!l.sw}).pop(); /* continue in a switch: the loop around it */
         this.unwindTries(L.tryLen);
         this.emit(Op.br,...eu32(this.blk-(s.type==='BreakStmt'?L.brk:L.cont)));
         return;
@@ -3788,6 +3790,7 @@ function _rgLower(ast){
       case'ForStmt':scopes.push(new Map());S(n.init);n.condition=X(n.condition);n.update=X(n.update);S(n.body);scopes.pop();return;
       case'IfStmt':n.condition=X(n.condition);S(n.consequent);S(n.alternate);return;
       case'WhileStmt':n.condition=X(n.condition);S(n.body);return;
+      case'SwitchStmt':S(n.body);return;
       case'ReturnStmt':n.value=X(n.value);return;
       case'ExprStmt':n.expression=X(n.expression);return;
       case'ThrowStmt':n.value=X(n.value);return;
@@ -9896,6 +9899,97 @@ class CondExpr extends Z{constructor(c,y,n,l){super('CondExpr',l);this.condition
   G.norm=P.norm;
   G.exprResType=function(e){return e.type==='CondExpr'?e.kept:res0.apply(this,arguments)};
 })();
+// ═══ SWITCH ═══ (EMIT-TODO.txt, 6)
+//   switch (x) { case 1, 2: a() case Color.Red: b() default: c() }
+// x is looked at once; the cases are compared from the top with ==. Only the case that fits runs: it does not
+// run on into the next one, so break is not needed (a break at its end is fine, one in the middle leaves the
+// switch). case 1: case 2: with nothing between share what follows, as in js. default may stand anywhere.
+// The parser makes `{ let $switch = x; if ($switch == 1 || …) { a() } else if … else { c() } }` of it. switch, case and
+// default are words only there: each can still be a name.
+class SwitchStmt extends Z{constructor(b,labels,d,l){super('SwitchStmt',l);this.body=b;this.hasDefault=d;Object.defineProperty(this,'labels',{value:labels})}}
+(function(){
+  const S=Parser.prototype,P=TypeAnnotator.prototype,C=TypeChecker.prototype,G=WasmCodegen.prototype;
+  const st0=S.parseStmt,ret0=S.parseReturn,walk0=P.walk,cn0=C.cn,gen0=G.genStmt;
+  const word=(t,v)=>!!t&&t.type===TT.IDENTIFIER&&t.value===v;
+  S.isSwitch=function(){
+    const t=this.t;let k=this.p+1,d=0;
+    if(!word(t[this.p],'switch')||t[k]?.type!==TT.LPAREN)return false;
+    for(;t[k]&&t[k].type!==TT.EOF;k++){if(t[k].type===TT.LPAREN)d++;else if(t[k].type===TT.RPAREN&&!--d)break}
+    return t[k+1]?.type===TT.LBRACE&&(t[k+2]?.type===TT.RBRACE||word(t[k+2],'case')||word(t[k+2],'default'));
+  };
+  S.isLabel=function(){
+    const t=this.t[this.p],n=this.t[this.p+1];
+    return word(t,'default')?n?.type===TT.COLON:word(t,'case')&&![TT.ASSIGN,TT.DOT,TT.PLUSPLUS,TT.MINUSMINUS,TT.PLUSEQ,TT.MINUSEQ,TT.STAREQ,TT.SLASHEQ].includes(n?.type);
+  };
+  S.parseReturn=function(){
+    if(!this.inSwitch)return ret0.apply(this,arguments);
+    const l=this.loc(),p=this.p++;
+    if(this.isLabel())return new ReturnStmt(null,l); /* case 1: return   case 2: … */
+    this.p=p;return ret0.apply(this,arguments);
+  };
+  S.parseStmt=function(){return this.isSwitch()?this.parseSwitch():st0.apply(this,arguments)};
+  S.parseSwitch=function(){
+    const l=this.loc(),name='$switch'+this.p,id=x=>new IdentifierExpr(name,x),groups=[],labels=[],was=this.inSwitch;
+    this.adv();this.adv();
+    const x=this.parseExpr();this.expect(TT.RPAREN);this.expect(TT.LBRACE);
+    this.inSwitch=true;
+    let g=null,def=null;
+    while(!this.match(TT.RBRACE)){
+      if(this.check(TT.EOF))throw this.err('The switch on line '+l.line+' is not closed — expected }');
+      if(!this.isLabel()){
+        if(!g)throw this.err('Expected case or default in the switch — case 1: …');
+        g.body.push(this.parseStmt());continue;
+      }
+      const t=this.adv(),at={line:t.line,col:t.col};
+      if(!g||g.body.length)groups.push(g={asks:[],body:[],loc:at});
+      if(t.value==='default'){
+        if(def)throw new Error(at.line+':'+at.col+': This switch has two defaults — the other is on line '+def.at.line);
+        def=g;g.at=at;this.adv();continue;
+      }
+      do{
+        if(this.check(TT.COLON)&&g.asks.length)break;
+        const v=this.parseExpr();labels.push(v);g.asks.push(new BinaryExpr('==',id(v.loc||at),v,v.loc||at));
+      }while(this.match(TT.COMMA));
+      if(!this.match(TT.COLON))throw this.err('Expected : after the case on line '+at.line+' — case 1: …');
+    }
+    this.inSwitch=was;
+    const block=g=>{
+      const b=g.body,last=b[b.length-1];
+      if(last?.type==='BreakStmt')b.pop();else if(last?.type==='BlockStmt'&&last.statements[last.statements.length-1]?.type==='BreakStmt')last.statements.pop();
+      return new BlockStmt(b,g.loc);
+    };
+    let rest=null;
+    if(def){rest=block(def);rest.statements.unshift(...def.asks.map(a=>new ExprStmt(a,a.loc)))} /* case 3: default: — 3 is still looked at, for its type */
+    for(const g of groups.filter(g=>g!==def).reverse())rest=new IfStmt(g.asks.reduce((a,b)=>new BinaryExpr('||',a,b,b.loc)),block(g),rest&&rest.type==='IfStmt'?new BlockStmt([rest],rest.loc):rest,g.loc);
+    return new SwitchStmt(new BlockStmt([new VarDecl(name,null,x,false,l),...(rest?[rest]:[])],l),labels,!!def,l);
+  };
+  const plain=e=>e.type==='UnaryExpr'&&e.op==='-'?'-'+plain(e.operand):/^(Int|Float|String|Bool|Null)Literal$/.test(e.type)?(e.type==='StringLiteral'?'"':'')+String(e.value):'?';
+  P.walk=function(n){
+    if(!n||n.type!=='SwitchStmt')return walk0.apply(this,arguments);
+    const seen=new Map(),E=n.labels[0]?.enumOf;
+    for(const e of n.labels){
+      const k=plain(e).replace(/^(-?\d+)\.0+$/,'$1'),o=seen.get(k);
+      if(k.includes('?')&&e.type!=='StringLiteral')continue;
+      if(o)this.fail('This switch has two cases for '+(e.enumName||(e.type==='StringLiteral'?k+'"':k))+(o.enumName!==e.enumName?' ('+[o,e].map(x=>x.enumName||k).join(' and ')+' are the same number)':'')+' — the other is on line '+o.loc.line,e.loc);
+      seen.set(k,e);
+    }
+    if(E&&!n.hasDefault&&n.labels.every(e=>e.enumOf===E)){
+      const not=E.entries.filter(x=>!seen.has(String(x.value))).map(x=>E.name+'.'+x.name);
+      if(not.length)this.warn('This switch has no case for '+not.slice(0,4).join(', ')+(not.length>4?' and '+(not.length-4)+' more':'')+' — add '+(not.length>1?'them':'it')+', or default:',n.loc);
+    }
+    this.walk(n.body);
+  };
+  C.cn=function(n){return n&&n.type==='SwitchStmt'?this.cn(n.body):cn0.apply(this,arguments)};
+  G.genStmt=function(s){
+    if(s.type!=='SwitchStmt')return gen0.apply(this,arguments);
+    if(!_retHasBreak(s.body))return this.genStmt(s.body);
+    this.emit(Op.block,0x40);
+    this.loopStack.push({brk:this.blk,sw:true,tryLen:this.tryStack.length});
+    this.genStmt(s.body);
+    this.loopStack.pop();
+    this.emit(Op.end);
+  };
+})();
 // ═══ PATHS WITHOUT A RETURN ═══ a function with a return type gives a value on every path (EMIT-TODO.txt, 1).
 // _retFalls(list): null when the end of the list can't be reached, else {why, line} for the message.
 // A loop ends only by its condition or a break, so `while (true)` without a break never reaches its end.
@@ -9928,6 +10022,9 @@ function _retFalls(n){
       f=_retFalls(n.consequent);
       if(!n.alternate)return{why:f?'end':'if',line:line};
       return f||_retFalls(n.alternate);
+    case'SwitchStmt':
+      if(!n.hasDefault)return{why:'switch',line:line};
+      return _retHasBreak(n.body)?{why:'break',line:line}:_retFalls(n.body);
     case'WhileStmt':case'ForStmt':return _retConstTrue(n.condition)&&!_retHasBreak(n.body)?null:{why:'loop',line:line};
     case'TryStmt':
       if(n.finalizer&&!_retFalls(n.finalizer))return null;
@@ -9946,6 +10043,8 @@ function _retFalls(n){
       var f=_retFalls(n.body);
       if(f)this.err("'"+(n.modName||n.name)+"' must return "+n.returnType+', but '+
         (f.why==='if'?'nothing is returned when the if on line '+f.line+' is false — add an else, or a return after it':
+         f.why==='switch'?'nothing is returned when no case of the switch on line '+f.line+' fits — add default: with a return, or a return after it':
+         f.why==='break'?'nothing is returned after a break out of the switch on line '+f.line+' — add a return after it':
          f.why==='loop'?'nothing is returned after the loop on line '+f.line+' — add a return after it':
          'it can reach its end without a return — add a return'),n.loc);
     }
@@ -10044,10 +10143,11 @@ function _knownType(t){t=String(t).replace(/\?$/,'');return TY.has(t)||/^(num|st
         case'VarDecl':type(x.varType,"'"+(x.modName||x.name)+"'",x.loc);break;
         case'BreakStmt':case'ContinueStmt':{
           const w=x.type==='BreakStmt'?'break':'continue';
-          if(!loop)this.fail(w+' only works inside a loop'+(w==='break'?' — to leave the function write return':''),x.loc);
+          if(!loop||(loop==='switch'&&w==='continue'))this.fail(w+' only works inside a loop'+(w==='break'?' — to leave the function write return':''),x.loc);
           return;
         }
         case'WhileStmt':case'ForStmt':loop=true;break;
+        case'SwitchStmt':loop=loop||'switch';break;
       }
       for(const k in x)if(k!=='loc'&&x[k]&&typeof x[k]==='object')scan(x[k],loop);
     };
@@ -16690,7 +16790,7 @@ function _memDecorate(n){
   });
 })();
 // ── Editor: highlighting and autocomplete for structs and regions ──
-['struct','region','enum'].forEach(function(n){_emitKw.add(n)});
+['struct','region','enum','switch','case','default'].forEach(function(n){_emitKw.add(n)});
 ['i8','u8','i16','u16','u32'].forEach(function(n){_emitTy.add(n)});
 var _MEM_BLT=[
   ['fill','fill(r: region, v)','every element = v'],['wipe','wipe(r: region)','every byte = 0'],
@@ -16834,7 +16934,7 @@ function _memACCheck(before){
   return false;
 }
 // Runs last in checkAC: region and struct names join identifier suggestions; region / struct snippets at a line start
-var _MEM_SNIPS=[['region','region name: int[64]','name'],['public region','public region name: int[64]','name'],['struct','struct Name { x: num, y: num }','Name'],['public struct','public struct Name { x: num, y: num }','Name'],['enum','enum Name { One, Two }','Name'],['public enum','public enum Name { One, Two }','Name']];
+var _MEM_SNIPS=[['region','region name: int[64]','name'],['public region','public region name: int[64]','name'],['struct','struct Name { x: num, y: num }','Name'],['public struct','public struct Name { x: num, y: num }','Name'],['enum','enum Name { One, Two }','Name'],['public enum','public enum Name { One, Two }','Name'],['switch','switch (x) { case 1: default: }','x']];
 function _memACFallback(before){
   try{
     if(_libInStrOrComment(before))return;
@@ -21795,6 +21895,20 @@ function _ncCanon(text){
       if(key==='struct'&&isW(next)&&isP(T[i+2],'{')&&(!prev||prev.line!==t.line||isW(prev,'public'))){
         set(f,t.o,'struct');t.done=true;declare(f,scope,next,'struct');next.done=true;next.scope=scope;structNext=true;i++;continue;
       }
+      if(key==='switch'&&isP(next,'(')){ /* switch (x) { case …: the words of it; a name called case can't take their place */
+        for(var w1=i+1,w2=0;w1<T.length;w1++){if(isP(T[w1],'('))w2++;else if(isP(T[w1],')')&&!--w2)break}
+        if(isP(T[w1+1],'{')&&(isP(T[w1+2],'}')||isW(T[w1+2],'case')||isW(T[w1+2],'default'))){
+          set(f,t.o,'switch');t.done=true;
+          for(w1+=2,w2=0;w1<T.length;w1++){
+            var wt=T[w1],wp=T[w1-1],wk=wt.k==='w'?_ncKey(wt.v):'';
+            if(isP(wt,'{'))w2++;else if(isP(wt,'}')&&w2--===0)break;
+            if(w2||!(wk==='default'?isP(T[w1+1],':'):wk==='case'&&!(T[w1+1]&&T[w1+1].k==='p'&&/^(=|\.|\+\+|--|[-+*\/]=)$/.test(T[w1+1].v))))continue;
+            if(wp.line!==wt.line||wp.k!=='p'||/^[{};:)\]]$/.test(wp.v)){set(f,wt.o,wk);wt.done=true}
+          }
+          continue;
+        }
+      }
+      if(t.done&&/^(case|default)$/.test(key))continue;
       if(key==='enum'&&isW(next)&&next.line===t.line&&isP(T[i+2],'{')&&scope===fileScope&&(!prev||prev.line!==t.line||isW(prev,'public')||isP(prev,';')||isP(prev,'}'))){
         set(f,t.o,'enum');t.done=next.done=true;
         var en={name:next.v,key:_ncKey(next.v),file:f,line:next.line,col:next.col,kind:'enum',tok:next,members:new Map()},was=f.enums.get(en.key);

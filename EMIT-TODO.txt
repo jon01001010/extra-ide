@@ -343,10 +343,14 @@ WHAT IS HERE (emit-ide-1_32.html, main at 1bb7dcb; the behaviour below was run o
       and the size of a region. color and Color may both be there (let color = Color.Red),
       though case does not count elsewhere: written exactly so, Color is the enum. any int
       fits where a Color is asked: it is an int with a name, nothing is checked.
-  [ ] switch (x) { case 1, 2: ... case Color.Red: ... default: ... }. decide first and
+  [x] switch (x) { case 1, 2: ... case Color.Red: ... default: ... }. decide first and
       write down here: a case does not run on into the next (unlike js), break leaves the
       switch, continue goes to the loop around it. int, str and bool. the same case twice
       is an error. an enum without default that forgets one: a warning that names it.
+      jan 2. done, and decided so. case 1: case 2: with nothing between share what follows,
+      as in js. a case may be worked out (case a + 1), and num and js work too. break at the
+      end of a case is allowed and does nothing. 1,622 random programs gave what js gives.
+      careful with pasted js that runs on into the next case: here it doesn't.
 
   small and handy, after those:
   [ ] text with values in it: `score ${x}`.
